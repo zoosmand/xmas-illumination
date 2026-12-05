@@ -16,6 +16,7 @@ CFLAGS := $(CPUFLAGS) \
 	-DSTM32F103xB \
 	-DHSE_VALUE=8000000U \
 	-ICore/Inc \
+	-IApp/Inc \
 	-IDrivers/CMSIS/Include \
 	-IDrivers/CMSIS/Device/ST/STM32F1xx/Include \
 	-std=c11 -Og -g3 -Wall -Wextra -Wpedantic \
@@ -30,7 +31,7 @@ LDFLAGS := $(CPUFLAGS) -Tstm32f103c8tx_flash.ld \
 	-Wl,--gc-sections -Wl,--no-warn-rwx-segments \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
-C_SOURCES := $(wildcard Core/Src/*.c)
+C_SOURCES := $(wildcard Core/Src/*.c) $(wildcard App/Src/*.c)
 ASM_SOURCES := startup_stm32f103xb.s
 C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
 ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
@@ -53,6 +54,10 @@ $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
 $(BUILD_DIR)/Core/Src/%.o: Core/Src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/App/Src/%.o: App/Src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 

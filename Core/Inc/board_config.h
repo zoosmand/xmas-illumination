@@ -1,0 +1,31 @@
+/*
+ * Provisional board configuration for Xmas Illumination.
+ * Copyright (C) 2026 Dmitry Slobodchikov
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef XMAS_BOARD_CONFIG_H
+#define XMAS_BOARD_CONFIG_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "stm32f1xx.h"
+
+/* These assignments are provisional until the physical board is inspected. */
+#define BOARD_HEARTBEAT_GPIO                 GPIOC
+#define BOARD_HEARTBEAT_GPIO_PORT_CLOCK      RCC_APB2ENR_IOPCEN
+#define BOARD_HEARTBEAT_PIN                  13U
+#define BOARD_HEARTBEAT_ACTIVE_LOW           true
+
+#define BOARD_I2C1_SCL_GPIO                 GPIOB
+#define BOARD_I2C1_SCL_PIN                  6U
+#define BOARD_I2C1_SDA_GPIO                 GPIOB
+#define BOARD_I2C1_SDA_PIN                  7U
+
+#define BOARD_WS2812_GPIO                   GPIOA
+#define BOARD_WS2812_PIN                    8U
+
+#define BOARD_HEARTBEAT_FLASH_MS            50U
+#define BOARD_HEARTBEAT_PERIOD_MS           1400U
+#define BOARD_HEARTBEAT_GAP_MS              100U
+
+#endif

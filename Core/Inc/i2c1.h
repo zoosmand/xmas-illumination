@@ -49,6 +49,6 @@ StorageStatus_TypeDef I2C1_MemoryWrite(uint8_t deviceAddress, uint16_t memoryAdd
  * @param deviceAddress (uint8_t) Seven-bit device address.
  * @retval (StorageStatus_TypeDef) Acknowledgement result.
  */
-StorageStatus_TypeDef I2C1_PollAddress(uint8_t deviceAddress);
+StorageStatus_TypeDef I2C1_PollAddress(uint8_t deviceAddress, uint32_t timeoutIterations);
 
 #endif

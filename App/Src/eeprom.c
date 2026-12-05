@@ -8,6 +8,9 @@
 
 static Eeprom_ConfigTypeDef eeprom_Config;
 
+#define EEPROM_DEFAULT_DEVICE_ADDRESS 0x50U
+#define EEPROM_DEFAULT_WRITE_TIMEOUT 100000U
+
 static bool eeprom_IsRangeValidInternal(uint16_t address, uint16_t length)
 {
     return ((uint32_t)address + length) <= EEPROM_FT24C04_CAPACITY;
@@ -23,6 +26,10 @@ void Eeprom_Init(Storage_InterfaceTypeDef *storage, const Eeprom_ConfigTypeDef *
 {
     if (config != 0U) {
         eeprom_Config = *config;
+    } else {
+        eeprom_Config.deviceAddress = EEPROM_DEFAULT_DEVICE_ADDRESS;
+        eeprom_Config.writeCycleTimeout = EEPROM_DEFAULT_WRITE_TIMEOUT;
+        eeprom_Config.writesEnabled = false;
     }
     if (storage != 0U) {
         storage->capacity = EEPROM_FT24C04_CAPACITY;
@@ -58,7 +65,7 @@ StorageStatus_TypeDef Eeprom_Write(uint16_t address, const uint8_t *data, uint16
         return STORAGE_STATUS_INVALID_ARGUMENT;
     }
     if (!eeprom_Config.writesEnabled) {
-        return STORAGE_STATUS_IO_ERROR;
+        return STORAGE_STATUS_WRITE_PROTECTED;
     }
     if (!eeprom_IsRangeValidInternal(address, length)) {
         return STORAGE_STATUS_OUT_OF_RANGE;
@@ -76,7 +83,8 @@ StorageStatus_TypeDef Eeprom_Write(uint16_t address, const uint8_t *data, uint16
             return status;
         }
         status = I2C1_PollAddress(
-            eeprom_DeviceAddress(eeprom_Config.deviceAddress, offset));
+            eeprom_DeviceAddress(eeprom_Config.deviceAddress, offset),
+            eeprom_Config.writeCycleTimeout);
         if (status != STORAGE_STATUS_OK) {
             return status;
         }

@@ -12,7 +12,7 @@
 static uint32_t i2c1_TimeoutIterations;
 static uint32_t i2c1_PeripheralClockHz;
 
-static bool i2c1_Wait(uint32_t mask, bool set)
+static bool i2c1_WaitSr1(uint32_t mask, bool set)
 {
     uint32_t remaining = i2c1_TimeoutIterations;
     while (remaining-- != 0U) {
@@ -21,6 +21,17 @@ static bool i2c1_Wait(uint32_t mask, bool set)
             return false;
         }
         if (((status & mask) != 0U) == set) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool i2c1_WaitBusIdle(void)
+{
+    uint32_t remaining = i2c1_TimeoutIterations;
+    while (remaining-- != 0U) {
+        if ((I2C1->SR2 & I2C_SR2_BUSY) == 0U) {
             return true;
         }
     }
@@ -49,15 +60,15 @@ static void i2c1_Stop(void)
 
 static StorageStatus_TypeDef i2c1_Start(uint8_t deviceAddress, bool read)
 {
-    if (!i2c1_Wait(I2C_SR2_BUSY, false)) {
+    if (!i2c1_WaitBusIdle()) {
         return STORAGE_STATUS_TIMEOUT;
     }
     I2C1->CR1 |= I2C_CR1_START;
-    if (!i2c1_Wait(I2C_SR1_SB, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_SB, true)) {
         return STORAGE_STATUS_TIMEOUT;
     }
     I2C1->DR = (uint8_t)((deviceAddress << 1U) | (read ? 1U : 0U));
-    if (!i2c1_Wait(I2C_SR1_ADDR, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_ADDR, true)) {
         StorageStatus_TypeDef status = i2c1_Status();
         i2c1_Stop();
         return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;
@@ -93,11 +104,20 @@ void I2C1_Init(const I2C1_ConfigTypeDef *config)
     I2C1->CR1 = I2C_CR1_PE;
 }
 
-StorageStatus_TypeDef I2C1_PollAddress(uint8_t deviceAddress)
+StorageStatus_TypeDef I2C1_PollAddress(uint8_t deviceAddress, uint32_t timeoutIterations)
 {
-    StorageStatus_TypeDef status = i2c1_Start(deviceAddress, false);
-    i2c1_Stop();
-    return status;
+    uint32_t remaining = timeoutIterations;
+
+    while (remaining-- != 0U) {
+        StorageStatus_TypeDef status = i2c1_Start(deviceAddress, false);
+        if (status == STORAGE_STATUS_OK) {
+            i2c1_ClearAddress();
+            i2c1_Stop();
+            return STORAGE_STATUS_OK;
+        }
+        i2c1_Stop();
+    }
+    return STORAGE_STATUS_TIMEOUT;
 }
 
 StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddress,
@@ -112,18 +132,18 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
         return status;
     }
     I2C1->DR = (uint8_t)memoryAddress;
-    if (!i2c1_Wait(I2C_SR1_TXE, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_TXE, true)) {
         status = i2c1_Status();
         i2c1_Stop();
         return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;
     }
     I2C1->CR1 |= I2C_CR1_START;
-    if (!i2c1_Wait(I2C_SR1_SB, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_SB, true)) {
         i2c1_Stop();
         return STORAGE_STATUS_TIMEOUT;
     }
     I2C1->DR = (uint8_t)((deviceAddress << 1U) | 1U);
-    if (!i2c1_Wait(I2C_SR1_ADDR, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_ADDR, true)) {
         status = i2c1_Status();
         i2c1_Stop();
         return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;
@@ -133,28 +153,46 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
         I2C1->CR1 &= ~I2C_CR1_ACK;
         i2c1_ClearAddress();
         I2C1->CR1 |= I2C_CR1_STOP;
-        if (!i2c1_Wait(I2C_SR1_RXNE, true)) {
+        if (!i2c1_WaitSr1(I2C_SR1_RXNE, true)) {
+            I2C1->CR1 |= I2C_CR1_ACK;
             return STORAGE_STATUS_TIMEOUT;
         }
         *data = (uint8_t)I2C1->DR;
+    } else if (length == 2U) {
+        I2C1->CR1 |= I2C_CR1_POS;
+        I2C1->CR1 &= ~I2C_CR1_ACK;
+        i2c1_ClearAddress();
+        if (!i2c1_WaitSr1(I2C_SR1_BTF, true)) {
+            I2C1->CR1 &= ~I2C_CR1_POS;
+            i2c1_Stop();
+            return STORAGE_STATUS_TIMEOUT;
+        }
+        I2C1->CR1 |= I2C_CR1_STOP;
+        *data++ = (uint8_t)I2C1->DR;
+        *data = (uint8_t)I2C1->DR;
+        I2C1->CR1 &= ~I2C_CR1_POS;
     } else {
         I2C1->CR1 |= I2C_CR1_ACK;
         i2c1_ClearAddress();
-        while (length > 2U) {
-            if (!i2c1_Wait(I2C_SR1_RXNE, true)) {
+        while (length > 3U) {
+            if (!i2c1_WaitSr1(I2C_SR1_RXNE, true)) {
                 i2c1_Stop();
                 return STORAGE_STATUS_TIMEOUT;
             }
             *data++ = (uint8_t)I2C1->DR;
             --length;
         }
-        if (!i2c1_Wait(I2C_SR1_BTF, true)) {
+        if (!i2c1_WaitSr1(I2C_SR1_BTF, true)) {
             i2c1_Stop();
             return STORAGE_STATUS_TIMEOUT;
         }
         I2C1->CR1 &= ~I2C_CR1_ACK;
         *data++ = (uint8_t)I2C1->DR;
         I2C1->CR1 |= I2C_CR1_STOP;
+        *data++ = (uint8_t)I2C1->DR;
+        if (!i2c1_WaitSr1(I2C_SR1_RXNE, true)) {
+            return STORAGE_STATUS_TIMEOUT;
+        }
         *data = (uint8_t)I2C1->DR;
     }
     I2C1->CR1 |= I2C_CR1_ACK;
@@ -173,20 +211,20 @@ StorageStatus_TypeDef I2C1_MemoryWrite(uint8_t deviceAddress, uint16_t memoryAdd
         return status;
     }
     I2C1->DR = (uint8_t)memoryAddress;
-    if (!i2c1_Wait(I2C_SR1_TXE, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_TXE, true)) {
         status = i2c1_Status();
         i2c1_Stop();
         return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;
     }
     while (length-- != 0U) {
         I2C1->DR = *data++;
-        if (!i2c1_Wait(I2C_SR1_TXE, true)) {
+        if (!i2c1_WaitSr1(I2C_SR1_TXE, true)) {
             status = i2c1_Status();
             i2c1_Stop();
             return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;
         }
     }
-    if (!i2c1_Wait(I2C_SR1_BTF, true)) {
+    if (!i2c1_WaitSr1(I2C_SR1_BTF, true)) {
         status = i2c1_Status();
         i2c1_Stop();
         return status == STORAGE_STATUS_OK ? STORAGE_STATUS_TIMEOUT : status;

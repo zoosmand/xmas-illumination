@@ -26,6 +26,14 @@ typedef struct
     uint16_t capacity;
 } Storage_InterfaceTypeDef;
 
+/**
+ * @brief Check whether an entire range belongs to a storage device.
+ * @param storage (const Storage_InterfaceTypeDef*) Storage descriptor.
+ * @param address (uint16_t) First byte address.
+ * @param length (uint16_t) Number of bytes.
+ * @retval (bool) true when the range is valid.
+ */
+
 bool Storage_IsRangeValid(const Storage_InterfaceTypeDef *storage,
                           uint16_t address, uint16_t length);
 

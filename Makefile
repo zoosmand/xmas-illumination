@@ -24,7 +24,6 @@ CFLAGS := $(CPUFLAGS) \
 ASFLAGS := $(CPUFLAGS) -x assembler-with-cpp \
 	-DSTM32F103xB \
 	-I Core/Inc \
-	-I App/Inc \
 	-I Drivers/CMSIS/Include \
 	-I Drivers/CMSIS/Device/ST/STM32F1xx/Include
 LDFLAGS := $(CPUFLAGS) -Tstm32f103c8tx_flash.ld \

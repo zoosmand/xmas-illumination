@@ -10,6 +10,7 @@ CC := $(PREFIX)gcc
 AS := $(PREFIX)gcc -x assembler-with-cpp
 OBJCOPY := $(PREFIX)objcopy
 SIZE := $(PREFIX)size
+HOST_CC ?= cc
 
 CPUFLAGS := -mcpu=cortex-m3 -mthumb
 CFLAGS := $(CPUFLAGS) \
@@ -38,7 +39,14 @@ ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
 DEPFILES := $(C_OBJECTS:.o=.d)
 
-.PHONY: all clean size
+HOST_TEST_DIR := $(BUILD_DIR)/Tests
+HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
+HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_eeprom \
+	$(HOST_TEST_DIR)/test_framebuffer \
+	$(HOST_TEST_DIR)/test_heartbeat
+
+.PHONY: all clean size test
 
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
 
@@ -67,6 +75,24 @@ $(BUILD_DIR)/%.o: %.s
 
 size: $(BUILD_DIR)/$(TARGET).elf
 	$(SIZE) $<
+
+test: $(HOST_TESTS)
+	@set -e; for test_binary in $(HOST_TESTS); do \
+		echo "Running $$test_binary"; \
+		$$test_binary; \
+	done
+
+$(HOST_TEST_DIR)/test_eeprom: Tests/test_eeprom.c App/Src/eeprom.c App/Inc/eeprom.h App/Inc/storage.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_eeprom.c App/Src/eeprom.c -o $@
+
+$(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.c App/Src/effects.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_framebuffer.c App/Src/framebuffer.c App/Src/effects.c -o $@
+
+$(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
 
 clean:
 	rm -rf $(BUILD_DIR)

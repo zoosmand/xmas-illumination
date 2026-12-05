@@ -13,19 +13,49 @@
 #define EEPROM_FT24C04_CAPACITY 512U
 #define EEPROM_FT24C04_PAGE_SIZE 16U
 
+/**
+ * @brief Transport operations required by the portable FT24C04 driver.
+ * @param context (void*) Caller-owned value passed unchanged to every callback.
+ * @param memoryRead Function that reads from an eight-bit device memory address.
+ * @param pageWrite Function that writes one chunk without crossing a page boundary.
+ * @param pollAddress Function that retries address acknowledgement at most maxAttempts.
+ */
+typedef struct
+{
+    void *context;
+    StorageStatus_TypeDef (*memoryRead)(void *context, uint8_t deviceAddress,
+                                        uint8_t memoryAddress, uint8_t *data,
+                                        uint16_t length);
+    StorageStatus_TypeDef (*pageWrite)(void *context, uint8_t deviceAddress,
+                                       uint8_t memoryAddress, const uint8_t *data,
+                                       uint16_t length);
+    StorageStatus_TypeDef (*pollAddress)(void *context, uint8_t deviceAddress,
+                                         uint32_t maxAttempts);
+} Eeprom_TransportTypeDef;
+
+/**
+ * @brief FT24C04 address, bounded write-cycle polling, and write policy.
+ * @param deviceAddress (uint8_t) Seven-bit base address with block bit clear.
+ * @param writeCyclePollAttempts (uint32_t) Maximum acknowledgement attempts per page.
+ * @param writesEnabled (bool) true only after the caller explicitly permits writes.
+ */
 typedef struct
 {
     uint8_t deviceAddress;
-    uint32_t writeCycleTimeout;
+    uint32_t writeCyclePollAttempts;
     bool writesEnabled;
 } Eeprom_ConfigTypeDef;
 
 /**
  * @brief Initialize the FT24C04 storage interface.
- * @param storage (Storage_InterfaceTypeDef*) Output interface descriptor.
- * @param config (Eeprom_ConfigTypeDef*) Device and write-policy configuration.
+ * @param storage (Storage_InterfaceTypeDef*) Optional output interface descriptor.
+ * @param transport (const Eeprom_TransportTypeDef*) Transport callbacks copied by value;
+ *        callback context storage remains owned by the caller and must stay valid.
+ * @param config (const Eeprom_ConfigTypeDef*) Optional device and write-policy configuration.
  */
-void Eeprom_Init(Storage_InterfaceTypeDef *storage, const Eeprom_ConfigTypeDef *config);
+void Eeprom_Init(Storage_InterfaceTypeDef *storage,
+                 const Eeprom_TransportTypeDef *transport,
+                 const Eeprom_ConfigTypeDef *config);
 
 /**
  * @brief Read bytes from the EEPROM.

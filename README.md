@@ -20,13 +20,26 @@ The generated firmware files are placed in `build/`:
 Use `make clean` to remove build products. Set `PREFIX` if the toolchain prefix
 is not on `PATH`, for example `make PREFIX=/opt/arm-none-eabi/bin/arm-none-eabi-`.
 
+## Host tests
+
+Run the portable unit tests with the host C compiler:
+
+```sh
+make test
+```
+
+Set `HOST_CC` to select another host compiler. The EEPROM tests use an injected,
+deterministic fake transport and do not access physical I2C hardware or write an
+EEPROM.
+
 ## Current scope
 
-Issue #1 ports only the minimum platform foundation from the sibling STM32
-project: CMSIS-based startup, linker configuration, system initialization,
-SysTick support, and a minimal build. Board pin assignments, WS2812 transport,
-FT24C04 access, button handling, and the scenario VM remain intentionally
-unimplemented until the hardware is established.
+The repository contains the CMSIS-based platform foundation, cooperative
+heartbeat service, portable RGB framebuffer and effects, and the initial
+FT24C04 storage layer. Portable EEPROM address, range, page-write, protection,
+and status handling are separated from the STM32 I2C1 transport so they can be
+host tested. Button handling, WS2812 transport, the scenario VM, and target
+hardware verification remain future work.
 
 The clock remains at the STM32 reset default because the oscillator and board
 clock configuration have not yet been confirmed.

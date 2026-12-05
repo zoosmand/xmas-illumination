@@ -6,6 +6,7 @@
 #ifndef XMAS_ILLUMINATION_MAIN_H
 #define XMAS_ILLUMINATION_MAIN_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "stm32f1xx.h"
 

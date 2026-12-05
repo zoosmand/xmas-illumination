@@ -41,11 +41,15 @@ before continuing.
 ## Code and documentation
 
 - Follow [the project naming conventions](NAMING_CONVENTIONS.md).
-- Keep imported vendor and middleware code in its upstream style.
-- Preserve the boundary between project-owned `Core` and `LWIP` code and the
-  ignored vendor trees under `Drivers` and `Middlewares`. The tracked
-  `Middlewares/Third_Party/FreeRTOS-Kernel` directory is the documented
-  exception and must remain byte-identical to its recorded upstream release.
+- Follow the engineering constraints in [the project concept](CONCEPT.md):
+  bare-metal execution without an RTOS, no dynamic memory allocation, and
+  cooperative, non-blocking processing.
+- Keep imported vendor code in its upstream style.
+- Preserve the boundary between project-owned code (`Core`, `App`, `Tests`)
+  and the imported CMSIS files under `Drivers`. Do not modify imported CMSIS
+  files; they retain their upstream license notices.
+- Keep hardware-dependent code in `Core` and portable application logic in
+  `App`. Portable modules must not depend on STM32 or CMSIS headers.
 - Document public interfaces, structures, units, blocking behavior, ownership,
   and task or interrupt restrictions where relevant.
 - Keep comments focused on design intent, hardware constraints, and non-obvious
@@ -54,9 +58,6 @@ before continuing.
   behavior, setup, commands, diagnostics, or dependencies change.
 - Do not delete unused vendor source trees merely to reduce the build. Control
   compiled sources through the Makefile.
-
-Third-party source trees excluded by `.gitignore` must be installed according
-to [the ignored-source instructions](IGNORED_SOURCES.md).
 
 ## Local and generated files
 
@@ -87,8 +88,8 @@ Before requesting review:
 3. Perform a clean firmware build using the repository Makefile.
 4. Review compiler and linker warnings rather than dismissing them
    automatically.
-5. Record Flash, DTCM, SRAM, external SDRAM, framebuffer, and dedicated
-   Ethernet-memory changes when material.
+5. Record Flash, static SRAM, stack reservation, framebuffer, DMA buffer, and
+   EEPROM image usage changes when material.
 6. Run available host-side tests and static checks.
 7. Test on the target device when hardware behavior is affected.
 

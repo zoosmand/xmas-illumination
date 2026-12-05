@@ -108,10 +108,10 @@ A dedicated logic-level shifter may be introduced if testing demonstrates insuff
 Preferred development tools:
 
 - Visual Studio Code.
-- Codex.
+- Automated coding assistants.
 - C programming language.
 - ARM GNU Toolchain (`arm-none-eabi-gcc`).
-- CMake.
+- GNU Make (the repository `Makefile`).
 - CMSIS.
 - STM32CubeF1 HAL or LL drivers.
 - Python 3 for host-side utilities.
@@ -171,22 +171,22 @@ The main loop may follow this conceptual structure:
 ```c
 int main(void)
 {
-    system_init();
-    board_init();
+    System_TickInit();
+    Board_Init();
 
-    button_init();
-    eeprom_init();
-    ws2812_init();
-    scenario_init();
+    Button_Init();
+    Eeprom_Init();
+    WS2812_Init();
+    Scenario_Init();
 
     while (1)
     {
-        uint32_t now = system_get_tick();
+        uint32_t nowMs = System_GetTick();
 
-        button_process(now);
-        scenario_process(now);
-        effects_process(now);
-        ws2812_process(now);
+        Button_Process(nowMs);
+        Scenario_Process(nowMs);
+        Effects_Process(nowMs);
+        WS2812_Process(nowMs);
     }
 }
 ```
@@ -300,7 +300,7 @@ typedef struct
     uint8_t r;
     uint8_t g;
     uint8_t b;
-} rgb_t;
+} RgbColor_TypeDef;
 ```
 
 The maximum supported LED count shall be configurable at build time.
@@ -710,56 +710,54 @@ During hardware testing:
 
 Document measured results separately from theoretical estimates.
 
-## 20. Proposed repository structure
+## 20. Repository structure
+
+The established layout is shown below. Directories marked *planned* do not
+exist yet.
 
 ```text
-xmas-led/
+xmas-illumination/
 ├── AGENTS.md
 ├── README.md
-├── CMakeLists.txt
+├── LICENSE
+├── Makefile
 ├── .gitignore
-├── .vscode/
-├── cmake/
-│   └── arm-none-eabi.cmake
-├── firmware/
-│   ├── board/
-│   ├── startup/
-│   ├── linker/
-│   ├── drivers/
-│   │   ├── ws2812/
-│   │   ├── ft24c04/
-│   │   └── button/
-│   ├── application/
-│   ├── effects/
-│   └── main.c
-├── common/
-│   ├── vm/
-│   ├── framebuffer/
-│   └── image/
-├── tools/
+├── .vscode/                  maintainer-owned editor configuration
+├── startup_stm32f103xb.s
+├── stm32f103c8tx_flash.ld
+├── Drivers/CMSIS/            imported CMSIS headers (upstream style)
+├── Core/                     hardware-dependent code
+│   ├── Inc/                  board_config.h, main.h, drivers
+│   └── Src/                  main.c, system, interrupts, drivers
+├── App/                      portable application logic
+│   ├── Inc/                  framebuffer, effects, VM, image
+│   └── Src/
+├── Tests/                    host-side unit tests
+├── tools/                    planned
+│   ├── compiler.py
 │   ├── compiler.py
 │   ├── disassembler.py
 │   ├── uploader.py
 │   └── simulator/
-├── scenarios/
+├── scenarios/                planned
 │   ├── christmas.asm
 │   ├── rainbow.asm
 │   └── snowfall.asm
-├── tests/
-│   ├── vm/
-│   ├── compiler/
-│   └── image/
 └── docs/
-    ├── hardware.md
-    ├── architecture.md
-    ├── instruction-set.md
-    ├── eeprom-layout.md
-    ├── memory-budget.md
-    ├── development.md
-    └── testing.md
+    ├── CONCEPT.md
+    ├── DEVELOPMENT_RULES.md
+    ├── NAMING_CONVENTIONS.md
+    ├── hardware.md           planned
+    ├── architecture.md       planned
+    ├── instruction-set.md    planned
+    ├── eeprom-layout.md      planned
+    ├── memory-budget.md      planned
+    └── testing.md            planned
 ```
 
-This repository structure is a proposal.
+Hardware-dependent drivers (WS2812, FT24C04, button) belong in `Core`. The
+portable VM, framebuffer, effects and image validation belong in `App` and must
+not include STM32 or CMSIS headers.
 
 Inspect the existing workspace before creating or reorganizing files.
 
@@ -826,7 +824,7 @@ Do not disable MCU readout protection without explicit approval. Doing so may er
 
 - Establish repository structure.
 - Configure the ARM toolchain.
-- Configure CMake.
+- Configure the Makefile build.
 - Integrate CMSIS and STM32CubeF1 drivers as appropriate.
 - Configure startup code and linker script.
 - Establish a minimal buildable firmware.
@@ -904,7 +902,10 @@ Clearly distinguish confirmed facts, assumptions, proposed designs and measured 
 
 Use Markdown for project documentation.
 
-## 24. Development rules for Codex
+## 24. Development rules for coding assistants
+
+See also [`AGENTS.md`](../AGENTS.md) and
+[`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md).
 
 - Inspect the existing workspace before modifying files.
 - Preserve existing user changes.

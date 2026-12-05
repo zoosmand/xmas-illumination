@@ -1,8 +1,8 @@
 # Naming conventions
 
 This document defines the preferred naming style for project-owned code in
-`Core`, `Periph`, `Srv`, and the project-specific Ethernet integration.
-Imported FreeRTOS, CMSIS, ST, and WIZnet code keeps its upstream style.
+`Core`, `App`, and `Tests`. Imported CMSIS and ST code keeps its upstream
+style.
 
 The conventions describe the target style. Existing names are changed only in
 dedicated refactoring work, because renaming an API can affect several modules.
@@ -12,33 +12,37 @@ dedicated refactoring work, because renaming an API can affect several modules.
 - Use English names that describe purpose rather than implementation detail.
 - Spell out words unless an abbreviation is established in the hardware or
   protocol documentation.
-- Keep hardware names in their canonical form: `DS18B20`, `HTTP`, `IWDG`,
-  `JSON`, `SPI`, `TCP`, `W5500`, and `WHxxxx`.
+- Keep hardware names in their canonical form: `DMA`, `EEPROM`, `FT24C04`,
+  `GPIO`, `I2C`, `RGB`, `SPI`, `UART`, and `WS2812`.
 - Include units in names when the type alone does not make them clear, for
-  example `periodMs`, `temperatureCentiDegrees`, or `humidityMilliPercent`.
+  example `periodMs`, `durationMs`, or `resetIntervalUs`.
 - Avoid new identifiers beginning with an underscore. C reserves several such
   forms for the implementation.
+- Use fixed-width integer types from `<stdint.h>` for hardware registers,
+  serialized data, and bytecode fields.
 - Use one term consistently for one concept. Prefer `Init`, `Read`, `Write`,
   `Measure`, `Get`, `Set`, `Lock`, `Unlock`, `Register`, and `Report`.
 
 ## Files and modules
 
-- Use lowercase `snake_case` file names: `health_service.c`.
+- Use lowercase `snake_case` file names: `framebuffer.c`.
 - Give a public header the same base name as its implementation file.
-- Peripheral drivers belong in `Periph`; FreeRTOS-based application services
-  belong in `Srv`; startup and application-wide facilities belong in `Core`.
+- Startup, board configuration, and hardware-dependent drivers belong in
+  `Core`; portable application logic belongs in `App`; host-side tests belong
+  in `Tests`.
 
 ## Functions
 
 - Public functions use `PascalCase` with a module prefix:
-  `HealthService_Init`, `I2C_Master_Send`, `DS18B20_Measure`.
+  `RgbFramebuffer_Init`, `Heartbeat_Process`, `System_GetTick`.
 - Private functions use `camelCase` with a module prefix:
-  `healthService_WatchdogReload`.
+  `rgbFramebuffer_ScaleChannel`.
 - Use an underscore between the module name and the operation for new public
   APIs.
 - Use verbs for operations and nouns only for accessors that return an object.
-- An `Init` function initializes hardware or creates a service and does not
-  perform periodic work.
+- An `Init` function initializes hardware or module state and does not
+  perform periodic work. Periodic cooperative work uses `Process`, for example
+  `Heartbeat_Process`.
 - A `Get` function does not transfer ownership of returned storage unless its
   documentation explicitly says otherwise.
 - Boolean predicates should begin with `Is`, `Has`, or `Can`.
@@ -46,15 +50,14 @@ dedicated refactoring work, because renaming an API can affect several modules.
 ## Types and enumerators
 
 - Public typedef names use `PascalCase` and end in `_TypeDef`:
-  `SensorSnapshot_TypeDef`.
+  `RgbColor_TypeDef`.
 - Structure names describe one object; collection names describe the contained
   set.
 - Enum constants and bit flags use uppercase `SNAKE_CASE` with a module prefix:
-  `SENSOR_HEALTH_FAILED`.
+  `VM_ERROR_INVALID_OPCODE`.
 - Structure members and function parameters use `camelCase`.
 - New code should not introduce `_t` typedef names because POSIX reserves many
-  names with that suffix. Existing Bosch calibration types can be migrated in
-  a separate compatibility-aware refactor.
+  names with that suffix.
 
 ## Variables and constants
 
@@ -64,8 +67,8 @@ dedicated refactoring work, because renaming an API can affect several modules.
 - Compile-time constants and macros use uppercase `SNAKE_CASE`.
 - Macros that behave like functions use uppercase `SNAKE_CASE` and parenthesize
   every parameter and the complete expression.
-- FreeRTOS handles should identify the owned object, for example
-  `healthTaskHandle` or `i2cMutex`.
+- Variables shared with interrupt handlers are declared `volatile` and named
+  for the shared object, for example `systemTickMs`.
 
 ## Documentation
 
@@ -77,32 +80,32 @@ Function documentation uses this form:
 
 ```c
 /**
-  * @brief Convert and read every discovered DS18B20 sensor.
-  * @param measurements (DS18B20_Measurement_TypeDef*) Output array.
-  * @param capacity (uint8_t) Number of elements available in the array.
-  * @param count (uint8_t*) Number of entries written.
-  * @retval (ErrorStatus) SUCCESS when at least one device was reported.
+  * @brief Read a byte range from the external EEPROM.
+  * @param address (uint16_t) First EEPROM byte address, 0 to 511.
+  * @param data (uint8_t*) Output buffer; must not be NULL.
+  * @param length (uint16_t) Number of bytes to read.
+  * @retval (ErrorStatus) SUCCESS when every byte was read.
   */
 ```
 
 Use `@param` only for real parameters; omit it for a `void` parameter list.
 Use `@retval` only for functions that return a value. State units, ownership,
 valid ranges, nullability, blocking behavior, and task/interrupt restrictions
-when they matter.
+when they matter. State interrupt restrictions where relevant.
 
 Structure documentation lists the purpose and meaning of every member:
 
 ```c
 /**
-  * @brief Cached measurement and health information for one sensor.
-  * @param model (SensorModel_TypeDef) Detected sensor model.
-  * @param temperature (int32_t) Temperature in hundredths of a degree Celsius.
+  * @brief One RGB framebuffer pixel.
+  * @param r (uint8_t) Red intensity, 0 to 255.
+  * @param g (uint8_t) Green intensity, 0 to 255.
+  * @param b (uint8_t) Blue intensity, 0 to 255.
   */
 ```
 
 ## Compatibility notes
 
-Issue #23 aligns project-owned identifiers with this convention. Imported
-libraries retain their upstream APIs even where their style differs. Bosch
-calibration members such as `dig_t1` and `par_p1` also retain the datasheet
-spelling so the compensation formulas remain directly traceable.
+Imported libraries retain their upstream APIs even where their style differs.
+CMSIS and ST register names, such as `RCC->APB2ENR`, keep their datasheet
+spelling so code remains directly traceable to the reference manual.

@@ -31,6 +31,18 @@ unimplemented until the hardware is established.
 The clock remains at the STM32 reset default because the oscillator and board
 clock configuration have not yet been confirmed.
 
+## Provisional board configuration
+
+The current board configuration is centralized in `Core/Inc/board_config.h`:
+
+- PC13: heartbeat LED;
+- PB6/PB7: provisional I2C1 SCL/SDA assignment;
+- PA8: provisional WS2812 PWM output.
+
+The heartbeat is cooperative and produces two 50 ms flashes near the beginning
+of each 1400 ms cycle, separated by a 100 ms gap. The PC13 active polarity is
+also centralized and must be verified on the physical board.
+
 ## License
 
 Project-owned code is licensed under the GNU General Public License, version 3

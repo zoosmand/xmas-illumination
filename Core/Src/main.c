@@ -6,6 +6,7 @@
 #include "main.h"
 #include "board_config.h"
 #include "heartbeat.h"
+#include "watchdog.h"
 
 volatile uint32_t systemTickMs;
 static Heartbeat_TypeDef heartbeat;
@@ -14,6 +15,7 @@ int main(void)
 {
     Board_Init();
     Heartbeat_Init(&heartbeat, System_GetTick());
+    Watchdog_Init();
 
     for (;;) {
         bool heartbeatOn = Heartbeat_Process(&heartbeat, System_GetTick());
@@ -25,6 +27,7 @@ int main(void)
             BOARD_HEARTBEAT_GPIO->BRR = bit;
         }
 
+        Watchdog_Refresh();
         __WFI();
     }
 }

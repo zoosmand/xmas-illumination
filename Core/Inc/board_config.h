@@ -28,4 +28,9 @@
 #define BOARD_HEARTBEAT_PERIOD_MS           1400U
 #define BOARD_HEARTBEAT_GAP_MS              100U
 
+/* Approximately 2 seconds at the nominal, uncalibrated 40 kHz LSI clock. */
+#define BOARD_WATCHDOG_PRESCALER             4U
+#define BOARD_WATCHDOG_RELOAD                1249U
+#define BOARD_WATCHDOG_UPDATE_TIMEOUT_ITERATIONS 100000U
+
 #endif

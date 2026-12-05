@@ -56,6 +56,17 @@ The heartbeat is cooperative and produces two 50 ms flashes near the beginning
 of each 1400 ms cycle, separated by a 100 ms gap. The PC13 active polarity is
 also centralized and must be verified on the physical board.
 
+## Watchdog
+
+The STM32 independent watchdog is started after board and heartbeat
+initialization. It is refreshed only after a complete cooperative main-loop
+service pass, so a stalled service path eventually resets the MCU.
+
+The configured timeout is approximately 2 seconds when the LSI clock is at its
+nominal 40 kHz value. The STM32F1 LSI is uncalibrated, so the actual watchdog
+interval varies with device and operating conditions and must not be used as a
+precision timebase.
+
 ## License
 
 Project-owned code is licensed under the GNU General Public License, version 3

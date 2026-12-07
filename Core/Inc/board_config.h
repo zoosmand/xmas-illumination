@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include "stm32f1xx.h"
 
-/* These assignments are provisional until the physical board is inspected. */
+/* Board assignments; comments identify any remaining provisional details. */
 #define BOARD_HEARTBEAT_GPIO                 GPIOC
 #define BOARD_HEARTBEAT_GPIO_PORT_CLOCK      RCC_APB2ENR_IOPCEN
 #define BOARD_HEARTBEAT_PIN                  13U
@@ -22,8 +22,10 @@
 #define BOARD_I2C1_SDA_GPIO                 GPIOB
 #define BOARD_I2C1_SDA_PIN                  7U
 
+/* Confirmed direct connection from PA8/TIM1_CH1 to the external strip DIN. */
 #define BOARD_WS2812_GPIO                   GPIOA
 #define BOARD_WS2812_PIN                    8U
+#define BOARD_WS2812_PIXEL_COUNT            16U
 
 #define BOARD_HEARTBEAT_FLASH_MS            50U
 #define BOARD_HEARTBEAT_PERIOD_MS           1400U

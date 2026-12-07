@@ -47,6 +47,9 @@ Do not relax resource constraints without explicit approval.
 | MCU | STM32F103C8T6 |
 | CPU architecture | ARM Cortex-M3 |
 | Maximum CPU frequency | 72 MHz |
+| HSE oscillator | 8 MHz crystal, confirmed operational on target |
+| LSE oscillator | 32.768 kHz crystal shown by the reference schematic |
+| Configured system clock | 72 MHz from HSE × 9 PLL |
 | Flash | 64 KiB |
 | SRAM | 20 KiB |
 | DMA | 7 channels |
@@ -64,9 +67,7 @@ Do not rely on undocumented additional flash capacity sometimes available on STM
 
 The following hardware details remain to be established:
 
-- Actual oscillator configuration.
-- System clock configuration.
-- PCB pin assignments.
+- Remaining PCB pin assignments.
 - Available timer channels.
 - DMA channel mapping.
 - EEPROM I²C address.

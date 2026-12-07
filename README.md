@@ -38,11 +38,13 @@ The repository contains the CMSIS-based platform foundation, cooperative
 heartbeat service, portable RGB framebuffer and effects, and the initial
 FT24C04 storage layer. Portable EEPROM address, range, page-write, protection,
 and status handling are separated from the STM32 I2C1 transport so they can be
-host tested. Button handling, WS2812 transport, the scenario VM, and target
-hardware verification remain future work.
+host tested. Button handling, WS2812 transport, the scenario VM, and remaining
+board-signal verification remain future work.
 
-The clock remains at the STM32 reset default because the oscillator and board
-clock configuration have not yet been confirmed.
+The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
+clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are
+bounded and restore the 8 MHz HSI clock if HSE or PLL startup fails. Measured
+register values and target evidence are recorded in `docs/hardware.md`.
 
 ## Provisional board configuration
 

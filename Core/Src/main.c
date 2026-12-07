@@ -34,6 +34,8 @@ int main(void)
 
 void Board_Init(void)
 {
+    (void)SystemClock_Init();
+
     RCC->APB2ENR |= BOARD_HEARTBEAT_GPIO_PORT_CLOCK;
     BOARD_HEARTBEAT_GPIO->CRH &= ~(0xFUL << ((BOARD_HEARTBEAT_PIN - 8U) * 4U));
     BOARD_HEARTBEAT_GPIO->CRH |= 0x2UL << ((BOARD_HEARTBEAT_PIN - 8U) * 4U);

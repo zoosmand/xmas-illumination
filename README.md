@@ -46,11 +46,20 @@ clock configuration have not yet been confirmed.
 
 ## Provisional board configuration
 
+Confirmed target details and measured limitations are recorded in
+[`docs/hardware.md`](docs/hardware.md).
+
 The current board configuration is centralized in `Core/Inc/board_config.h`:
 
 - PC13: heartbeat LED;
-- PB6/PB7: provisional I2C1 SCL/SDA assignment;
+- PB6/PB7: confirmed onboard EEPROM I2C1 SCL/SDA assignment;
 - PA8: provisional WS2812 PWM output.
+
+The STM32 Smart V2.0 schematic omits I2C pull-ups on the onboard EEPROM bus.
+The target board has therefore been fitted with 4.7 kΩ from PB6/SCL to 3.3 V
+and 4.7 kΩ from PB7/SDA to 3.3 V. Neither signal is pulled to 5 V. The firmware
+verifies that both open-drain lines are released before START and recovers the
+peripheral after bounded transfer failures.
 
 The heartbeat is cooperative and produces two 50 ms flashes near the beginning
 of each 1400 ms cycle, separated by a 100 ms gap. The PC13 active polarity is

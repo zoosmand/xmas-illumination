@@ -16,6 +16,7 @@
 #define BOARD_HEARTBEAT_PIN                  13U
 #define BOARD_HEARTBEAT_ACTIVE_LOW           true
 
+/* Confirmed onboard EEPROM bus. External pull-ups to 3.3 V are required. */
 #define BOARD_I2C1_SCL_GPIO                 GPIOB
 #define BOARD_I2C1_SCL_PIN                  6U
 #define BOARD_I2C1_SDA_GPIO                 GPIOB

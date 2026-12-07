@@ -18,7 +18,8 @@ typedef struct
 
 /**
  * @brief Initialize I2C1 in standard-mode polling mode.
- * @param config (I2C1_ConfigTypeDef*) Clock and bounded-wait configuration.
+ * @param config (const I2C1_ConfigTypeDef*) Optional clock and bounded-wait
+ *        configuration. External SCL/SDA pull-ups to 3.3 V are required.
  */
 void I2C1_Init(const I2C1_ConfigTypeDef *config);
 
@@ -28,7 +29,8 @@ void I2C1_Init(const I2C1_ConfigTypeDef *config);
  * @param memoryAddress (uint16_t) Device memory address.
  * @param data (uint8_t*) Destination buffer.
  * @param length (uint16_t) Number of bytes to read.
- * @retval (StorageStatus_TypeDef) Transfer result.
+ * @retval (StorageStatus_TypeDef) Transfer result. Every wait is bounded and
+ *         a failed transfer resets I2C1 to a recoverable idle configuration.
  */
 StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddress,
                                        uint8_t *data, uint16_t length);
@@ -39,7 +41,8 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
  * @param memoryAddress (uint16_t) Device memory address.
  * @param data (const uint8_t*) Source buffer.
  * @param length (uint16_t) Number of bytes to write.
- * @retval (StorageStatus_TypeDef) Transfer result.
+ * @retval (StorageStatus_TypeDef) Transfer result. Every wait is bounded and
+ *         a failed transfer resets I2C1 to a recoverable idle configuration.
  */
 StorageStatus_TypeDef I2C1_MemoryWrite(uint8_t deviceAddress, uint16_t memoryAddress,
                                         const uint8_t *data, uint16_t length);
@@ -47,7 +50,9 @@ StorageStatus_TypeDef I2C1_MemoryWrite(uint8_t deviceAddress, uint16_t memoryAdd
 /**
  * @brief Poll an I2C device until it acknowledges or the bound expires.
  * @param deviceAddress (uint8_t) Seven-bit device address.
- * @retval (StorageStatus_TypeDef) Acknowledgement result.
+ * @param timeoutIterations (uint32_t) Maximum address attempts; zero performs none.
+ * @retval (StorageStatus_TypeDef) OK on acknowledgement, TIMEOUT when attempts
+ *         expire, or the first non-NACK bus failure.
  */
 StorageStatus_TypeDef I2C1_PollAddress(uint8_t deviceAddress, uint32_t timeoutIterations);
 

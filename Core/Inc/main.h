@@ -17,18 +17,6 @@ extern "C" {
 extern volatile uint32_t systemTickMs;
 
 /**
- * @brief Configure the target clock tree.
- *
- * Starts the confirmed 8 MHz HSE and configures a 72 MHz SYSCLK through the
- * PLL. Every oscillator, PLL, and clock-source wait is bounded. If HSE or PLL
- * startup fails, the function restores the 8 MHz HSI clock tree.
- *
- * @retval true The 72 MHz HSE/PLL clock tree is active.
- * @retval false The safe 8 MHz HSI fallback is active.
- */
-bool SystemClock_Init(void);
-
-/**
  * @brief Initialize the minimal MCU platform used by the application.
  */
 void Board_Init(void);

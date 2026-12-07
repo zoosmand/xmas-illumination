@@ -5,9 +5,9 @@
  *
  * This file is adapted from the STM32F1 CMSIS system implementation.
  */
-#include <stdbool.h>
 #include "board_config.h"
 #include "stm32f1xx.h"
+#include "system_clock.h"
 
 #ifndef HSI_VALUE
 #define HSI_VALUE 8000000U
@@ -34,6 +34,10 @@ _Static_assert(BOARD_APB1_CLOCK_HZ == (BOARD_AHB_CLOCK_HZ / 2U),
                "APB1 clock must match the configured prescaler");
 _Static_assert(BOARD_APB2_CLOCK_HZ == BOARD_AHB_CLOCK_HZ,
                "APB2 clock must match the configured prescaler");
+_Static_assert(BOARD_APB1_TIMER_CLOCK_HZ == (BOARD_APB1_CLOCK_HZ * 2U),
+               "APB1 timer clock must match the configured prescaler");
+_Static_assert(BOARD_APB2_TIMER_CLOCK_HZ == BOARD_APB2_CLOCK_HZ,
+               "APB2 timer clock must match the configured prescaler");
 
 uint32_t SystemCoreClock = HSI_VALUE;
 
@@ -73,7 +77,7 @@ static bool systemClock_UseHsiFallback(void)
         return false;
     }
 
-    RCC->CR &= ~(RCC_CR_HSEON | RCC_CR_CSSON);
+    RCC->CR &= ~(RCC_CR_HSEON | RCC_CR_HSEBYP | RCC_CR_CSSON);
     RCC->CFGR &= ~(RCC_CFGR_HPRE
                    | RCC_CFGR_PPRE1
                    | RCC_CFGR_PPRE2
@@ -148,6 +152,69 @@ bool SystemClock_Init(void)
     }
 
     return true;
+}
+
+static uint32_t systemClock_GetPclkHz(uint32_t prescaler)
+{
+    static const uint8_t apbPrescalerShift[8] = {
+        0U, 0U, 0U, 0U, 1U, 2U, 3U, 4U
+    };
+
+    return SystemCoreClock >> apbPrescalerShift[prescaler];
+}
+
+uint32_t SystemClock_GetPclk1Hz(void)
+{
+    uint32_t prescaler =
+        (RCC->CFGR & RCC_CFGR_PPRE1) >> RCC_CFGR_PPRE1_Pos;
+
+    return systemClock_GetPclkHz(prescaler);
+}
+
+uint32_t SystemClock_GetPclk2Hz(void)
+{
+    uint32_t prescaler =
+        (RCC->CFGR & RCC_CFGR_PPRE2) >> RCC_CFGR_PPRE2_Pos;
+
+    return systemClock_GetPclkHz(prescaler);
+}
+
+uint32_t SystemClock_GetApb1TimerHz(void)
+{
+    uint32_t prescaler =
+        (RCC->CFGR & RCC_CFGR_PPRE1) >> RCC_CFGR_PPRE1_Pos;
+    uint32_t clockHz = systemClock_GetPclkHz(prescaler);
+
+    return prescaler < 4U ? clockHz : clockHz * 2U;
+}
+
+uint32_t SystemClock_GetApb2TimerHz(void)
+{
+    uint32_t prescaler =
+        (RCC->CFGR & RCC_CFGR_PPRE2) >> RCC_CFGR_PPRE2_Pos;
+    uint32_t clockHz = systemClock_GetPclkHz(prescaler);
+
+    return prescaler < 4U ? clockHz : clockHz * 2U;
+}
+
+bool SystemClock_IsPllActive(void)
+{
+    const uint32_t clockTreeMask = RCC_CFGR_SWS
+                                   | RCC_CFGR_HPRE
+                                   | RCC_CFGR_PPRE1
+                                   | RCC_CFGR_PPRE2
+                                   | RCC_CFGR_PLLSRC
+                                   | RCC_CFGR_PLLXTPRE
+                                   | RCC_CFGR_PLLMULL;
+    const uint32_t expectedClockTree = RCC_CFGR_SWS_PLL
+                                       | RCC_CFGR_HPRE_DIV1
+                                       | RCC_CFGR_PPRE1_DIV2
+                                       | RCC_CFGR_PPRE2_DIV1
+                                       | RCC_CFGR_PLLSRC
+                                       | RCC_CFGR_PLLMULL9;
+
+    return (RCC->CFGR & clockTreeMask) == expectedClockTree
+        && SystemCoreClock == BOARD_SYSTEM_CLOCK_HZ;
 }
 
 void SystemCoreClockUpdate(void)

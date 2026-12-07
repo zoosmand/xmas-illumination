@@ -6,6 +6,7 @@
 #include "main.h"
 #include "board_config.h"
 #include "heartbeat.h"
+#include "system_clock.h"
 #include "watchdog.h"
 
 volatile uint32_t systemTickMs;

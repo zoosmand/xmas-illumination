@@ -55,6 +55,14 @@ timeout was tested on the target: firmware restored the 8 MHz HSI clock,
 `RCC_CFGR = 0`, `SystemCoreClock = 8000000`, and a SysTick reload value of 7999.
 The heartbeat and watchdog continued to operate in this fallback mode.
 
+The system-clock interface exposes the active APB peripheral and timer
+frequencies and whether the expected PLL tree is active. Peripheral drivers
+must use these runtime values when they also need to operate in HSI fallback.
+I2C1 derives its default peripheral clock this way: target tests produced
+`FREQ=36`, `CCR=180`, and `TRISE=37` in the normal clock tree, and `FREQ=8`,
+`CCR=40`, and `TRISE=9` in fallback. Read-only EEPROM access succeeded in both
+modes.
+
 ## EEPROM bus
 
 The installed EEPROM is marked FT24C04A. The board reference uses an AT24C04N;

@@ -120,3 +120,54 @@ Two independent 512-byte reads matched byte-for-byte. The backup SHA-256 is:
 The backup is stored outside the repository with the hardware-test logs. Its
 first 32 bytes contain values `0x00` through `0x1F`; the remaining bytes are
 `0xFF`. No EEPROM write has been authorized or performed.
+
+## WS2812 strip
+
+The external strip has 16 pixels. Its DIN wire is physically connected directly
+to PA8 on Header 1 pin 16. There is no series resistor, pull-down, level shifter,
+or inversion stage between the MCU and DIN. The strip is powered from the
+regulated 5 V source rather than through the board's AMS1117, and its ground is
+connected to the MCU board ground.
+
+The pixel packages have no accessible identifying label, so the exact WS2812
+revision remains unknown. Operation from a 3.3 V DATA signal while powered at
+5 V has been demonstrated in a different project, but signal margin must still
+be verified on this target. Some WS2812 revisions specify an input-high
+threshold above 3.3 V at a 5 V supply. Add a level shifter if timing or
+temperature testing shows unreliable recognition. An approximately 330 ohm
+series resistor near the source also remains recommended for signal integrity.
+
+Historical firmware in the sibling `stm32-f103-tmpl` repository independently
+uses PA8 with TIM1 channel 1 and DMA1 channel 2. The STM32F103 mapping is:
+
+| Function | Mapping |
+|---|---|
+| GPIO alternate function | PA8 |
+| Board connection | Header 1 pin 16 directly to strip DIN |
+| Timer output | TIM1_CH1, no TIM1 remap required |
+| Timer input clock | 72 MHz in the confirmed clock tree |
+| DMA request | TIM1_CH1 to DMA1 channel 2 |
+| Pixel count | 16 |
+| Colour order | GRB confirmed on pixels 2–4; pixel 1 appears defective |
+
+With the normal firmware running, PA8 remains in its reset input-floating mode.
+Two non-driving target samples read the pin low. Because there is no explicit
+pull-down, the WS2812 driver must preset the GPIO output latch low before
+selecting alternate-function push-pull mode, keep DATA low while idle, and
+prevent initialization or shutdown glitches.
+
+A temporary one-shot hardware diagnostic used TIM1_CH1 at 800 kHz and DMA1
+channel 2 to transmit a complete 16-pixel frame. It used a 90-tick period at
+72 MHz, with compare values 29 and 58 for logical zero and one, then returned
+PA8 to push-pull LOW. The first four requested colours were red, green, blue,
+and white; pixels 2–4 displayed green, blue, and white correctly and pixels
+5–16 remained off. This verifies timer PWM, DMA sequencing, GRB encoding,
+frame propagation, and reset/idle handling on the physical strip.
+
+Pixel 1 did not follow later colour changes. With identical red commands sent
+to pixels 1–4, pixel 1 stayed green while pixels 2–4 displayed red. With
+identical green commands, pixel 1 remained green while pixels 2–4 changed to
+green. The stable failure is isolated to the first package and is treated as a
+likely defective pixel rather than a transport failure. Production code should
+not add protocol exceptions for it; replacement or bypass is a hardware matter.
+The diagnostic was temporary and is not the production WS2812 driver.

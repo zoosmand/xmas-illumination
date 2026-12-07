@@ -74,7 +74,6 @@ The following hardware details remain to be established:
 - EEPROM write-protection configuration.
 - Button GPIO and polarity.
 - Available UART interface.
-- Number of WS2812 pixels.
 - Exact WS2812 revision.
 - Actual AMS1117 output voltage.
 

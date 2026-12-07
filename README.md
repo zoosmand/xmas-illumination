@@ -43,8 +43,10 @@ board-signal verification remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are
-bounded and restore the 8 MHz HSI clock if HSE or PLL startup fails. Measured
-register values and target evidence are recorded in `docs/hardware.md`.
+bounded and restore the 8 MHz HSI clock if HSE or PLL startup fails. A temporary
+TIM1_CH1/DMA1 channel 2 diagnostic has verified 800 kHz WS2812 signalling on
+the physical strip; the non-blocking production transport remains future work.
+Measured register values and target evidence are recorded in `docs/hardware.md`.
 
 ## Provisional board configuration
 
@@ -55,7 +57,7 @@ The current board configuration is centralized in `Core/Inc/board_config.h`:
 
 - PC13: heartbeat LED;
 - PB6/PB7: confirmed onboard EEPROM I2C1 SCL/SDA assignment;
-- PA8: provisional WS2812 PWM output.
+- PA8/TIM1_CH1: confirmed direct WS2812 DATA connection for the 16-pixel strip.
 
 The STM32 Smart V2.0 schematic omits I2C pull-ups on the onboard EEPROM bus.
 The target board has therefore been fitted with 4.7 kΩ from PB6/SCL to 3.3 V

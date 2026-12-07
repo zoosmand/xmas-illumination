@@ -6,6 +6,7 @@
 #include "i2c1.h"
 #include "board_config.h"
 #include "stm32f1xx.h"
+#include "system_clock.h"
 
 #define I2C1_STATUS_FLAGS                (I2C_SR1_BERR | I2C_SR1_ARLO \
                                           | I2C_SR1_AF | I2C_SR1_OVR)
@@ -270,7 +271,7 @@ void I2C1_Init(const I2C1_ConfigTypeDef *config)
     i2c1_TimeoutIterations = config == 0U || config->timeoutIterations == 0U
         ? 100000U : config->timeoutIterations;
     i2c1_PeripheralClockHz = config == 0U || config->peripheralClockHz == 0U
-        ? 8000000U : config->peripheralClockHz;
+        ? SystemClock_GetPclk1Hz() : config->peripheralClockHz;
 
     RCC->APB2ENR |= RCC_APB2ENR_IOPBEN | RCC_APB2ENR_AFIOEN;
     RCC->APB1ENR |= RCC_APB1ENR_I2C1EN;

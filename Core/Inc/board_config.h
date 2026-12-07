@@ -29,6 +29,16 @@
 #define BOARD_HEARTBEAT_PERIOD_MS           1400U
 #define BOARD_HEARTBEAT_GAP_MS              100U
 
+/* Confirmed 8 MHz HSE crystal; target SYSCLK is HSE multiplied by nine. */
+#define BOARD_HSE_CLOCK_HZ                  8000000U
+#define BOARD_SYSTEM_CLOCK_HZ               72000000U
+#define BOARD_AHB_CLOCK_HZ                  72000000U
+#define BOARD_APB1_CLOCK_HZ                 36000000U
+#define BOARD_APB2_CLOCK_HZ                 72000000U
+#define BOARD_APB1_TIMER_CLOCK_HZ           72000000U
+#define BOARD_APB2_TIMER_CLOCK_HZ           72000000U
+#define BOARD_CLOCK_STARTUP_TIMEOUT_ITERATIONS 1000000U
+
 /* Approximately 2 seconds at the nominal, uncalibrated 40 kHz LSI clock. */
 #define BOARD_WATCHDOG_PRESCALER             4U
 #define BOARD_WATCHDOG_RELOAD                1249U

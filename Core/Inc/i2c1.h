@@ -19,7 +19,9 @@ typedef struct
 /**
  * @brief Initialize I2C1 in standard-mode polling mode.
  * @param config (const I2C1_ConfigTypeDef*) Optional clock and bounded-wait
- *        configuration. External SCL/SDA pull-ups to 3.3 V are required.
+ *        configuration. A null configuration or zero peripheral clock derives
+ *        the current APB1 clock from the active clock tree. External SCL/SDA
+ *        pull-ups to 3.3 V are required.
  */
 void I2C1_Init(const I2C1_ConfigTypeDef *config);
 

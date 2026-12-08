@@ -88,6 +88,23 @@ typedef struct
 uint32_t ScenarioImage_CalculateCrc32(const uint8_t *data, uint16_t length);
 
 /**
+  * @brief Validate the fixed header and return its declared image length.
+  *
+  * This operation validates every header field and the minimum length implied
+  * by the scenario count, but does not calculate CRC or inspect the directory.
+  * The output length is cleared on failure.
+  *
+  * @param bytes (const uint8_t*) Header bytes.
+  * @param availableLength (uint16_t) Accessible bytes, at least 16 when complete.
+  * @param requiredPixelCount (uint8_t) Exact configured physical strip count.
+  * @param imageLength (uint16_t*) Output declared packed image length.
+  * @retval (ScenarioImageStatus_TypeDef) Header validation result.
+  */
+ScenarioImageStatus_TypeDef ScenarioImage_ValidateHeader(
+    const uint8_t *bytes, uint16_t availableLength, uint8_t requiredPixelCount,
+    uint16_t *imageLength);
+
+/**
   * @brief Validate a complete version-1 image held in an immutable cache.
   *
   * Output metadata is cleared before validation and remains cleared on failure.

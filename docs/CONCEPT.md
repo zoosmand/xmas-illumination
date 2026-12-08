@@ -558,6 +558,7 @@ The compiler shall:
 - Validate instruction arguments.
 - Validate loop structures.
 - Generate compact bytecode.
+- Require an explicit target pixel count and use 16 for the confirmed board.
 - Generate the EEPROM image header.
 - Generate the scenario directory.
 - Calculate the integrity checksum.
@@ -595,7 +596,10 @@ During EEPROM updates, prevent execution of partially written scenario data.
 
 Consider power-loss recovery during image programming.
 
-Given the limited EEPROM capacity, a complete redundant image may not be practical. A validity marker, integrity verification and built-in fallback scenario may provide sufficient recovery for this proof of concept.
+Given the limited EEPROM capacity, version 1 uses a completion marker written
+last, CRC verification, and a built-in fallback scenario instead of a complete
+redundant image. The exact update ordering is defined in
+[`eeprom-image-format.md`](eeprom-image-format.md).
 
 The uploading mechanism is not part of the initial hardware bring-up.
 
@@ -644,11 +648,14 @@ Reserve sufficient memory for:
 - Peripheral driver state.
 - RGB framebuffer.
 - DMA buffer.
-- EEPROM image cache, if used.
+- Fixed 512-byte EEPROM image cache.
 - VM execution context.
 - Effect execution context.
 
-Evaluate whether caching the entire EEPROM image in SRAM is preferable to repeated I²C reads.
+The embedded version-1 VM shall execute from a fixed 512-byte SRAM image cache,
+not from repeated I²C instruction reads. Load the cache cooperatively in bounded
+chunks, then validate and execute the same immutable bytes. Include the cache in
+static SRAM reporting.
 
 ### Resource verification
 

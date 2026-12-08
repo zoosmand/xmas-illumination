@@ -61,6 +61,10 @@ its entries were unused.
 | `0x0B` | 1 | `validMarker` | `0xA5` |
 | `0x0C` | 4 | `crc32` | Integrity value described below |
 
+Version 1 defines no flags and no reserved header bytes; all 16 bytes above have
+fixed meanings. Adding header flags or fields requires a new storage-format
+version.
+
 A firmware build may support fewer than 32 pixels. Embedded application logic
 must reject, rather than truncate, an image whose `pixelCount` differs from its
 configured physical strip count or exceeds its framebuffer capacity. The
@@ -105,7 +109,10 @@ Bytes at or beyond `imageLength` are also excluded. The calculated 32-bit value
 must exactly equal the little-endian value stored at `0x0C`.
 
 The two-range definition permits incremental validation with a small fixed
-buffer; loading the complete image into SRAM is not required.
+buffer for general format consumers. The embedded version-1 VM nevertheless
+uses the fixed image cache required by
+[`instruction-set.md`](instruction-set.md) so validation and execution operate
+on the same immutable bytes.
 
 ## Scenario directory
 
@@ -171,8 +178,28 @@ Reject an image for any of the following:
 - Any invalid scenario bytecode condition listed in `instruction-set.md`.
 
 On rejection, firmware must not execute any byte from the image. It must select
-a built-in flash-resident fallback scenario and remain responsive to the button,
+the flash-resident version-1 fallback scenario specified in
+[`instruction-set.md`](instruction-set.md) and remain responsive to the button,
 heartbeat, LED transport, and watchdog.
+
+## Negative conformance vectors
+
+These short vectors supplement the complete valid example. A validator must
+reject each one for the stated reason:
+
+| Vector or mutation | Required rejection reason |
+|---|---|
+| Scenario `09 00` | `0x00` is the brightness argument, not a decoded final `END` |
+| Scenario `07 01 07 01 07 01 07 01 07 01 08 08 08 08 08 00` | Loop depth 5 exceeds the limit of 4 |
+| Scenario `00 00` | First `END` occurs before the final byte |
+| Scenario `06 02 00` | `SHIFT` direction 2 is invalid |
+| Example with byte `0x0B` changed from `A5` to `00` | Invalid marker; CRC is not evaluated |
+| Valid example with CRC byte `0x0C` changed from `E0` to `E1` | CRC mismatch |
+
+For scenario-only vectors, a test harness supplies valid image metadata and a
+scenario boundary exactly equal to the listed byte count. Compiler,
+disassembler, image-validator, VM, and simulator tests should reuse these
+vectors so all tools agree on rejection behavior.
 
 ## Complete version-1 example
 

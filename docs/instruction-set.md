@@ -40,6 +40,24 @@ An implementation may execute fewer than 16 instructions in a call, but never
 more. It must also yield for pending time waits and frame transfers as described
 below. No instruction may busy-wait for time or a peripheral.
 
+## Embedded execution source
+
+The embedded version-1 integration uses a statically allocated 512-byte image
+cache. It reads a candidate EEPROM image into that cache in bounded chunks,
+validates the cached bytes, and executes only from the same immutable cache.
+The VM never fetches individual instructions from EEPROM during scenario
+execution. This avoids repeated blocking I2C traffic and eliminates a
+validation-versus-execution time-of-check/time-of-use difference.
+
+The cooperative loader may read at most 16 EEPROM bytes per loader service call
+and performs at most one such read in a main-loop pass. No dynamic allocation is
+used. Bytes beyond `imageLength` need not be initialized. If loading or
+validation fails, application logic uses the flash-resident fallback described
+below instead of executing cache contents.
+
+The cache consumes 512 bytes of SRAM regardless of image length. The VM
+implementation must include this allocation in its reported memory budget.
+
 ## Opcode table
 
 | Opcode | Mnemonic | Arguments | Length |
@@ -94,18 +112,25 @@ transmit.
 Request transmission of the current logical framebuffer using the current
 global brightness.
 
-If the LED transport cannot accept a frame because it is busy, the interpreter
-must leave the program counter on `SHOW` and yield. It retries on a later process
-call without spinning.
+If the LED transport reports busy or an active transfer-error recovery interval,
+the interpreter must leave the program counter on `SHOW` and yield. It retries
+on a later process call without spinning.
 
 When the transport accepts the frame, the interpreter advances past `SHOW` and
-enters a frame-wait state. It must not execute a subsequent framebuffer-mutating
-instruction until the transport reports idle after its reset-low interval. This
-preserves the transport rule that the submitted framebuffer remains immutable
-while busy. Completion is checked cooperatively; `SHOW` never blocks.
+enters a frame-wait state. While in frame-wait, it decodes and executes no
+instructions of any kind. Frame-wait ends when the transport is no longer busy,
+after either successful reset-low completion or automatic transfer-error
+recovery. The interpreter then becomes runnable on a later process call. It
+does not retroactively treat a recovered transfer error as a bytecode error.
+This rule preserves framebuffer immutability and makes `SHOW; WAIT 1000` wait
+for frame completion first and then wait the full 1000 ms.
 
-A transport clock or transfer error is an execution error and selects fallback
-behavior at the application integration layer.
+A clock-error result stops bytecode execution in an output-unavailable state.
+The 72 MHz timing requirement is not satisfied in HSI fallback, so neither the
+EEPROM scenario nor the visual fallback can be transmitted. Application logic
+keeps WS2812 DATA low and continues button, heartbeat, loader, and watchdog
+servicing. A not-initialized or invalid-argument result is an integration error
+and also stops execution rather than retrying in a tight loop.
 
 Brightness is applied only to transmitted values. It must not destructively
 modify the logical framebuffer. For each color component, the exact scaled
@@ -208,31 +233,54 @@ A version-1 interpreter needs at least these externally distinguishable states:
 - runnable;
 - waiting for a time deadline;
 - waiting for frame transport completion;
+- output unavailable because the required transport clock is absent;
 - error.
 
 Runtime errors include:
 
 - Executing outside the selected scenario bounds.
-- Encountering bytecode that differs from or bypassed successful validation.
+- Executing bytes that bypassed successful cache validation.
 - Pixel index or loop-stack violations.
 - Program-counter or boundary arithmetic overflow.
-- LED transport clock or transfer failure.
+- An LED transport not-initialized or invalid-argument integration failure.
 
-An error must stop bytecode execution immediately. Application integration must
-hold or restore WS2812 DATA low as the transport requires, discard the invalid
-VM context, and activate a built-in flash-resident fallback scenario. It must
-not retry corrupted EEPROM bytecode in a tight loop.
+A bytecode or VM error must stop execution immediately, discard the invalid VM
+context, and activate the built-in flash-resident fallback scenario. A transient
+LED transfer error is not a VM error; the transport performs bounded recovery
+and the frame-wait or `SHOW` retry rules apply. A transport clock error instead
+enters the output-unavailable behavior defined under `SHOW`, because no WS2812
+scenario can be transmitted with the fallback clock. Corrupted EEPROM bytecode
+must never be retried in a tight loop.
 
 ## Scenario cancellation and selection
 
 Button-driven scenario selection may cancel any interpreter state, including a
 time wait or infinite loop. If a frame transfer is active, application logic
 must wait cooperatively for transport completion or bounded transport recovery
-before clearing or modifying the submitted framebuffer. It then resets the VM
-context, clears the framebuffer, loads the next validated scenario, and begins
-from that scenario's first byte.
+before clearing or modifying the submitted framebuffer.
+
+After the transport becomes idle, selection clears the full physical
+framebuffer, submits that black frame, and waits cooperatively for its completion
+before starting the next scenario. The previous scenario therefore does not
+remain latched during an initial `WAIT` or a scenario that never executes
+`SHOW`. Application logic then resets the VM context and begins at the selected
+validated scenario's first byte with brightness restored to 255. If the clock
+is unavailable, the black frame cannot be sent and output-unavailable behavior
+applies.
 
 Cancellation and selection never write EEPROM in version 1.
+
+## Built-in fallback scenario
+
+The built-in fallback is instruction-set version-1 bytecode stored as constant
+data in MCU flash and executed by the same VM. It is structurally validated by
+a host test during the firmware build/test workflow. It does not use the EEPROM
+image header or directory at runtime, but it has explicit bytecode bounds and
+must satisfy every version-1 structural rule, including one final `END`.
+
+Image-loading, image-validation, or bytecode execution errors select this
+fallback. Transport clock failure does not, because WS2812 output is unavailable
+in that condition.
 
 ## Assembly notation examples
 

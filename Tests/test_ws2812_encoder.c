@@ -11,6 +11,48 @@
 #define ZERO_COMPARE 29U
 #define ONE_COMPARE  58U
 
+static void testFrameHalfPlanning(uint16_t pixelCount)
+{
+    RgbFramebuffer_TypeDef framebuffer;
+    uint16_t values[WS2812_ENCODER_BITS_PER_PIXEL];
+    uint16_t pixelIndex;
+    uint32_t valueIndex;
+
+    RgbFramebuffer_Init(&framebuffer, pixelCount);
+    for (pixelIndex = 0U; pixelIndex < pixelCount; pixelIndex++) {
+        framebuffer.pixels[pixelIndex] = (RgbColor_TypeDef){
+            (uint8_t)(0x81U + pixelIndex),
+            (uint8_t)(0x42U + pixelIndex),
+            (uint8_t)(0x24U + pixelIndex)
+        };
+    }
+
+    for (pixelIndex = 0U; pixelIndex <= pixelCount; pixelIndex++) {
+        bool terminates = WS2812Encoder_EncodeFrameHalf(
+            &framebuffer, pixelIndex, values, ZERO_COMPARE, ONE_COMPARE);
+
+        if (pixelIndex < pixelCount) {
+            for (valueIndex = 0U;
+                 valueIndex < WS2812_ENCODER_BITS_PER_PIXEL;
+                 valueIndex++) {
+                assert(values[valueIndex] == WS2812Encoder_EncodeSlot(
+                    &framebuffer,
+                    (uint32_t)pixelIndex * WS2812_ENCODER_BITS_PER_PIXEL
+                        + 1U + valueIndex,
+                    ZERO_COMPARE, ONE_COMPARE));
+            }
+            assert(terminates == (pixelIndex == (uint16_t)(pixelCount - 1U)));
+        } else {
+            for (valueIndex = 0U;
+                 valueIndex < WS2812_ENCODER_BITS_PER_PIXEL;
+                 valueIndex++) {
+                assert(values[valueIndex] == 0U);
+            }
+            assert(!terminates);
+        }
+    }
+}
+
 int main(void)
 {
     RgbFramebuffer_TypeDef framebuffer;
@@ -52,6 +94,11 @@ int main(void)
             &framebuffer, 23U + index, ZERO_COMPARE, ONE_COMPARE));
     }
     assert(values[25] == 0U);
+
+    testFrameHalfPlanning(1U);
+    testFrameHalfPlanning(2U);
+    testFrameHalfPlanning(3U);
+    testFrameHalfPlanning(16U);
 
     return 0;
 }

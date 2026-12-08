@@ -23,9 +23,9 @@ static uint16_t ws2812DmaBuffer[WS2812_DMA_BUFFER_SLOTS];
 static const RgbFramebuffer_TypeDef *ws2812Framebuffer;
 static volatile WS2812_Status_TypeDef ws2812Status = WS2812_STATUS_UNINITIALIZED;
 static volatile uint32_t ws2812ResetStartMs;
+static volatile uint32_t ws2812TransferErrorCount;
 static uint32_t ws2812TransferStartMs;
-static uint32_t ws2812DataSlotCount;
-static uint32_t ws2812NextSlot;
+static uint16_t ws2812NextHalfPixel;
 static bool ws2812HalfTerminates[2];
 
 _Static_assert(BOARD_WS2812_PIN >= 8U && BOARD_WS2812_PIN < 16U,
@@ -37,67 +37,93 @@ _Static_assert(WS2812_DMA_HALF_SLOTS == WS2812_ENCODER_BITS_PER_PIXEL,
 _Static_assert(BOARD_APB2_TIMER_CLOCK_HZ == 72000000U,
                "Verified WS2812 timings require a 72 MHz timer clock");
 
+/**
+  * @brief Drive the DATA latch low and select a PA8 mode with one CRH write.
+  * @param mode (uint32_t) STM32F1 four-bit CRH mode/configuration value.
+  */
 static void ws2812_ConfigureGpio(uint32_t mode)
 {
     uint32_t shift = (BOARD_WS2812_PIN - 8U) * 4U;
+    uint32_t configuration = BOARD_WS2812_GPIO->CRH;
 
+    configuration &= ~(0xFUL << shift);
+    configuration |= mode << shift;
     BOARD_WS2812_GPIO->BRR = 1UL << BOARD_WS2812_PIN;
-    BOARD_WS2812_GPIO->CRH &= ~(0xFUL << shift);
-    BOARD_WS2812_GPIO->CRH |= mode << shift;
+    BOARD_WS2812_GPIO->CRH = configuration;
 }
 
+/**
+  * @brief Configure DATA as a low-speed push-pull output held LOW.
+  */
 static void ws2812_HoldDataLow(void)
 {
     ws2812_ConfigureGpio(0x2U);
 }
 
+/**
+  * @brief Clear every DMA1 channel 2 status flag.
+  */
 static void ws2812_ClearDmaFlags(void)
 {
     DMA1->IFCR = DMA_IFCR_CGIF2 | DMA_IFCR_CTCIF2
                  | DMA_IFCR_CHTIF2 | DMA_IFCR_CTEIF2;
 }
 
+/**
+  * @brief Force DATA LOW, stop TIM1/DMA, and enter a reset-low state.
+  * @param status (WS2812_Status_TypeDef) RESET or TRANSFER_ERROR state.
+  */
 static void ws2812_StopOutput(WS2812_Status_TypeDef status)
 {
+    ws2812_HoldDataLow();
     TIM1->CR1 &= ~TIM_CR1_CEN;
     TIM1->DIER &= ~TIM_DIER_CC1DE;
     TIM1->BDTR &= ~TIM_BDTR_MOE;
     TIM1->CCER &= ~TIM_CCER_CC1E;
     DMA1_Channel2->CCR &= ~DMA_CCR_EN;
     ws2812_ClearDmaFlags();
-    ws2812_HoldDataLow();
 
-    if (status == WS2812_STATUS_RESET) {
-        ws2812ResetStartMs = System_GetTick();
+    ws2812ResetStartMs = System_GetTick();
+    if (status == WS2812_STATUS_TRANSFER_ERROR) {
+        ws2812TransferErrorCount++;
     }
     ws2812Status = status;
 }
 
-/*
- * CCR1 sends slot zero directly. The DMA ring therefore starts at slot one.
- * With a 24-slot half, every whole-pixel frame places its first zero-duty
- * termination value at the final entry of one half, where an IRQ can stop it.
- */
-static bool ws2812_FillHalf(uint32_t half)
+/**
+  * @brief Encode the next planned 24-slot range into one DMA half.
+  *
+  * CCR1 sends slot zero directly. DMA half p then carries bits 1..23 of pixel p
+  * and bit zero of pixel p + 1. The last half therefore ends in zero duty at an
+  * HT/TC boundary for every whole-pixel frame.
+  *
+  * @param half (uint32_t) DMA half index, zero or one.
+  */
+static void ws2812_FillHalf(uint32_t half)
 {
     uint32_t start = half * WS2812_DMA_HALF_SLOTS;
-    uint32_t firstSlot = ws2812NextSlot;
-    uint32_t endSlot = firstSlot + WS2812_DMA_HALF_SLOTS;
-    bool terminates = ws2812DataSlotCount >= firstSlot
-        && ws2812DataSlotCount < endSlot;
 
-    WS2812Encoder_EncodeSlots(
-        ws2812Framebuffer, firstSlot, &ws2812DmaBuffer[start],
-        WS2812_DMA_HALF_SLOTS,
+    ws2812HalfTerminates[half] = WS2812Encoder_EncodeFrameHalf(
+        ws2812Framebuffer, ws2812NextHalfPixel,
+        &ws2812DmaBuffer[start],
         WS2812_ZERO_HIGH_TICKS, WS2812_ONE_HIGH_TICKS);
-    ws2812NextSlot = endSlot;
+    ws2812NextHalfPixel++;
+}
 
-    if (terminates && ws2812DataSlotCount != (endSlot - 1U)) {
-        return false;
+/**
+  * @brief Detect whether DMA reached a half while it was being refilled.
+  * @param half (uint32_t) Half that was just written, zero or one.
+  * @retval (bool) true when the refill deadline was missed.
+  */
+static bool ws2812_DmaEnteredHalf(uint32_t half)
+{
+    uint32_t remaining = DMA1_Channel2->CNDTR;
+
+    if (half == 0U) {
+        return remaining > WS2812_DMA_HALF_SLOTS;
     }
 
-    ws2812HalfTerminates[half] = terminates;
-    return true;
+    return remaining < WS2812_DMA_HALF_SLOTS;
 }
 
 WS2812_Status_TypeDef WS2812_Init(void)
@@ -108,6 +134,7 @@ WS2812_Status_TypeDef WS2812_Init(void)
     (void)RCC->AHBENR;
 
     TIM1->CR1 = 0U;
+    TIM1->CR2 = 0U;
     TIM1->DIER = 0U;
     TIM1->CCER = 0U;
     TIM1->BDTR = 0U;
@@ -121,6 +148,7 @@ WS2812_Status_TypeDef WS2812_Init(void)
     NVIC_EnableIRQ(DMA1_Channel2_IRQn);
 
     ws2812Framebuffer = NULL;
+    ws2812TransferErrorCount = 0U;
     ws2812HalfTerminates[0] = false;
     ws2812HalfTerminates[1] = false;
 
@@ -136,6 +164,9 @@ WS2812_Status_TypeDef WS2812_Init(void)
 
 WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *framebuffer)
 {
+    uint32_t gpioShift;
+    uint32_t gpioAlternateFunction;
+    uint32_t interruptMask;
     uint16_t firstCompare;
 
     if (ws2812Status == WS2812_STATUS_BUSY || ws2812Status == WS2812_STATUS_RESET) {
@@ -161,27 +192,26 @@ WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *framebuffe
     }
 
     ws2812Framebuffer = framebuffer;
-    ws2812DataSlotCount = WS2812Encoder_GetDataSlotCount(framebuffer);
-    ws2812NextSlot = 1U;
+    ws2812NextHalfPixel = 0U;
     ws2812HalfTerminates[0] = false;
     ws2812HalfTerminates[1] = false;
     firstCompare = WS2812Encoder_EncodeSlot(
         framebuffer, 0U, WS2812_ZERO_HIGH_TICKS, WS2812_ONE_HIGH_TICKS);
 
-    if (!ws2812_FillHalf(0U) || !ws2812_FillHalf(1U)) {
-        ws2812Status = WS2812_STATUS_TRANSFER_ERROR;
-        return WS2812_RESULT_TRANSFER_ERROR;
-    }
+    ws2812_FillHalf(0U);
+    ws2812_FillHalf(1U);
 
     TIM1->CR1 = 0U;
+    TIM1->CR2 = 0U;
     TIM1->PSC = 0U;
     TIM1->ARR = WS2812_TIMER_PERIOD_TICKS - 1U;
     TIM1->CNT = 0U;
+    TIM1->RCR = 0U;
     TIM1->CCR1 = 0U;
     TIM1->CCMR1 = (6UL << TIM_CCMR1_OC1M_Pos) | TIM_CCMR1_OC1PE;
     TIM1->CCER = TIM_CCER_CC1E;
     TIM1->BDTR = TIM_BDTR_MOE;
-    TIM1->DIER = TIM_DIER_CC1DE;
+    TIM1->DIER = 0U;
     TIM1->CR1 = TIM_CR1_ARPE | TIM_CR1_URS;
     TIM1->EGR = TIM_EGR_UG;
     TIM1->SR = 0U;
@@ -199,20 +229,30 @@ WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *framebuffe
     TIM1->CCR1 = firstCompare;
     TIM1->EGR = TIM_EGR_UG;
     TIM1->SR = 0U;
-    ws2812_ConfigureGpio(0xBU);
+
+    gpioShift = (BOARD_WS2812_PIN - 8U) * 4U;
+    gpioAlternateFunction = BOARD_WS2812_GPIO->CRH;
+    gpioAlternateFunction &= ~(0xFUL << gpioShift);
+    gpioAlternateFunction |= 0xBUL << gpioShift;
 
     ws2812TransferStartMs = System_GetTick();
     ws2812Status = WS2812_STATUS_BUSY;
     __DMB();
     DMA1_Channel2->CCR |= DMA_CCR_EN;
-    TIM1->CR1 |= TIM_CR1_CEN;
+    TIM1->DIER = TIM_DIER_CC1DE;
+
+    interruptMask = __get_PRIMASK();
+    __disable_irq();
+    BOARD_WS2812_GPIO->CRH = gpioAlternateFunction;
+    TIM1->CR1 = TIM_CR1_ARPE | TIM_CR1_URS | TIM_CR1_CEN;
+    __set_PRIMASK(interruptMask);
     return WS2812_RESULT_OK;
 }
 
 void WS2812_Process(uint32_t nowMs)
 {
     if (ws2812Status == WS2812_STATUS_BUSY
-        && (uint32_t)(nowMs - ws2812TransferStartMs) >= WS2812_TRANSFER_TIMEOUT_MS) {
+        && (uint32_t)(nowMs - ws2812TransferStartMs) > WS2812_TRANSFER_TIMEOUT_MS) {
         uint32_t interruptMask = __get_PRIMASK();
 
         __disable_irq();
@@ -220,9 +260,10 @@ void WS2812_Process(uint32_t nowMs)
             ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
         }
         __set_PRIMASK(interruptMask);
-    } else if (ws2812Status == WS2812_STATUS_RESET
+    } else if ((ws2812Status == WS2812_STATUS_RESET
+                || ws2812Status == WS2812_STATUS_TRANSFER_ERROR)
                && (uint32_t)(nowMs - ws2812ResetStartMs)
-                  >= WS2812_RESET_INTERVAL_MS) {
+                  > WS2812_RESET_INTERVAL_MS) {
         ws2812Framebuffer = NULL;
         ws2812Status = WS2812_STATUS_IDLE;
     }
@@ -236,7 +277,13 @@ WS2812_Status_TypeDef WS2812_GetStatus(void)
 bool WS2812_IsBusy(void)
 {
     return ws2812Status == WS2812_STATUS_BUSY
-        || ws2812Status == WS2812_STATUS_RESET;
+        || ws2812Status == WS2812_STATUS_RESET
+        || ws2812Status == WS2812_STATUS_TRANSFER_ERROR;
+}
+
+uint32_t WS2812_GetTransferErrorCount(void)
+{
+    return ws2812TransferErrorCount;
 }
 
 uint16_t WS2812_GetPixelCount(void)
@@ -267,15 +314,23 @@ void WS2812_DMA_IRQHandler(void)
         DMA1->IFCR = DMA_IFCR_CHTIF2 | DMA_IFCR_CGIF2;
         if (ws2812HalfTerminates[0]) {
             ws2812_StopOutput(WS2812_STATUS_RESET);
-        } else if (!ws2812_FillHalf(0U)) {
-            ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
+        } else {
+            ws2812_FillHalf(0U);
+            __DMB();
+            if (ws2812_DmaEnteredHalf(0U)) {
+                ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
+            }
         }
     } else if (transferComplete) {
         DMA1->IFCR = DMA_IFCR_CTCIF2 | DMA_IFCR_CGIF2;
         if (ws2812HalfTerminates[1]) {
             ws2812_StopOutput(WS2812_STATUS_RESET);
-        } else if (!ws2812_FillHalf(1U)) {
-            ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
+        } else {
+            ws2812_FillHalf(1U);
+            __DMB();
+            if (ws2812_DmaEnteredHalf(1U)) {
+                ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
+            }
         }
     } else {
         ws2812_ClearDmaFlags();

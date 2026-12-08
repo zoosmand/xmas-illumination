@@ -258,9 +258,11 @@ Use the implemented 48-entry circular DMA buffer with half-transfer and
 transfer-complete interrupts. Its two 24-slot halves occupy 96 bytes and are
 independent of the configured strip length.
 
-Encode RGB framebuffer data into PWM compare values incrementally. Encode each
-consecutive refill range without per-slot division so the 30 microsecond
-half-buffer deadline is met at 800 kHz.
+Encode RGB framebuffer data into PWM compare values incrementally. Fetch each
+GRB byte once and encode a complete 24-slot half without per-slot division so
+the 30 microsecond half-buffer deadline is met at 800 kHz. After refilling an
+inactive half, verify through the DMA remaining-count register that DMA has not
+already entered it.
 
 Requirements:
 

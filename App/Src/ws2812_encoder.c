@@ -5,6 +5,33 @@
  */
 #include "ws2812_encoder.h"
 
+/**
+  * @brief Append selected bits of one byte as compare values.
+  * @param value (uint8_t) Source byte.
+  * @param firstMask (uint8_t) Most-significant mask to emit first.
+  * @param values (uint16_t*) Destination array; must not be NULL.
+  * @param valueIndex (uint32_t) First destination index.
+  * @param zeroCompare (uint16_t) Compare value for a logical zero.
+  * @param oneCompare (uint16_t) Compare value for a logical one.
+  * @retval (uint32_t) Destination index after the appended bits.
+  */
+static uint32_t ws2812Encoder_EncodeByte(uint8_t value,
+                                         uint8_t firstMask,
+                                         uint16_t *values,
+                                         uint32_t valueIndex,
+                                         uint16_t zeroCompare,
+                                         uint16_t oneCompare)
+{
+    uint8_t mask;
+
+    for (mask = firstMask; mask != 0U; mask >>= 1U) {
+        values[valueIndex++] = (value & mask) != 0U
+            ? oneCompare : zeroCompare;
+    }
+
+    return valueIndex;
+}
+
 uint32_t WS2812Encoder_GetDataSlotCount(const RgbFramebuffer_TypeDef *framebuffer)
 {
     return framebuffer == 0
@@ -66,4 +93,42 @@ void WS2812Encoder_EncodeSlots(const RgbFramebuffer_TypeDef *framebuffer,
             pixelIndex++;
         }
     }
+}
+
+bool WS2812Encoder_EncodeFrameHalf(const RgbFramebuffer_TypeDef *framebuffer,
+                                    uint16_t pixelIndex,
+                                    uint16_t *values,
+                                    uint16_t zeroCompare,
+                                    uint16_t oneCompare)
+{
+    uint32_t valueIndex = 0U;
+    uint32_t index;
+
+    if (framebuffer == 0 || values == 0 || pixelIndex >= framebuffer->pixelCount) {
+        if (values != 0) {
+            for (index = 0U; index < WS2812_ENCODER_BITS_PER_PIXEL; index++) {
+                values[index] = 0U;
+            }
+        }
+        return false;
+    }
+
+    valueIndex = ws2812Encoder_EncodeByte(
+        framebuffer->pixels[pixelIndex].green, 0x40U, values, valueIndex,
+        zeroCompare, oneCompare);
+    valueIndex = ws2812Encoder_EncodeByte(
+        framebuffer->pixels[pixelIndex].red, 0x80U, values, valueIndex,
+        zeroCompare, oneCompare);
+    valueIndex = ws2812Encoder_EncodeByte(
+        framebuffer->pixels[pixelIndex].blue, 0x80U, values, valueIndex,
+        zeroCompare, oneCompare);
+
+    if ((uint16_t)(pixelIndex + 1U) < framebuffer->pixelCount) {
+        values[valueIndex] = (framebuffer->pixels[pixelIndex + 1U].green & 0x80U) != 0U
+            ? oneCompare : zeroCompare;
+        return false;
+    }
+
+    values[valueIndex] = 0U;
+    return true;
 }

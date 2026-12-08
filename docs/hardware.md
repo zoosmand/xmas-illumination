@@ -182,36 +182,45 @@ refill the inactive half from the RGB framebuffer, in GRB order and MSB first.
 The DMA array therefore occupies 96 bytes regardless of the strip length.
 
 The first compare value is loaded directly into TIM1_CCR1; the circular DMA
-stream begins with the second bit. Because each half contains exactly 24 slots,
+stream begins with the second bit. Before that first bit, the output latch and
+all state/timestamp work are prepared while PA8 remains push-pull LOW. Interrupts
+are then masked for only the final PA8 alternate-function register write and
+the immediately following TIM1 enable write. This removes the earlier
+interruptible pre-start HIGH window while keeping the first pulse start bounded
+to the two peripheral writes.
+
+Because each half contains exactly 24 slots,
 the terminating zero-duty entry falls at a half boundary for every whole-pixel
 frame. The corresponding DMA interrupt stops TIM1 and DMA after the final data
-bit has gone low. `WS2812_Process()` then keeps PA8 low for one millisecond,
-which exceeds the initial 300 microsecond reset requirement. A five-millisecond
-cooperative timeout forces TIM1, DMA, and PA8 to a safe low state if completion
-is not observed. A target test with the DMA interrupt deliberately disabled
-reached `WS2812_STATUS_TRANSFER_ERROR` after the timeout, cleared the DMA enable
-bit, configured PA8 as push-pull output, and left its output latch low while the
-watchdog remained serviced. Reinitializing the driver is the recovery path
-after a clock or transfer error.
+bit has gone low. `WS2812_Process()` uses a strict millisecond-tick comparison,
+so PA8 remains low for at least one full millisecond and at most two before the
+driver returns to idle. This exceeds the initial 300 microsecond reset
+requirement despite the coarse timebase. A similarly bounded five-to-six
+millisecond cooperative timeout forces TIM1, DMA, and PA8 to a safe low state
+if completion is not observed. A target test with the DMA interrupt deliberately
+disabled cleared the DMA enable bit, configured PA8 as push-pull output, left
+its output latch low, incremented the transfer-error counter, and automatically
+returned to idle after the fault reset interval. Re-enabling the DMA interrupt
+and submitting another frame then completed successfully while the watchdog
+remained serviced.
 
 A framebuffer passed to `WS2812_StartFrame()` remains owned by the transport
 until `WS2812_IsBusy()` becomes false and must not be modified during that
-interval. Encoding a 24-slot refill as one consecutive range is required to
-meet the 30 microsecond half-buffer deadline; the earlier per-slot division
-prototype overran that deadline and was rejected during target testing. DWT
-instrumentation measured a maximum of 1,769 cycles, approximately 24.6
-microseconds at 72 MHz, for a production encoder refill during the 16-pixel
-frame. This leaves approximately 5.4 microseconds before the consumed half is
-needed again; future higher-priority interrupt handlers must preserve that
-worst-case refill margin or the DMA buffering strategy must be enlarged.
+interval. The portable half planner fetches each GRB byte once and emits the
+23 trailing bits of one pixel plus the first bit of the next without per-slot
+division. DWT instrumentation measured a maximum of 547 cycles, approximately
+7.6 microseconds at 72 MHz, for a production refill against the 30 microsecond
+half-buffer deadline. After every refill, the driver checks DMA1_CNDTR and
+reports a transfer error if DMA has already entered the half just written.
 
 A target diagnostic using the production interrupt-driven implementation
 displayed red, green, blue, and white on physical pixels 2 through 5 while
 leaving pixels 6 through 16 off; the known defective first pixel remained the
-only hardware exception. The frame reached idle status one millisecond after
-start, DMA flags were clear, the watchdog remained serviced for a five-second
-observation, and no watchdog reset flag was recorded. Diagnostic code was not
-retained in the normal firmware.
+only hardware exception. The frame entered reset state at tick 1 and returned
+to idle at tick 2, DMA flags were clear, the transfer-error count remained zero,
+the watchdog remained serviced for a five-second observation, and no watchdog
+reset flag was recorded. Diagnostic code was not retained in the normal
+firmware.
 
 The driver checks the runtime APB2 timer clock before each frame. It accepts the
 verified 72 MHz PLL tree and rejects the 8 MHz HSI fallback rather than emitting
@@ -221,10 +230,14 @@ invalid WS2812 timing. A forced fallback target test reported
 to be serviced. The normal firmware initializes the transport and services its
 cooperative state without forcing a permanent illumination pattern.
 
-The linked normal firmware grew from 1,496 to 2,496 bytes of Flash text/data
-and from 1,580 to 1,700 bytes of reported SRAM compared with the issue #20
-baseline. The actual `.bss` increase is 124 bytes: 96 bytes for the DMA compare
-array and 28 bytes for driver state after alignment. The linker continues to
-reserve approximately 1.5 KiB for the combined heap/stack area; this firmware
-uses no dynamic allocation, and target stack high-water usage has not yet been
-instrumented.
+The linked normal firmware grew from 1,496 to 2,536 bytes in the `size` text
+column and from 1,580 to 1,700 bytes of reported SRAM compared with the issue
+#20 baseline. Actual `.bss` grew from 40 to 160 bytes; the driver includes a
+96-byte DMA compare array plus state and alignment. Because the normal main loop
+does not yet submit a frame, section garbage collection omits
+`WS2812_StartFrame()` and its generic single-slot encoder path. Those object
+sections total approximately another 556 bytes before final link-time garbage
+collection and must be included in the resource budget of the first frame
+producer. The linker continues to reserve approximately 1.5 KiB for the
+combined heap/stack area; this firmware uses no dynamic allocation, and target
+stack high-water usage has not yet been instrumented.

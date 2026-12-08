@@ -15,4 +15,10 @@
  */
 const Eeprom_TransportTypeDef *EepromI2C1_GetTransport(void);
 
+/**
+ * @brief Get an STM32 I2C1 transport containing only the read callback.
+ * @retval (const Eeprom_TransportTypeDef*) Read-only transport descriptor.
+ */
+const Eeprom_TransportTypeDef *EepromI2C1_GetReadOnlyTransport(void);
+
 #endif

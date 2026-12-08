@@ -48,6 +48,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_heartbeat \
 	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_scenario_loader \
+	$(HOST_TEST_DIR)/test_scenario_vm \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test
@@ -114,6 +115,14 @@ $(HOST_TEST_DIR)/test_scenario_loader: Tests/test_scenario_loader.c \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_loader.c \
 		App/Src/scenario_loader.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_vm: Tests/test_scenario_vm.c \
+		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_vm.c \
+		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
 
 $(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
 		App/Src/ws2812_encoder.c App/Src/framebuffer.c

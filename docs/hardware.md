@@ -152,6 +152,15 @@ storage result remained `STORAGE_STATUS_OK`; SysTick advanced beyond 3 seconds,
 WS2812 remained idle with zero transfer errors, and the watchdog remained
 active. This was a read-only test and did not alter the backed-up EEPROM image.
 
+With the portable VM integrated, the same invalid EEPROM header selected the
+flash-resident fallback scenario. Target state inspection after 3.5 seconds
+showed the VM running the infinite fallback loop at loop depth one, brightness
+255, and a 500 ms cooperative wait with no VM error. WS2812 remained healthy
+with zero transfer errors while frames alternated between dim red and black.
+SysTick, heartbeat, button polling, and watchdog servicing remained active. No
+separate visual observation was recorded during this inspection; pixel 1 retains
+its previously documented hardware defect.
+
 ## WS2812 strip
 
 The external strip has 16 pixels. Its DIN wire is physically connected directly

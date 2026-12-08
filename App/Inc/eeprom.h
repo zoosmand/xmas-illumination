@@ -58,6 +58,18 @@ void Eeprom_Init(Storage_InterfaceTypeDef *storage,
                  const Eeprom_ConfigTypeDef *config);
 
 /**
+ * @brief Initialize a structurally read-only FT24C04 storage interface.
+ *
+ * The returned interface has a null write callback and default device address.
+ * This entry point does not retain a reference to the EEPROM write operation.
+ *
+ * @param storage (Storage_InterfaceTypeDef*) Output read-only descriptor.
+ * @param transport (const Eeprom_TransportTypeDef*) Read transport callbacks.
+ */
+void Eeprom_InitReadOnly(Storage_InterfaceTypeDef *storage,
+                         const Eeprom_TransportTypeDef *transport);
+
+/**
  * @brief Read bytes from the EEPROM.
  * @param address (uint16_t) EEPROM offset, 0 through 511.
  * @param data (uint8_t*) Destination buffer.

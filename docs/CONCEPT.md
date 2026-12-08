@@ -355,49 +355,18 @@ Do not store complete RGB animation frames in EEPROM.
 
 Store compact instructions describing how to generate illumination effects.
 
-The initial proposed EEPROM layout is:
+Storage format version 1 is finalized in
+[`eeprom-image-format.md`](eeprom-image-format.md). It uses a 16-byte header, a
+variable-length directory of four-byte offset/length entries, and packed
+scenario bytecode. The directory supports 1 through 16 scenarios without
+reserving space for unused entries. The header records the storage and
+instruction-set versions, pixel and scenario counts, total image length, a
+completion marker, and CRC-32/ISO-HDLC.
 
-| Address range | Size | Purpose |
-|---|---:|---|
-| 0x000–0x00F | 16 bytes | Image header |
-| 0x010–0x03F | 48 bytes | Scenario directory |
-| 0x040–0x1FF | 448 bytes | Scenario bytecode |
-| Total | 512 bytes | |
-
-### Image header
-
-The header should contain:
-
-- Magic number.
-- Storage format version.
-- Scenario count.
-- LED count.
-- Integrity checksum or CRC.
-- Reserved fields.
-
-Define exact field widths, byte order and checksum coverage.
-
-### Scenario directory
-
-Each directory entry may initially contain:
-
-```c
-typedef struct
-{
-    uint16_t offset;
-    uint16_t length;
-} scenario_entry_t;
-```
-
-The proposed layout allows up to 12 directory entries.
-
-However, this fixed-size directory may waste EEPROM space when fewer scenarios are present.
-
-Evaluate a variable-length scenario directory as a potentially more efficient alternative.
-
-Do not finalize the EEPROM format before evaluating storage efficiency.
-
-Serialize and deserialize fields explicitly. Do not rely on compiler-specific structure padding or alignment.
+All multi-byte values are explicitly serialized little-endian. The CRC covers
+the header outside its CRC field plus the complete directory and bytecode.
+Implementations must not rely on compiler-specific structure padding or
+alignment and need not buffer the complete image in SRAM.
 
 ### Validation
 
@@ -437,42 +406,20 @@ The virtual machine should maintain:
 
 The VM execution context shall have a fixed, bounded memory footprint.
 
-### Preliminary instruction set
+### Instruction set version 1
 
-| Opcode | Instruction | Arguments |
-|---|---|---|
-| 0x00 | END | None |
-| 0x01 | CLEAR | None |
-| 0x02 | FILL | R, G, B |
-| 0x03 | SET_PIXEL | Index, R, G, B |
-| 0x04 | SHOW | None |
-| 0x05 | WAIT | Milliseconds |
-| 0x06 | SHIFT | Direction |
-| 0x07 | FADE | R, G, B, Duration |
-| 0x08 | RAINBOW | Speed, Duration |
-| 0x09 | RANDOM | Count |
-| 0x0A | LOOP | Repetitions |
-| 0x0B | END_LOOP | None |
-| 0x0C | BRIGHTNESS | Level |
+Instruction-set version 1 is finalized in
+[`instruction-set.md`](instruction-set.md). It defines exact encodings and
+semantics for `END`, `CLEAR`, `FILL`, `SET_PIXEL`, `SHOW`, `WAIT`, `SHIFT`,
+`LOOP`, `END_LOOP`, and `BRIGHTNESS`. Multi-byte arguments are little-endian,
+loop nesting is limited to four levels, and each interpreter process call may
+execute at most 16 instructions.
 
-This instruction set is preliminary.
-
-Before implementation, define:
-
-- Exact opcode values.
-- Argument widths.
-- Byte order.
-- Instruction lengths.
-- Valid argument ranges.
-- Execution semantics.
-- Error conditions.
-- Maximum loop nesting.
-- Scenario termination behaviour.
-- Frame synchronization semantics.
-
-LOOP with zero repetitions shall represent infinite repetition.
-
-Complex illumination effects shall be implemented as native firmware functions invoked through compact bytecode instructions.
+`LOOP` with zero repetitions represents infinite repetition. `SHOW` and `WAIT`
+yield cooperatively; neither may block peripheral servicing. The submitted
+framebuffer remains immutable until WS2812 transport completion. Complex native
+effects are deferred to a later instruction-set version so version 1 remains
+small, deterministic, and fully specified.
 
 ### Execution safety
 
@@ -573,16 +520,21 @@ LOOP 0
     SHOW
     WAIT 1000
 END_LOOP
+END
 ```
 
-Another example:
+Another version-1 example:
 
 ```asm
+CLEAR
+SET_PIXEL 0 0 0 255
+BRIGHTNESS 128
 LOOP 0
-    FADE 255 0 0 2000
-    FADE 0 255 0 2000
-    FADE 0 0 255 2000
+    SHOW
+    WAIT 100
+    SHIFT 1
 END_LOOP
+END
 ```
 
 The source language shall prioritize:
@@ -606,6 +558,7 @@ The compiler shall:
 - Validate instruction arguments.
 - Validate loop structures.
 - Generate compact bytecode.
+- Require an explicit target pixel count and use 16 for the confirmed board.
 - Generate the EEPROM image header.
 - Generate the scenario directory.
 - Calculate the integrity checksum.
@@ -643,7 +596,10 @@ During EEPROM updates, prevent execution of partially written scenario data.
 
 Consider power-loss recovery during image programming.
 
-Given the limited EEPROM capacity, a complete redundant image may not be practical. A validity marker, integrity verification and built-in fallback scenario may provide sufficient recovery for this proof of concept.
+Given the limited EEPROM capacity, version 1 uses a completion marker written
+last, CRC verification, and a built-in fallback scenario instead of a complete
+redundant image. The exact update ordering is defined in
+[`eeprom-image-format.md`](eeprom-image-format.md).
 
 The uploading mechanism is not part of the initial hardware bring-up.
 
@@ -692,11 +648,14 @@ Reserve sufficient memory for:
 - Peripheral driver state.
 - RGB framebuffer.
 - DMA buffer.
-- EEPROM image cache, if used.
+- Fixed 512-byte EEPROM image cache.
 - VM execution context.
 - Effect execution context.
 
-Evaluate whether caching the entire EEPROM image in SRAM is preferable to repeated I²C reads.
+The embedded version-1 VM shall execute from a fixed 512-byte SRAM image cache,
+not from repeated I²C instruction reads. Load the cache cooperatively in bounded
+chunks, then validate and execute the same immutable bytes. Include the cache in
+static SRAM reporting.
 
 ### Resource verification
 
@@ -757,10 +716,10 @@ xmas-illumination/
     ├── CONCEPT.md
     ├── DEVELOPMENT_RULES.md
     ├── NAMING_CONVENTIONS.md
-    ├── hardware.md           planned
+    ├── hardware.md
     ├── architecture.md       planned
-    ├── instruction-set.md    planned
-    ├── eeprom-layout.md      planned
+    ├── instruction-set.md
+    ├── eeprom-image-format.md
     ├── memory-budget.md      planned
     └── testing.md            planned
 ```

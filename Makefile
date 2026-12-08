@@ -44,7 +44,8 @@ HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_eeprom \
 	$(HOST_TEST_DIR)/test_framebuffer \
-	$(HOST_TEST_DIR)/test_heartbeat
+	$(HOST_TEST_DIR)/test_heartbeat \
+	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test
 
@@ -93,6 +94,12 @@ $(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.
 $(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
+
+$(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
+		App/Src/ws2812_encoder.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_ws2812_encoder.c \
+		App/Src/ws2812_encoder.c App/Src/framebuffer.c -o $@
 
 clean:
 	rm -rf $(BUILD_DIR)

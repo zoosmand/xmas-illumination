@@ -8,6 +8,7 @@
 #include "heartbeat.h"
 #include "system_clock.h"
 #include "watchdog.h"
+#include "ws2812.h"
 
 volatile uint32_t systemTickMs;
 static Heartbeat_TypeDef heartbeat;
@@ -28,6 +29,7 @@ int main(void)
             BOARD_HEARTBEAT_GPIO->BRR = bit;
         }
 
+        WS2812_Process(System_GetTick());
         Watchdog_Refresh();
         __WFI();
     }
@@ -42,6 +44,7 @@ void Board_Init(void)
     BOARD_HEARTBEAT_GPIO->CRH |= 0x2UL << ((BOARD_HEARTBEAT_PIN - 8U) * 4U);
     BOARD_HEARTBEAT_GPIO->BRR = 1UL << BOARD_HEARTBEAT_PIN;
     System_TickInit();
+    (void)WS2812_Init();
 }
 
 void System_TickInit(void)

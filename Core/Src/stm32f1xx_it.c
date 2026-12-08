@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "main.h"
+#include "ws2812.h"
 
 void NMI_Handler(void)
 {
@@ -48,4 +49,9 @@ void PendSV_Handler(void)
 void SysTick_Handler(void)
 {
     systemTickMs++;
+}
+
+void DMA1_Channel2_IRQHandler(void)
+{
+    WS2812_DMA_IRQHandler();
 }

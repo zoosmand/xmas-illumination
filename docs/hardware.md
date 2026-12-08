@@ -63,6 +63,28 @@ I2C1 derives its default peripheral clock this way: target tests produced
 `CCR=40`, and `TRISE=9` in fallback. Read-only EEPROM access succeeded in both
 modes.
 
+## User button
+
+The onboard S2 user button is connected from PA0 directly to ground and is
+active low. This matches both the STM32 Smart V2.0 reference and the original
+schematic. No external pull-up is shown. A target input-bias test configured
+PA0 first with the STM32 internal pull-down and then with the internal pull-up;
+the sampled level followed each internal bias, confirming that no strong
+external pull resistor drives the released input. Production firmware therefore
+configures PA0 as input with the internal pull-up enabled.
+
+A read-only raw-level diagnostic sampled the released button HIGH. Four
+physical presses, including a final approximately 2.6-second hold, produced
+four HIGH-to-LOW press edges and four LOW-to-HIGH release edges. The input was
+HIGH after the final release. Heartbeat and watchdog servicing continued during
+the test.
+
+Button polling runs in the cooperative main loop. Portable debounce state
+requires 20 milliseconds of unchanged input before accepting a transition,
+reports one event on a stable press, does not repeat while held, and requires a
+stable release before another event. Scenario switching is intentionally not
+implemented yet.
+
 ## EEPROM bus
 
 The installed EEPROM is marked FT24C04A. The board reference uses an AT24C04N;

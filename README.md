@@ -36,9 +36,10 @@ EEPROM.
 
 The repository contains the CMSIS-based platform foundation, cooperative
 heartbeat service, portable RGB framebuffer and effects, the FT24C04 storage
-layer, and a non-blocking WS2812 timer-PWM/DMA transport. Portable EEPROM and
-WS2812 encoding logic are separated from their STM32 peripheral transports so
-they can be host tested. Button handling, the scenario VM, and remaining
+layer, a non-blocking WS2812 timer-PWM/DMA transport, and polled user-button
+handling with portable debounce state. Portable EEPROM, WS2812 encoding, and
+button debounce logic are separated from their STM32 peripheral transports so
+they can be host tested. Scenario selection, the scenario VM, and remaining
 board-signal verification remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
@@ -58,7 +59,8 @@ The current board configuration is centralized in `Core/Inc/board_config.h`:
 
 - PC13: heartbeat LED;
 - PB6/PB7: confirmed onboard EEPROM I2C1 SCL/SDA assignment;
-- PA8/TIM1_CH1: confirmed direct WS2812 DATA connection for the 16-pixel strip.
+- PA8/TIM1_CH1: confirmed direct WS2812 DATA connection for the 16-pixel strip;
+- PA0: confirmed active-low S2 user button with the internal pull-up enabled.
 
 The STM32 Smart V2.0 schematic omits I2C pull-ups on the onboard EEPROM bus.
 The target board has therefore been fitted with 4.7 kΩ from PB6/SCL to 3.3 V

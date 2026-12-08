@@ -42,6 +42,7 @@ DEPFILES := $(C_OBJECTS:.o=.d)
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_button \
 	$(HOST_TEST_DIR)/test_eeprom \
 	$(HOST_TEST_DIR)/test_framebuffer \
 	$(HOST_TEST_DIR)/test_heartbeat \
@@ -82,6 +83,10 @@ test: $(HOST_TESTS)
 		echo "Running $$test_binary"; \
 		$$test_binary; \
 	done
+
+$(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_button.c App/Src/button.c -o $@
 
 $(HOST_TEST_DIR)/test_eeprom: Tests/test_eeprom.c App/Src/eeprom.c App/Inc/eeprom.h App/Inc/storage.h
 	@mkdir -p $(@D)

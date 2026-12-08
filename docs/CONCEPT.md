@@ -72,7 +72,6 @@ The following hardware details remain to be established:
 - DMA channel mapping.
 - EEPROM I²C address.
 - EEPROM write-protection configuration.
-- Button GPIO and polarity.
 - Available UART interface.
 - Exact WS2812 revision.
 - Actual AMS1117 output voltage.
@@ -536,7 +535,10 @@ The physical button shall switch to the next available scenario.
 
 After the last scenario, selection shall return to the first one.
 
-Implement button debouncing using the system timebase.
+The confirmed S2 button uses active-low PA0 with the internal pull-up. Poll it
+from the cooperative main loop and debounce transitions using the system
+timebase. The initial implementation requires 20 milliseconds of stable input,
+emits one event per press, and requires a stable release before rearming.
 
 When switching scenarios:
 

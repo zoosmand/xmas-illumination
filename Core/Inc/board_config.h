@@ -27,6 +27,14 @@
 #define BOARD_WS2812_PIN                    8U
 #define BOARD_WS2812_PIXEL_COUNT            16U
 
+/* Confirmed onboard S2 user button, switching PA0 directly to ground. */
+#define BOARD_BUTTON_GPIO                   GPIOA
+#define BOARD_BUTTON_GPIO_PORT_CLOCK        RCC_APB2ENR_IOPAEN
+#define BOARD_BUTTON_PIN                    0U
+#define BOARD_BUTTON_ACTIVE_LOW             true
+#define BOARD_BUTTON_USE_INTERNAL_PULL_UP   true
+#define BOARD_BUTTON_DEBOUNCE_MS            20U
+
 #define BOARD_HEARTBEAT_FLASH_MS            50U
 #define BOARD_HEARTBEAT_PERIOD_MS           1400U
 #define BOARD_HEARTBEAT_GAP_MS              100U

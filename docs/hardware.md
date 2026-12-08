@@ -143,6 +143,15 @@ The backup is stored outside the repository with the hardware-test logs. Its
 first 32 bytes contain values `0x00` through `0x1F`; the remaining bytes are
 `0xFF`. No EEPROM write has been authorized or performed.
 
+Normal firmware now services a cooperative scenario-image loader after button,
+heartbeat, and WS2812 processing. The loader performs at most one read of at
+most 16 bytes per main-loop pass and retains a fixed 512-byte SRAM cache. On the
+current EEPROM it read exactly the first 16 bytes (`0x00` through `0x0F`), then
+stopped with `SCENARIO_IMAGE_STATUS_INVALID_MAGIC` without reading a body. The
+storage result remained `STORAGE_STATUS_OK`; SysTick advanced beyond 3 seconds,
+WS2812 remained idle with zero transfer errors, and the watchdog remained
+active. This was a read-only test and did not alter the backed-up EEPROM image.
+
 ## WS2812 strip
 
 The external strip has 16 pixels. Its DIN wire is physically connected directly

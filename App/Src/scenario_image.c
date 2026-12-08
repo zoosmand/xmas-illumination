@@ -144,34 +144,26 @@ static ScenarioImageStatus_TypeDef ScenarioImage_ValidateBytecode(
     return SCENARIO_IMAGE_STATUS_MISSING_END;
 }
 
-ScenarioImageStatus_TypeDef ScenarioImage_Validate(
-    ScenarioImage_TypeDef *image, const uint8_t *bytes, uint16_t cacheLength,
-    uint8_t requiredPixelCount)
+ScenarioImageStatus_TypeDef ScenarioImage_ValidateHeader(
+    const uint8_t *bytes, uint16_t availableLength, uint8_t requiredPixelCount,
+    uint16_t *imageLength)
 {
     uint8_t scenarioCount;
     uint8_t pixelCount;
-    uint16_t imageLength;
+    uint16_t declaredLength;
     uint16_t directoryEnd;
-    uint16_t expectedOffset;
-    uint32_t calculatedCrc;
-    uint32_t storedCrc;
-    uint8_t scenarioIndex;
 
-    if (image == NULL) {
+    if (imageLength == NULL) {
         return SCENARIO_IMAGE_STATUS_INVALID_ARGUMENT;
     }
-
-    image->bytes = NULL;
-    image->imageLength = 0U;
-    image->scenarioCount = 0U;
-    image->pixelCount = 0U;
+    *imageLength = 0U;
 
     if (bytes == NULL || requiredPixelCount == 0U
         || requiredPixelCount > SCENARIO_IMAGE_MAX_PIXELS) {
         return SCENARIO_IMAGE_STATUS_INVALID_ARGUMENT;
     }
 
-    if (cacheLength < SCENARIO_IMAGE_HEADER_SIZE) {
+    if (availableLength < SCENARIO_IMAGE_HEADER_SIZE) {
         return SCENARIO_IMAGE_STATUS_TRUNCATED_HEADER;
     }
 
@@ -201,8 +193,8 @@ ScenarioImageStatus_TypeDef ScenarioImage_Validate(
         return SCENARIO_IMAGE_STATUS_INVALID_PIXEL_COUNT;
     }
 
-    imageLength = ScenarioImage_ReadU16(&bytes[8]);
-    if (imageLength > SCENARIO_IMAGE_CAPACITY || imageLength > cacheLength) {
+    declaredLength = ScenarioImage_ReadU16(&bytes[8]);
+    if (declaredLength > SCENARIO_IMAGE_CAPACITY) {
         return SCENARIO_IMAGE_STATUS_INVALID_IMAGE_LENGTH;
     }
 
@@ -217,9 +209,54 @@ ScenarioImageStatus_TypeDef ScenarioImage_Validate(
     directoryEnd = (uint16_t)(SCENARIO_IMAGE_HEADER_SIZE
                    + ((uint16_t)scenarioCount
                       * SCENARIO_IMAGE_DIRECTORY_ENTRY_SIZE));
-    if (imageLength < directoryEnd + scenarioCount) {
+    if (declaredLength < directoryEnd + scenarioCount) {
         return SCENARIO_IMAGE_STATUS_INVALID_IMAGE_LENGTH;
     }
+
+    *imageLength = declaredLength;
+    return SCENARIO_IMAGE_STATUS_OK;
+}
+
+ScenarioImageStatus_TypeDef ScenarioImage_Validate(
+    ScenarioImage_TypeDef *image, const uint8_t *bytes, uint16_t cacheLength,
+    uint8_t requiredPixelCount)
+{
+    uint8_t scenarioCount;
+    uint8_t pixelCount;
+    uint16_t imageLength;
+    uint16_t directoryEnd;
+    uint16_t expectedOffset;
+    uint32_t calculatedCrc;
+    uint32_t storedCrc;
+    uint8_t scenarioIndex;
+
+    if (image == NULL) {
+        return SCENARIO_IMAGE_STATUS_INVALID_ARGUMENT;
+    }
+
+    image->bytes = NULL;
+    image->imageLength = 0U;
+    image->scenarioCount = 0U;
+    image->pixelCount = 0U;
+
+    {
+        ScenarioImageStatus_TypeDef headerStatus = ScenarioImage_ValidateHeader(
+            bytes, cacheLength, requiredPixelCount, &imageLength);
+
+        if (headerStatus != SCENARIO_IMAGE_STATUS_OK) {
+            return headerStatus;
+        }
+    }
+
+    if (imageLength > cacheLength) {
+        return SCENARIO_IMAGE_STATUS_INVALID_IMAGE_LENGTH;
+    }
+
+    scenarioCount = bytes[6];
+    pixelCount = bytes[7];
+    directoryEnd = (uint16_t)(SCENARIO_IMAGE_HEADER_SIZE
+                   + ((uint16_t)scenarioCount
+                      * SCENARIO_IMAGE_DIRECTORY_ENTRY_SIZE));
 
     calculatedCrc = SCENARIO_IMAGE_CRC_INITIAL;
     calculatedCrc = ScenarioImage_UpdateCrc32(calculatedCrc, bytes, 12U);

@@ -37,10 +37,11 @@ EEPROM.
 The repository contains the CMSIS-based platform foundation, cooperative
 heartbeat service, portable RGB framebuffer and effects, the FT24C04 storage
 layer, a non-blocking WS2812 timer-PWM/DMA transport, and polled user-button
-handling with portable debounce state. Portable EEPROM, WS2812 encoding, and
-button debounce logic are separated from their STM32 peripheral transports so
-they can be host tested. Storage format version 1 and instruction-set version 1
-are specified in [`docs/eeprom-image-format.md`](docs/eeprom-image-format.md)
+handling with portable debounce state. Portable EEPROM, scenario-image
+validation, WS2812 encoding, and button debounce logic are separated from their
+STM32 peripheral transports so they can be host tested. Storage format version
+1 and instruction-set version 1 are specified in
+[`docs/eeprom-image-format.md`](docs/eeprom-image-format.md)
 and [`docs/instruction-set.md`](docs/instruction-set.md). Scenario selection,
 the scenario VM, and remaining board-signal verification remain future work.
 

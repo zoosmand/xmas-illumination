@@ -46,6 +46,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_eeprom \
 	$(HOST_TEST_DIR)/test_framebuffer \
 	$(HOST_TEST_DIR)/test_heartbeat \
+	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test
@@ -99,6 +100,12 @@ $(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.
 $(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_image: Tests/test_scenario_image.c \
+		App/Src/scenario_image.c App/Inc/scenario_image.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_image.c \
+		App/Src/scenario_image.c -o $@
 
 $(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
 		App/Src/ws2812_encoder.c App/Src/framebuffer.c

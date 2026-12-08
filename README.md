@@ -39,13 +39,16 @@ heartbeat service, portable RGB framebuffer and effects, the FT24C04 storage
 layer, a non-blocking WS2812 timer-PWM/DMA transport, and polled user-button
 handling with portable debounce state. A cooperative read-only loader fills a
 fixed 512-byte scenario cache in chunks of at most 16 bytes and validates it
-before exposure. Portable EEPROM, scenario loading and validation, WS2812
-encoding, and button debounce logic are separated from their STM32 peripheral
-transports so they can be host tested. Storage format version
+before exposure. A portable cooperative virtual machine executes version-1
+bytecode and uses a flash-resident red/off fallback when EEPROM data is invalid.
+Portable EEPROM, scenario loading, validation and execution, WS2812 encoding,
+and button debounce logic are separated from their STM32 peripheral transports
+so they can be host tested. Storage format version
 1 and instruction-set version 1 are specified in
 [`docs/eeprom-image-format.md`](docs/eeprom-image-format.md)
-and [`docs/instruction-set.md`](docs/instruction-set.md). Scenario selection,
-the scenario VM, and remaining board-signal verification remain future work.
+and [`docs/instruction-set.md`](docs/instruction-set.md). Button-driven scenario
+selection, host compiler tooling, and remaining board-signal verification remain
+future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

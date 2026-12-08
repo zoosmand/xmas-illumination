@@ -65,11 +65,16 @@ uint32_t ScenarioImage_CalculateCrc32(const uint8_t *data, uint16_t length)
     return crc ^ SCENARIO_IMAGE_CRC_FINAL_XOR;
 }
 
-static ScenarioImageStatus_TypeDef ScenarioImage_ValidateBytecode(
+ScenarioImageStatus_TypeDef ScenarioImage_ValidateBytecode(
     const uint8_t *bytecode, uint16_t length, uint8_t pixelCount)
 {
     uint16_t offset = 0U;
     uint8_t loopDepth = 0U;
+
+    if (bytecode == NULL || length == 0U || pixelCount == 0U
+        || pixelCount > SCENARIO_IMAGE_MAX_PIXELS) {
+        return SCENARIO_IMAGE_STATUS_INVALID_ARGUMENT;
+    }
 
     while (offset < length) {
         uint8_t opcode = bytecode[offset];

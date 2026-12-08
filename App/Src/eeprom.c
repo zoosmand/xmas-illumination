@@ -60,6 +60,29 @@ void Eeprom_Init(Storage_InterfaceTypeDef *storage,
     }
 }
 
+void Eeprom_InitReadOnly(Storage_InterfaceTypeDef *storage,
+                         const Eeprom_TransportTypeDef *transport)
+{
+    if (transport != 0U) {
+        eeprom_Transport = *transport;
+    } else {
+        eeprom_Transport.context = 0U;
+        eeprom_Transport.memoryRead = 0U;
+        eeprom_Transport.pageWrite = 0U;
+        eeprom_Transport.pollAddress = 0U;
+    }
+
+    eeprom_Config.deviceAddress = EEPROM_DEFAULT_DEVICE_ADDRESS;
+    eeprom_Config.writeCyclePollAttempts = EEPROM_DEFAULT_WRITE_POLL_ATTEMPTS;
+    eeprom_Config.writesEnabled = false;
+
+    if (storage != 0U) {
+        storage->capacity = EEPROM_FT24C04_CAPACITY;
+        storage->read = Eeprom_Read;
+        storage->write = 0U;
+    }
+}
+
 bool Eeprom_IsRangeValid(uint16_t address, uint16_t length)
 {
     return eeprom_IsRangeValidInternal(address, length);

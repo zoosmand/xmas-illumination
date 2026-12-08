@@ -54,6 +54,18 @@ static StorageStatus_TypeDef eepromI2C1_PollAddress(
     return I2C1_PollAddress(deviceAddress, maxAttempts);
 }
 
+const Eeprom_TransportTypeDef *EepromI2C1_GetReadOnlyTransport(void)
+{
+    static const Eeprom_TransportTypeDef transport = {
+        .context = 0U,
+        .memoryRead = eepromI2C1_MemoryRead,
+        .pageWrite = 0U,
+        .pollAddress = 0U
+    };
+
+    return &transport;
+}
+
 const Eeprom_TransportTypeDef *EepromI2C1_GetTransport(void)
 {
     static const Eeprom_TransportTypeDef transport = {

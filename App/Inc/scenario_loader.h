@@ -78,6 +78,10 @@ void ScenarioLoader_Init(ScenarioLoader_TypeDef *loader,
 
 /**
   * @brief Restart loading with the existing configuration.
+  *
+  * Restart invalidates every image view previously returned by
+  * ScenarioLoader_GetImage(). Execution from the cache must stop first.
+  *
   * @param loader (ScenarioLoader_TypeDef*) Initialized loader state.
   */
 void ScenarioLoader_Restart(ScenarioLoader_TypeDef *loader);
@@ -92,6 +96,9 @@ ScenarioLoaderStatus_TypeDef ScenarioLoader_Process(
 
 /**
   * @brief Return the validated image after successful loading.
+  *
+  * The view remains valid only until ScenarioLoader_Restart() is called.
+  *
   * @param loader (const ScenarioLoader_TypeDef*) Loader state.
   * @retval (const ScenarioImage_TypeDef*) Image view, or NULL unless VALID.
   */

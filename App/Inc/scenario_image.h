@@ -88,6 +88,16 @@ typedef struct
 uint32_t ScenarioImage_CalculateCrc32(const uint8_t *data, uint16_t length);
 
 /**
+  * @brief Structurally validate one bounded version-1 scenario.
+  * @param bytecode (const uint8_t*) Scenario bytes including the final END.
+  * @param length (uint16_t) Exact scenario byte length.
+  * @param pixelCount (uint8_t) Configured physical pixel count.
+  * @retval (ScenarioImageStatus_TypeDef) Structural validation result.
+  */
+ScenarioImageStatus_TypeDef ScenarioImage_ValidateBytecode(
+    const uint8_t *bytecode, uint16_t length, uint8_t pixelCount);
+
+/**
   * @brief Validate the fixed header and return its declared image length.
   *
   * This operation validates every header field and the minimum length implied

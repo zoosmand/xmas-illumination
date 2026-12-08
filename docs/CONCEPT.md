@@ -231,7 +231,7 @@ Verify timing requirements against the datasheet of the actual WS2812 revision w
 
 Use hardware timer PWM with DMA.
 
-Assuming a timer input clock of 72 MHz, the preliminary configuration is:
+With the confirmed 72 MHz TIM1 input clock, the implemented configuration is:
 
 ```c
 #define WS2812_TIM_PSC  0
@@ -247,17 +247,22 @@ Resulting nominal timings:
 - Logical zero HIGH duration: approximately 403 ns.
 - Logical one HIGH duration: approximately 806 ns.
 
-Derive these parameters from the actual timer input clock.
-
-Account for STM32F1 APB prescalers and timer clock multiplication.
-
-Do not assume that the timer clock always equals the CPU clock.
+The driver verifies the active APB2 timer clock before transmission and refuses
+a frame in the 8 MHz HSI fallback mode. Any future support for another timer
+clock shall derive valid parameters from that active clock rather than assuming
+that the timer clock equals the CPU clock.
 
 ### DMA strategy
 
-Prefer a small reusable circular DMA buffer with half-transfer and transfer-complete interrupts.
+Use the implemented 48-entry circular DMA buffer with half-transfer and
+transfer-complete interrupts. Its two 24-slot halves occupy 96 bytes and are
+independent of the configured strip length.
 
-Encode RGB framebuffer data into PWM compare values incrementally.
+Encode RGB framebuffer data into PWM compare values incrementally. Fetch each
+GRB byte once and encode a complete 24-slot half without per-slot division so
+the 30 microsecond half-buffer deadline is met at 800 kHz. After refilling an
+inactive half, verify through the DMA remaining-count register that DMA has not
+already entered it.
 
 Requirements:
 
@@ -279,14 +284,17 @@ Avoid software bit-banging unless explicitly approved for a temporary hardware d
 Provide operations for:
 
 - Driver initialization.
-- Setting individual pixels.
-- Filling the framebuffer.
-- Clearing the framebuffer.
-- Applying global brightness.
+- Setting individual pixels through the portable framebuffer.
+- Filling and clearing the portable framebuffer.
+- Applying global brightness through the portable framebuffer.
 - Starting frame transmission.
+- Cooperative timeout and reset-low processing.
 - Checking transmission state.
 - Obtaining the configured LED count.
-- Configuring RGB channel order.
+
+The confirmed strip uses GRB channel order. If runtime-configurable channel
+order is required by a later hardware variant, add it to the portable encoder
+without coupling the framebuffer to STM32 peripherals.
 
 ## 9. RGB framebuffer
 

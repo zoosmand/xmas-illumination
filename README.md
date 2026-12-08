@@ -35,18 +35,19 @@ EEPROM.
 ## Current scope
 
 The repository contains the CMSIS-based platform foundation, cooperative
-heartbeat service, portable RGB framebuffer and effects, and the initial
-FT24C04 storage layer. Portable EEPROM address, range, page-write, protection,
-and status handling are separated from the STM32 I2C1 transport so they can be
-host tested. Button handling, WS2812 transport, the scenario VM, and remaining
+heartbeat service, portable RGB framebuffer and effects, the FT24C04 storage
+layer, and a non-blocking WS2812 timer-PWM/DMA transport. Portable EEPROM and
+WS2812 encoding logic are separated from their STM32 peripheral transports so
+they can be host tested. Button handling, the scenario VM, and remaining
 board-signal verification remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are
-bounded and restore the 8 MHz HSI clock if HSE or PLL startup fails. A temporary
-TIM1_CH1/DMA1 channel 2 diagnostic has verified 800 kHz WS2812 signalling on
-the physical strip; the non-blocking production transport remains future work.
-Measured register values and target evidence are recorded in `docs/hardware.md`.
+bounded and restore the 8 MHz HSI clock if HSE or PLL startup fails. The WS2812
+transport uses PA8/TIM1_CH1 and DMA1 channel 2 at 800 kHz, incrementally fills
+a 96-byte circular compare buffer, and refuses frames when the verified 72 MHz
+PLL timer clock is unavailable. Measured register values and target evidence
+are recorded in `docs/hardware.md`.
 
 ## Provisional board configuration
 
@@ -66,8 +67,9 @@ verifies that both open-drain lines are released before START and recovers the
 peripheral after bounded transfer failures.
 
 The heartbeat is cooperative and produces two 50 ms flashes near the beginning
-of each 1400 ms cycle, separated by a 100 ms gap. The PC13 active polarity is
-also centralized and must be verified on the physical board.
+of each 1400 ms cycle, separated by a 100 ms gap. The main loop also services
+the WS2812 reset interval and its bounded transfer timeout. The PC13 active
+polarity is also centralized and must be verified on the physical board.
 
 ## Watchdog
 

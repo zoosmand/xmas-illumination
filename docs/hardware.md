@@ -150,11 +150,11 @@ uses PA8 with TIM1 channel 1 and DMA1 channel 2. The STM32F103 mapping is:
 | Pixel count | 16 |
 | Colour order | GRB confirmed on pixels 2–4; pixel 1 appears defective |
 
-With the normal firmware running, PA8 remains in its reset input-floating mode.
-Two non-driving target samples read the pin low. Because there is no explicit
-pull-down, the WS2812 driver must preset the GPIO output latch low before
-selecting alternate-function push-pull mode, keep DATA low while idle, and
-prevent initialization or shutdown glitches.
+Before the production driver was added, PA8 remained in its reset
+input-floating mode and two non-driving target samples read the pin low.
+Because there is no explicit pull-down, the production driver presets the GPIO
+output latch low before selecting alternate-function push-pull mode, returns
+PA8 to push-pull LOW after every frame, and keeps DATA low while idle.
 
 A temporary one-shot hardware diagnostic used TIM1_CH1 at 800 kHz and DMA1
 channel 2 to transmit a complete 16-pixel frame. It used a 90-tick period at
@@ -168,6 +168,76 @@ Pixel 1 did not follow later colour changes. With identical red commands sent
 to pixels 1–4, pixel 1 stayed green while pixels 2–4 displayed red. With
 identical green commands, pixel 1 remained green while pixels 2–4 changed to
 green. The stable failure is isolated to the first package and is treated as a
-likely defective pixel rather than a transport failure. Production code should
+likely defective pixel rather than a transport failure. Production code does
 not add protocol exceptions for it; replacement or bypass is a hardware matter.
-The diagnostic was temporary and is not the production WS2812 driver.
+The original full-frame diagnostic was temporary and was not retained.
+
+### Production WS2812 transport
+
+The production transport uses the same verified timer values but does not
+allocate a complete strip waveform. A 48-entry circular array of 16-bit compare
+values is divided into two 24-slot halves. DMA1 channel 2 requests are generated
+by TIM1_CH1 compare events. Half-transfer and transfer-complete interrupts
+refill the inactive half from the RGB framebuffer, in GRB order and MSB first.
+The DMA array therefore occupies 96 bytes regardless of the strip length.
+
+The first compare value is loaded directly into TIM1_CCR1; the circular DMA
+stream begins with the second bit. Before that first bit, the output latch and
+all state/timestamp work are prepared while PA8 remains push-pull LOW. Interrupts
+are then masked for only the final PA8 alternate-function register write and
+the immediately following TIM1 enable write. This removes the earlier
+interruptible pre-start HIGH window while keeping the first pulse start bounded
+to the two peripheral writes.
+
+Because each half contains exactly 24 slots,
+the terminating zero-duty entry falls at a half boundary for every whole-pixel
+frame. The corresponding DMA interrupt stops TIM1 and DMA after the final data
+bit has gone low. `WS2812_Process()` uses a strict millisecond-tick comparison,
+so PA8 remains low for at least one full millisecond and at most two before the
+driver returns to idle. This exceeds the initial 300 microsecond reset
+requirement despite the coarse timebase. A similarly bounded five-to-six
+millisecond cooperative timeout forces TIM1, DMA, and PA8 to a safe low state
+if completion is not observed. A target test with the DMA interrupt deliberately
+disabled cleared the DMA enable bit, configured PA8 as push-pull output, left
+its output latch low, incremented the transfer-error counter, and automatically
+returned to idle after the fault reset interval. Re-enabling the DMA interrupt
+and submitting another frame then completed successfully while the watchdog
+remained serviced.
+
+A framebuffer passed to `WS2812_StartFrame()` remains owned by the transport
+until `WS2812_IsBusy()` becomes false and must not be modified during that
+interval. The portable half planner fetches each GRB byte once and emits the
+23 trailing bits of one pixel plus the first bit of the next without per-slot
+division. DWT instrumentation measured a maximum of 547 cycles, approximately
+7.6 microseconds at 72 MHz, for a production refill against the 30 microsecond
+half-buffer deadline. After every refill, the driver checks DMA1_CNDTR and
+reports a transfer error if DMA has already entered the half just written.
+
+A target diagnostic using the production interrupt-driven implementation
+displayed red, green, blue, and white on physical pixels 2 through 5 while
+leaving pixels 6 through 16 off; the known defective first pixel remained the
+only hardware exception. The frame entered reset state at tick 1 and returned
+to idle at tick 2, DMA flags were clear, the transfer-error count remained zero,
+the watchdog remained serviced for a five-second observation, and no watchdog
+reset flag was recorded. Diagnostic code was not retained in the normal
+firmware.
+
+The driver checks the runtime APB2 timer clock before each frame. It accepts the
+verified 72 MHz PLL tree and rejects the 8 MHz HSI fallback rather than emitting
+invalid WS2812 timing. A forced fallback target test reported
+`SystemCoreClock = 8000000`, `RCC_CFGR = 0`, `WS2812_STATUS_CLOCK_ERROR`, and
+`WS2812_RESULT_CLOCK_ERROR`; DMA remained inactive and the watchdog continued
+to be serviced. The normal firmware initializes the transport and services its
+cooperative state without forcing a permanent illumination pattern.
+
+The linked normal firmware grew from 1,496 to 2,536 bytes in the `size` text
+column and from 1,580 to 1,700 bytes of reported SRAM compared with the issue
+#20 baseline. Actual `.bss` grew from 40 to 160 bytes; the driver includes a
+96-byte DMA compare array plus state and alignment. Because the normal main loop
+does not yet submit a frame, section garbage collection omits
+`WS2812_StartFrame()` and its generic single-slot encoder path. Those object
+sections total approximately another 556 bytes before final link-time garbage
+collection and must be included in the resource budget of the first frame
+producer. The linker continues to reserve approximately 1.5 KiB for the
+combined heap/stack area; this firmware uses no dynamic allocation, and target
+stack high-water usage has not yet been instrumented.

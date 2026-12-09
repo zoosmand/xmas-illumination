@@ -708,7 +708,10 @@ xmas-illumination/
 │   ├── uploader.py           planned
 │   └── simulator/            planned
 ├── scenarios/
-│   └── red-green-blue.asm
+│   ├── red-green-blue.asm
+│   ├── christmas-lights.asm
+│   ├── rainbow-breathe.asm
+│   └── snowfall.asm
 └── docs/
     ├── CONCEPT.md
     ├── DEVELOPMENT_RULES.md
@@ -719,6 +722,7 @@ xmas-illumination/
     ├── eeprom-image-format.md
     ├── scenario-compiler.md
     ├── scenario-disassembler.md
+    ├── scenarios.md
     ├── memory-budget.md      planned
     └── testing.md            planned
 ```

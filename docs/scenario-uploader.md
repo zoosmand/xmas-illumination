@@ -136,4 +136,16 @@ operation; it must still be preserved exactly.
 - optional local pixel-count mismatch rejection;
 - clear failure when backup hard-link publication is unavailable.
 
-All tests use an in-memory fake transport. No serial device or EEPROM is touched.
+The unit tests use an in-memory fake transport. In addition,
+`Tests/test_scenario_uploader_pty.py` opens a real POSIX pseudo-terminal, runs
+the unmodified CLI through `PosixSerialTransport`, and connects it to
+`Tests/upload_device_sim.c`. The simulator uses the real portable C frame parser,
+command processor, updater, and image validator with a file-backed 512-byte fake
+EEPROM. It verifies `info`, `status`, raw `read`, exact pre-update backup, a
+complete authorized upload, terminal reset, and final read-back equality.
+
+The host client permits only one outstanding request and clears unmatched
+pending events before allocating the next 8-bit sequence value. This prevents a
+stale asynchronous event from surviving until sequence wrap.
+
+No physical serial device or EEPROM is touched.

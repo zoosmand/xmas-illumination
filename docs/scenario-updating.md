@@ -27,9 +27,10 @@ Initialization validates the complete source image before storage access. Calls
 to `ScenarioUpdater_Process()` then perform these phases:
 
 1. Read and preserve all 512 existing EEPROM bytes in the backup buffer.
-2. Read all 512 bytes a second time and require every chunk to match the first
-   pass. A successful status with different bytes is retried and cannot produce
-   a trusted backup.
+2. Re-read every chunk until two consecutive reads agree. On mismatch, the
+   newest bytes become the next candidate and the chunk is read again. This
+   recovers whether the first or a later read contained a transient glitch;
+   persistent disagreement terminates before any write.
 3. Enter `SCENARIO_UPDATER_STATUS_BACKUP_READY` and pause without writing.
 4. Export and durably store the backup outside the MCU, then call
    `ScenarioUpdater_Continue()` to authorize marker invalidation.
@@ -86,13 +87,17 @@ logic:
 9. only then pass the new image view to `ScenarioPlayer_SetImage()`.
 
 The command layer must require explicit operator intent before receiving an
-upload and again before continuing past `BACKUP_READY`. UART pin selection and
-the wire protocol remain separate hardware and protocol work.
+upload and again before continuing past `BACKUP_READY`. It may impose a host or
+operator timeout while paused and abandon the updater without cleanup: no write
+has occurred at `BACKUP_READY`, so the EEPROM and verified RAM backup remain
+unchanged. UART pin selection and the wire protocol remain separate hardware
+and protocol work.
 
 ## Tests
 
-`Tests/test_scenario_updater.c` verifies source validation, two-pass matching
-backup, the no-write `BACKUP_READY` barrier, explicit continuation,
+`Tests/test_scenario_updater.c` verifies source validation, consecutive matching
+backup reads, recovery from first- and later-pass glitches, persistent mismatch
+failure, the no-write `BACKUP_READY` barrier, explicit continuation,
 marker-first invalidation, identical-page skipping, page-safe writes,
 marker-last commit, complete staged and committed verification, transient and
 non-transient status handling, one-operation-per-call behavior, source

@@ -18,6 +18,8 @@ typedef enum
 {
     SCENARIO_UPDATER_STATUS_UNINITIALIZED = 0,
     SCENARIO_UPDATER_STATUS_BACKING_UP,
+    SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP,
+    SCENARIO_UPDATER_STATUS_BACKUP_READY,
     SCENARIO_UPDATER_STATUS_INVALIDATING,
     SCENARIO_UPDATER_STATUS_WRITING,
     SCENARIO_UPDATER_STATUS_VERIFYING_STAGED,
@@ -83,6 +85,13 @@ void ScenarioUpdater_Init(ScenarioUpdater_TypeDef *updater,
                           const uint8_t *source, uint16_t sourceLength,
                           uint8_t *backup, uint16_t backupLength,
                           uint8_t requiredPixelCount, uint8_t maxAttempts);
+
+/**
+ * @brief Continue from BACKUP_READY after the backup is safely exported.
+ * @param updater (ScenarioUpdater_TypeDef*) Initialized updater.
+ * @retval (bool) true only when the update advanced to marker invalidation.
+ */
+bool ScenarioUpdater_Continue(ScenarioUpdater_TypeDef *updater);
 
 /**
  * @brief Perform at most one storage read or write and advance the update.

@@ -5,7 +5,7 @@
 #include <string.h>
 #include "scenario_updater.h"
 
-#define MAX_OPERATIONS 160U
+#define MAX_OPERATIONS 200U
 
 typedef struct
 {
@@ -104,9 +104,16 @@ static ScenarioUpdaterStatus_TypeDef runToTerminal(
 {
     uint16_t calls;
 
-    for (calls = 0U; calls < 300U; ++calls) {
+    for (calls = 0U; calls < 400U; ++calls) {
         uint16_t before = fake->operationCount;
-        ScenarioUpdaterStatus_TypeDef status = ScenarioUpdater_Process(updater);
+        ScenarioUpdaterStatus_TypeDef status;
+
+        if (updater->status == SCENARIO_UPDATER_STATUS_BACKUP_READY) {
+            assert(ScenarioUpdater_Continue(updater));
+            status = updater->status;
+        } else {
+            status = ScenarioUpdater_Process(updater);
+        }
         assert((uint16_t)(fake->operationCount - before) <= 1U);
         if (status >= SCENARIO_UPDATER_STATUS_COMPLETE) {
             return status;
@@ -138,7 +145,7 @@ static void testSuccessfulMarkerLastUpdate(void)
     assert(memcmp(backup, original, sizeof(backup)) == 0);
     assert(memcmp(fake.bytes, source, sizeof(source)) == 0);
     assert(memcmp(source, sourceCopy, sizeof(source)) == 0);
-    assert(fake.operationCount == 130U);
+    assert(fake.operationCount == 162U);
 
     for (index = 0U; index < fake.operationCount; ++index) {
         Operation_TypeDef *operation = &fake.operations[index];
@@ -155,7 +162,7 @@ static void testSuccessfulMarkerLastUpdate(void)
             }
         }
     }
-    assert(firstWrite == 32U);
+    assert(firstWrite == 64U);
     assert(fake.operations[firstWrite].address == SCENARIO_UPDATER_MARKER_ADDRESS);
     assert(fake.operations[firstWrite].length == 1U);
     assert(fake.operations[firstWrite].firstByte == 0U);
@@ -188,6 +195,18 @@ static void testInvalidImageAndConfigurationDoNotAccessStorage(void)
     assert(fake.operationCount == 0U);
 }
 
+static void advanceToState(ScenarioUpdater_TypeDef *updater,
+                           ScenarioUpdaterStatus_TypeDef target)
+{
+    while (updater->status != target) {
+        if (updater->status == SCENARIO_UPDATER_STATUS_BACKUP_READY) {
+            assert(ScenarioUpdater_Continue(updater));
+        } else {
+            (void)ScenarioUpdater_Process(updater);
+        }
+    }
+}
+
 static void testBackupCompletesBeforeFirstWrite(void)
 {
     ScenarioUpdater_TypeDef updater;
@@ -200,15 +219,20 @@ static void testBackupCompletesBeforeFirstWrite(void)
     makeValidImage(source);
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    for (calls = 0U; calls < 32U; ++calls) {
+    for (calls = 0U; calls < 64U; ++calls) {
         assert(ScenarioUpdater_Process(&updater)
                != SCENARIO_UPDATER_STATUS_STORAGE_ERROR);
         assert(!fake.operations[calls].write);
     }
-    assert(updater.status == SCENARIO_UPDATER_STATUS_INVALIDATING);
+    assert(updater.status == SCENARIO_UPDATER_STATUS_BACKUP_READY);
+    assert(ScenarioUpdater_Process(&updater)
+           == SCENARIO_UPDATER_STATUS_BACKUP_READY);
+    assert(fake.operationCount == 64U);
+    assert(ScenarioUpdater_Continue(&updater));
+    assert(!ScenarioUpdater_Continue(&updater));
     assert(ScenarioUpdater_Process(&updater) == SCENARIO_UPDATER_STATUS_WRITING);
-    assert(fake.operations[32].write);
-    assert(fake.operations[32].address == SCENARIO_UPDATER_MARKER_ADDRESS);
+    assert(fake.operations[64].write);
+    assert(fake.operations[64].address == SCENARIO_UPDATER_MARKER_ADDRESS);
 }
 
 static void testRetriesAreBounded(void)
@@ -253,9 +277,7 @@ static void testFailureAfterInvalidationLeavesMarkerInvalid(void)
     makeValidImage(source);
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    while (updater.status != SCENARIO_UPDATER_STATUS_WRITING) {
-        (void)ScenarioUpdater_Process(&updater);
-    }
+    advanceToState(&updater, SCENARIO_UPDATER_STATUS_WRITING);
     assert(fake.bytes[SCENARIO_UPDATER_MARKER_ADDRESS] == 0U);
     fake.failAddress = 0U;
     fake.failuresRemaining = 2U;
@@ -263,6 +285,79 @@ static void testFailureAfterInvalidationLeavesMarkerInvalid(void)
     assert(ScenarioUpdater_Process(&updater) == SCENARIO_UPDATER_STATUS_WRITING);
     assert(ScenarioUpdater_Process(&updater) == SCENARIO_UPDATER_STATUS_STORAGE_ERROR);
     assert(fake.bytes[SCENARIO_UPDATER_MARKER_ADDRESS] == 0U);
+}
+
+static void testBackupMismatchStopsBeforeWriting(void)
+{
+    ScenarioUpdater_TypeDef updater;
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+    uint8_t source[SCENARIO_IMAGE_CAPACITY];
+    uint8_t backup[SCENARIO_IMAGE_CAPACITY];
+
+    makeValidImage(source);
+    ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
+                         sizeof(backup), 16U, 2U);
+    while (updater.status == SCENARIO_UPDATER_STATUS_BACKING_UP) {
+        (void)ScenarioUpdater_Process(&updater);
+    }
+    assert(updater.status == SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP);
+    fake.corruptReads = true;
+    fake.corruptAddress = 0U;
+    assert(ScenarioUpdater_Process(&updater)
+           == SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP);
+    assert(ScenarioUpdater_Process(&updater)
+           == SCENARIO_UPDATER_STATUS_VERIFY_ERROR);
+    assert(fake.operationCount == 34U);
+    for (uint16_t index = 0U; index < fake.operationCount; ++index) {
+        assert(!fake.operations[index].write);
+    }
+}
+
+static void testIdenticalPagesAreSkipped(void)
+{
+    ScenarioUpdater_TypeDef updater;
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+    uint8_t source[SCENARIO_IMAGE_CAPACITY];
+    uint8_t backup[SCENARIO_IMAGE_CAPACITY];
+    uint16_t writes = 0U;
+
+    makeValidImage(source);
+    memcpy(fake.bytes, source, sizeof(source));
+    ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
+                         sizeof(backup), 16U, 2U);
+    assert(runToTerminal(&updater, &fake) == SCENARIO_UPDATER_STATUS_COMPLETE);
+    for (uint16_t index = 0U; index < fake.operationCount; ++index) {
+        if (fake.operations[index].write) {
+            ++writes;
+        }
+    }
+    assert(writes == 3U);
+    assert(memcmp(fake.bytes, source, sizeof(source)) == 0);
+}
+
+static void testNonRetriableErrorsAndPixelConfiguration(void)
+{
+    ScenarioUpdater_TypeDef updater;
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+    uint8_t source[SCENARIO_IMAGE_CAPACITY];
+    uint8_t backup[SCENARIO_IMAGE_CAPACITY];
+
+    makeValidImage(source);
+    fake.failAddress = 0U;
+    fake.failuresRemaining = 1U;
+    fake.failureStatus = STORAGE_STATUS_OUT_OF_RANGE;
+    ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
+                         sizeof(backup), 16U, 3U);
+    assert(ScenarioUpdater_Process(&updater)
+           == SCENARIO_UPDATER_STATUS_STORAGE_ERROR);
+    assert(fake.operationCount == 1U);
+
+    ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
+                         sizeof(backup), 0U, 3U);
+    assert(updater.status == SCENARIO_UPDATER_STATUS_CONFIG_ERROR);
 }
 
 static void testCommittedReadFailureReinvalidates(void)
@@ -276,9 +371,8 @@ static void testCommittedReadFailureReinvalidates(void)
     makeValidImage(source);
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    while (updater.status != SCENARIO_UPDATER_STATUS_VERIFYING_COMMITTED) {
-        (void)ScenarioUpdater_Process(&updater);
-    }
+    advanceToState(&updater,
+                   SCENARIO_UPDATER_STATUS_VERIFYING_COMMITTED);
     assert(fake.bytes[SCENARIO_UPDATER_MARKER_ADDRESS]
            == SCENARIO_IMAGE_VALID_MARKER);
     fake.failAddress = 0U;
@@ -304,9 +398,7 @@ static void testVerificationFailuresDoNotCommit(void)
     makeValidImage(source);
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    while (updater.status != SCENARIO_UPDATER_STATUS_VERIFYING_STAGED) {
-        (void)ScenarioUpdater_Process(&updater);
-    }
+    advanceToState(&updater, SCENARIO_UPDATER_STATUS_VERIFYING_STAGED);
     fake.corruptReads = true;
     fake.corruptAddress = 20U;
     while (updater.status == SCENARIO_UPDATER_STATUS_VERIFYING_STAGED) {
@@ -320,9 +412,8 @@ static void testVerificationFailuresDoNotCommit(void)
                                          SCENARIO_IMAGE_CAPACITY};
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    while (updater.status != SCENARIO_UPDATER_STATUS_VERIFYING_COMMITTED) {
-        (void)ScenarioUpdater_Process(&updater);
-    }
+    advanceToState(&updater,
+                   SCENARIO_UPDATER_STATUS_VERIFYING_COMMITTED);
     fake.corruptReads = true;
     fake.corruptAddress = 20U;
     while (updater.status == SCENARIO_UPDATER_STATUS_VERIFYING_COMMITTED) {
@@ -341,6 +432,9 @@ int main(void)
     testBackupCompletesBeforeFirstWrite();
     testRetriesAreBounded();
     testFailureAfterInvalidationLeavesMarkerInvalid();
+    testBackupMismatchStopsBeforeWriting();
+    testIdenticalPagesAreSkipped();
+    testNonRetriableErrorsAndPixelConfiguration();
     testCommittedReadFailureReinvalidates();
     testVerificationFailuresDoNotCommit();
     return 0;

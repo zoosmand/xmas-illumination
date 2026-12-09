@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <stddef.h>
+#include <string.h>
 #include "scenario_updater.h"
 
 _Static_assert(SCENARIO_UPDATER_MARKER_ADDRESS < SCENARIO_UPDATER_CHUNK_SIZE,
@@ -16,6 +17,12 @@ static uint16_t scenarioUpdater_ChunkLength(uint16_t address)
         ? remaining : SCENARIO_UPDATER_CHUNK_SIZE;
 }
 
+static bool scenarioUpdater_IsRetriable(StorageStatus_TypeDef status)
+{
+    return status == STORAGE_STATUS_BUSY || status == STORAGE_STATUS_TIMEOUT
+        || status == STORAGE_STATUS_IO_ERROR;
+}
+
 static bool scenarioUpdater_StorageSucceeded(
     ScenarioUpdater_TypeDef *updater, StorageStatus_TypeDef status)
 {
@@ -23,6 +30,10 @@ static bool scenarioUpdater_StorageSucceeded(
     if (status == STORAGE_STATUS_OK) {
         updater->failedAttempts = 0U;
         return true;
+    }
+    if (!scenarioUpdater_IsRetriable(status)) {
+        updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
+        return false;
     }
     ++updater->failedAttempts;
     if (updater->failedAttempts >= updater->maxAttempts) {
@@ -72,6 +83,8 @@ void ScenarioUpdater_Init(ScenarioUpdater_TypeDef *updater,
         || storage->capacity < SCENARIO_IMAGE_CAPACITY || source == NULL
         || sourceLength != SCENARIO_IMAGE_CAPACITY || backup == NULL
         || backupLength < SCENARIO_IMAGE_CAPACITY || source == backup
+        || requiredPixelCount == 0U
+        || requiredPixelCount > SCENARIO_IMAGE_MAX_PIXELS
         || maxAttempts == 0U) {
         return;
     }
@@ -90,6 +103,16 @@ void ScenarioUpdater_Init(ScenarioUpdater_TypeDef *updater,
 
     updater->storageStatus = STORAGE_STATUS_OK;
     updater->status = SCENARIO_UPDATER_STATUS_BACKING_UP;
+}
+
+bool ScenarioUpdater_Continue(ScenarioUpdater_TypeDef *updater)
+{
+    if (updater == NULL
+        || updater->status != SCENARIO_UPDATER_STATUS_BACKUP_READY) {
+        return false;
+    }
+    updater->status = SCENARIO_UPDATER_STATUS_INVALIDATING;
+    return true;
 }
 
 ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
@@ -113,8 +136,53 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
         updater->address += length;
         if (updater->address == SCENARIO_IMAGE_CAPACITY) {
             updater->address = 0U;
-            updater->status = SCENARIO_UPDATER_STATUS_INVALIDATING;
+            updater->status = SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP;
         }
+        break;
+
+    case SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP: {
+        uint16_t index;
+        bool matches = true;
+
+        length = scenarioUpdater_ChunkLength(updater->address);
+        storageStatus = updater->storage.read(
+            updater->address, updater->scratch, length);
+        updater->storageStatus = storageStatus;
+        if (storageStatus != STORAGE_STATUS_OK) {
+            if (!scenarioUpdater_IsRetriable(storageStatus)) {
+                updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
+            } else {
+                ++updater->failedAttempts;
+                if (updater->failedAttempts >= updater->maxAttempts) {
+                    updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
+                }
+            }
+            break;
+        }
+        for (index = 0U; index < length; ++index) {
+            if (updater->scratch[index]
+                != updater->backup[updater->address + index]) {
+                matches = false;
+                break;
+            }
+        }
+        if (!matches) {
+            ++updater->failedAttempts;
+            if (updater->failedAttempts >= updater->maxAttempts) {
+                updater->status = SCENARIO_UPDATER_STATUS_VERIFY_ERROR;
+            }
+            break;
+        }
+        updater->failedAttempts = 0U;
+        updater->address += length;
+        if (updater->address == SCENARIO_IMAGE_CAPACITY) {
+            updater->address = 0U;
+            updater->status = SCENARIO_UPDATER_STATUS_BACKUP_READY;
+        }
+        break;
+    }
+
+    case SCENARIO_UPDATER_STATUS_BACKUP_READY:
         break;
 
     case SCENARIO_UPDATER_STATUS_INVALIDATING:
@@ -131,6 +199,16 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
         uint16_t index;
 
         length = scenarioUpdater_ChunkLength(updater->address);
+        if (updater->address != 0U
+            && memcmp(&updater->source[updater->address],
+                      &updater->backup[updater->address], length) == 0) {
+            updater->address += length;
+            if (updater->address == SCENARIO_IMAGE_CAPACITY) {
+                updater->address = 0U;
+                updater->status = SCENARIO_UPDATER_STATUS_VERIFYING_STAGED;
+            }
+            break;
+        }
         if (updater->address == 0U) {
             for (index = 0U; index < length; ++index) {
                 updater->scratch[index] = updater->source[index];
@@ -181,11 +259,18 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
             updater->address, updater->scratch, length);
         updater->storageStatus = storageStatus;
         if (storageStatus != STORAGE_STATUS_OK) {
-            ++updater->failedAttempts;
-            if (updater->failedAttempts >= updater->maxAttempts) {
+            if (!scenarioUpdater_IsRetriable(storageStatus)) {
                 updater->failedAttempts = 0U;
                 updater->failureStatus = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
                 updater->status = SCENARIO_UPDATER_STATUS_REINVALIDATING;
+            } else {
+                ++updater->failedAttempts;
+                if (updater->failedAttempts >= updater->maxAttempts) {
+                    updater->failedAttempts = 0U;
+                    updater->failureStatus
+                        = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
+                    updater->status = SCENARIO_UPDATER_STATUS_REINVALIDATING;
+                }
             }
             break;
         }

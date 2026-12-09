@@ -603,7 +603,9 @@ redundant image. The exact storage ordering is defined in
 and its backup-confirmation barrier are defined in
 [`upload-protocol.md`](upload-protocol.md). The portable command processor that
 connects those commands to bounded reads and `ScenarioUpdater` is described in
-[`upload-command.md`](upload-command.md).
+[`upload-command.md`](upload-command.md). The dependency-free POSIX host client
+and durable backup workflow are described in
+[`scenario-uploader.md`](scenario-uploader.md).
 
 UART pin assignment, peripheral transport, player/loader activation, and
 production integration are not part of the initial hardware bring-up.
@@ -710,7 +712,7 @@ xmas-illumination/
 ├── tools/
 │   ├── scenario_compiler.py
 │   ├── scenario_disassembler.py
-│   ├── uploader.py           planned
+│   ├── scenario_uploader.py  XMUP serial backup/upload client
 │   └── simulator/            planned
 ├── scenarios/
 │   ├── red-green-blue.asm

@@ -1,0 +1,112 @@
+# Scenario uploader host tool
+
+## Status and safety boundary
+
+`tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.
+It is ready for protocol and fake-transport testing, but the normal firmware
+still contains no UART command integration or EEPROM-write path. UART pins and
+electrical levels must be confirmed before target use.
+
+The tool never bypasses the device's backup gate. Upload requires the explicit
+`--authorize-write` option, and target EEPROM access still requires separate
+maintainer authorization.
+
+Python 3.10 or later is required. Only standard-library modules are used. Serial
+access is POSIX-only and uses `os`, `select`, and `termios`; `pyserial` is not
+required.
+
+## Commands
+
+Global serial options precede the subcommand:
+
+```text
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 --baud 115200 info
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 read current.bin
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 upload image.bin \
+    --backup backups/pre-update.bin --authorize-write
+```
+
+`info` prints deterministic JSON containing protocol version, capability flags,
+maximum payload, and image size.
+
+`read` performs a cooperative raw 512-byte EEPROM read and atomically publishes
+the result. It does not authorize an update and is not a substitute for the
+updater's internally verified backup.
+
+`upload` validates the complete image before opening the serial device. Invalid
+length, header, CRC, directory, bytecode, or pixel data therefore cannot start a
+device session.
+
+## Upload ordering
+
+The host enforces this sequence:
+
+1. Require `--authorize-write`.
+2. Validate the complete 512-byte image locally.
+3. Refuse to start if the requested backup path already exists.
+4. Generate a fresh nonzero 64-bit host attempt nonce with
+   `secrets.token_bytes(8)`, retrying the all-zero value.
+5. Send `STAGE_IMAGE` and wait for the delayed `BACKUP_READY`.
+6. If the initial backup response is lost or corrupt, wait for at least 25 ms
+   of serial quiet, reset host frame assembly, and request `GET_BACKUP`.
+7. Require a nonzero device-issued session token and exactly 512 backup bytes.
+8. Create the backup with durable file and directory synchronization. The
+   implementation uses a same-directory temporary file and an atomic hard-link
+   publication that fails rather than replacing an existing path.
+9. Compute CRC-32/ISO-HDLC over the saved 512 backup bytes.
+10. Send `CONFIRM_BACKUP` containing the device token and backup CRC. If its
+    ACK is lost, query status instead of resending the state-changing command;
+    abort only if the device remains at `BACKUP_READY`.
+11. Poll status until `COMPLETE` or terminal `ERROR`, requiring the token to
+    remain unchanged.
+12. Acknowledge/reset the terminal state with `ABORT`.
+13. Read the complete EEPROM image and require byte-for-byte equality with the
+    uploaded image.
+
+No confirmation is sent if backup creation or synchronization fails. Device
+errors, malformed responses, token changes, timeouts, terminal update errors,
+and read-back mismatches produce a nonzero exit status. Once the device accepts
+confirmation, the device-side cooperative updater must continue independently
+to a terminal state even if the host disconnects.
+
+## Serial behavior
+
+The transport configures raw 8N1 with no software or hardware flow control. The
+default is 115200 baud. Reads and writes are bounded by host-side timeouts.
+Responses may be arbitrarily fragmented; the incremental parser discards noise,
+oversized frames, unsupported versions, and CRC-invalid frames.
+
+After a delayed stage response timeout, the client drains input until 25 ms of
+quiet before resetting parser state and sending `GET_BACKUP`. This follows the
+version-1 resynchronization rule and prevents an incomplete old frame from being
+combined with the retry.
+
+## Backup handling
+
+A pre-existing backup path is never silently overwritten. Choose a unique path
+for every attempt and preserve it with the firmware/image metadata needed to
+identify the board and session.
+
+The backup is the exact pre-write EEPROM bytes delivered by the device updater.
+It may contain an invalid or partially updated image from an earlier interrupted
+operation; it must still be preserved exactly.
+
+## Verification
+
+`Tests/test_scenario_uploader.py` covers:
+
+- the shared C/Python known frame vector;
+- fragmented frames, noise, CRC failure, and recovery;
+- device error decoding;
+- capability parsing;
+- local image validation before any request;
+- refusal to replace an existing backup;
+- lost initial backup response and `GET_BACKUP` recovery;
+- durable backup existence and exact contents before confirmation;
+- complete confirmation, status, terminal reset, and read-back flow;
+- lost confirmation ACK recovery without duplicate confirmation;
+- terminal device failure, terminal reset, and backup preservation;
+- read-back mismatch detection;
+- required explicit write authorization.
+
+All tests use an in-memory fake transport. No serial device or EEPROM is touched.

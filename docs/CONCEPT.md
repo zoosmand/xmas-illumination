@@ -601,10 +601,12 @@ last, CRC verification, and a built-in fallback scenario instead of a complete
 redundant image. The exact storage ordering is defined in
 [`scenario-updating.md`](scenario-updating.md). Version-1 byte-stream framing
 and its backup-confirmation barrier are defined in
-[`upload-protocol.md`](upload-protocol.md).
+[`upload-protocol.md`](upload-protocol.md). The portable command processor that
+connects those commands to bounded reads and `ScenarioUpdater` is described in
+[`upload-command.md`](upload-command.md).
 
-UART pin assignment, peripheral transport, and command integration are not part
-of the initial hardware bring-up.
+UART pin assignment, peripheral transport, player/loader activation, and
+production integration are not part of the initial hardware bring-up.
 
 ## 18. Host-side simulator
 

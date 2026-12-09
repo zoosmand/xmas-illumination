@@ -33,7 +33,7 @@ is serialized least-significant byte first.
 
 The maximum complete frame is 533 bytes. A parser must reject a declared length
 greater than 520 before buffering payload bytes. The eight bytes above the
-512-byte image size carry a session nonce in update frames.
+512-byte image size carry a host attempt nonce or device session token.
 
 ### Known vector
 
@@ -68,10 +68,10 @@ host must query status after a lost response before deciding what to send next.
 |---:|---|---|---|
 | `0x01` | `GET_INFO` | empty | Query protocol and device capabilities |
 | `0x02` | `READ_IMAGE` | empty | Request the current raw 512-byte EEPROM image |
-| `0x03` | `STAGE_IMAGE` | 8-byte nonce + 512-byte image | Validate and retain a proposed image, then start read-only backup |
-| `0x04` | `CONFIRM_BACKUP` | nonce + backup CRC, 12 bytes | Confirm the host durably saved the delivered backup and authorize `ScenarioUpdater_Continue()` |
+| `0x03` | `STAGE_IMAGE` | 8-byte host nonce + 512-byte image | Validate a proposed image, issue a device session token, then start read-only backup |
+| `0x04` | `CONFIRM_BACKUP` | device token + backup CRC, 12 bytes | Confirm the host durably saved the delivered backup and authorize `ScenarioUpdater_Continue()` |
 | `0x05` | `GET_STATUS` | empty | Query upload/update progress |
-| `0x06` | `ABORT` | empty | Abandon an operation only while no EEPROM write has begun |
+| `0x06` | `ABORT` | empty | Abandon a pre-write operation or acknowledge/reset a terminal state |
 | `0x07` | `GET_BACKUP` | empty | Re-fetch the retained backup; valid only at `BACKUP_READY` |
 
 ### Responses and events
@@ -80,7 +80,7 @@ host must query status after a lost response before deciding what to send next.
 |---:|---|---|---|
 | `0x81` | `INFO` | capability record | Response to `GET_INFO` |
 | `0x82` | `IMAGE` | exactly 512 bytes | Raw image response to `READ_IMAGE` |
-| `0x83` | `BACKUP_READY` | nonce + 512-byte backup | Exact verified pre-update EEPROM backup and current session nonce |
+| `0x83` | `BACKUP_READY` | device token + 512-byte backup | Exact verified pre-update EEPROM backup and current device session token |
 | `0x84` | `UPDATE_STATUS` | status record | Response to `GET_STATUS` or progress notification |
 | `0x85` | `ACK` | acknowledged request type, 1 byte | Accepted command with no larger immediate response |
 | `0xFF` | `ERROR` | error code and request type, 2 bytes | Valid frame rejected by command/state validation |
@@ -105,42 +105,72 @@ The version-1 `UPDATE_STATUS` payload is 16 bytes:
 | 3 | 1 | `ScenarioImageStatus_TypeDef` value, or zero when inactive |
 | 4 | 2 | Current updater address/progress |
 | 6 | 2 | Reserved, zero |
-| 8 | 8 | Current update nonce, or zero when no staged session exists |
+| 8 | 8 | Current device session token, or zero when no session exists |
 
-Specific command-layer state and error-code numeric assignments will be frozen
-with the command processor, before any UART integration.
+Command-layer state values are:
 
-## Update session nonce
+| Value | State |
+|---:|---|
+| `0` | idle |
+| `1` | reading image |
+| `2` | backing up |
+| `3` | backup ready |
+| `4` | updating |
+| `5` | complete |
+| `6` | error |
 
-The host generates a fresh unpredictable eight-byte nonce for every
-`STAGE_IMAGE` attempt and must never intentionally reuse one. The standard host
-tool shall use `secrets.token_bytes(8)`. The device retains the nonce alongside
-the staged image, echoes it in `BACKUP_READY` and `UPDATE_STATUS`, and accepts
-`CONFIRM_BACKUP` only when its nonce exactly matches the current staged session.
-This prevents a delayed confirmation or a CRC recomputed from an earlier backup
-from authorizing a different update session. A reset discards the staged image
-and nonce; the host must start again with a new nonce.
+`ERROR` payload codes are:
 
-The nonce is a session-binding value, not an authentication credential. Physical
-access and explicit operator authorization remain separate requirements.
+| Value | Error |
+|---:|---|
+| `1` | unsupported type |
+| `2` | invalid payload length |
+| `3` | request invalid in the current state |
+| `4` | invalid scenario image |
+| `5` | invalid all-zero host attempt nonce |
+| `6` | confirmation token does not match the current session |
+| `7` | backup CRC mismatch |
+| `8` | storage failure |
+| `9` | command-processor configuration failure |
+
+## Update session binding
+
+The host generates a fresh unpredictable eight-byte attempt nonce for every
+`STAGE_IMAGE`; the standard host tool shall use `secrets.token_bytes(8)`. The
+device rejects an all-zero value, but host nonce history is not the write gate.
+
+After validating the staged image, the device increments a 64-bit counter and
+replaces the retained prefix with that nonzero little-endian device session
+token. It echoes the token in `BACKUP_READY` and `UPDATE_STATUS`, and accepts
+`CONFIRM_BACKUP` only when it echoes the current token. A delayed duplicate
+`STAGE_IMAGE` receives a new token, so a delayed confirmation from the earlier
+session cannot authorize it even when the EEPROM backup CRC is unchanged.
+
+The counter is monotonic for one command-processor lifetime. Reset discards the
+session and resets the counter; the transport integration must flush RX state on
+reset and require a new host handshake before accepting commands. The token is
+a stale-frame binding value, not an authentication credential. `GET_STATUS`
+intentionally exposes it; physical access and explicit operator authorization
+remain separate requirements.
 
 ## Safe update workflow
 
 The command layer must enforce this ordering:
 
-1. Receive `STAGE_IMAGE` and require an eight-byte fresh nonce followed by
-   exactly 512 image bytes.
-2. Retain the nonce and validate the full image before storage access.
+1. Receive `STAGE_IMAGE` and require a nonzero eight-byte host attempt nonce
+   followed by exactly 512 image bytes.
+2. Validate the full image before storage access, then issue and retain a new
+   device session token.
 3. Stop scenario execution and prevent stale cache activation.
 4. Initialize `ScenarioUpdater`; it reads and verifies the old EEPROM image.
-5. At `BACKUP_READY`, send the nonce and exact 512-byte backup in the delayed
+5. At `BACKUP_READY`, send the device token and exact 512-byte backup in the delayed
    response carrying the original `STAGE_IMAGE` sequence.
 6. If that response is lost or corrupt, accept `GET_BACKUP` only while paused at
-   `BACKUP_READY` and resend the same nonce and retained backup with the new
+   `BACKUP_READY` and resend the same token and retained backup with the new
    request sequence.
-7. The host verifies the nonce, atomically saves the backup, and computes its
+7. The host verifies the token, atomically saves the backup, and computes its
    CRC-32/ISO-HDLC over only the 512 backup bytes.
-8. The host sends `CONFIRM_BACKUP` containing the eight-byte nonce followed by
+8. The host sends `CONFIRM_BACKUP` containing the eight-byte device token followed by
    the four-byte backup CRC.
 9. The device compares both values with the current retained session and backup.
    Only an exact match may call `ScenarioUpdater_Continue()`.
@@ -152,12 +182,14 @@ The command layer must enforce this ordering:
 No frame, timeout, reset, or reconnection may implicitly perform step 9.
 `ABORT` is accepted during receive, validation, backup, or `BACKUP_READY`. At
 `BACKUP_READY`, abandoning is safe without cleanup because no EEPROM byte has
-changed. Once `ScenarioUpdater_Continue()` succeeds, `ABORT` must be rejected;
-the bounded updater must be allowed to finish or fail safely.
+changed. Once `ScenarioUpdater_Continue()` succeeds, `ABORT` must be rejected
+while the updater is nonterminal; the bounded updater must be allowed to finish
+or fail safely. `COMPLETE` and terminal `ERROR` accept `ABORT` as an
+acknowledgement that clears session state and returns the processor to `IDLE`.
 
 `READ_IMAGE` is diagnostic and does not replace the updater's internally
-verified backup. A backup or confirmation from an earlier nonce must never
-authorize a later update.
+verified backup. A backup or confirmation carrying an earlier device token must
+never authorize a later update.
 
 ## Parser and transport responsibilities
 

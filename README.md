@@ -59,9 +59,11 @@ update core is documented in
 framing is specified in
 [`docs/upload-protocol.md`](docs/upload-protocol.md), and the portable
 backup-gated command processor is described in
-[`docs/upload-command.md`](docs/upload-command.md). UART pin confirmation,
-peripheral transport, player/loader activation, and production integration
-remain future work.
+[`docs/upload-command.md`](docs/upload-command.md). The dependency-free POSIX
+host client is documented in
+[`docs/scenario-uploader.md`](docs/scenario-uploader.md). UART pin confirmation,
+firmware peripheral transport, player/loader activation, and production
+integration remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

@@ -145,10 +145,12 @@ the unmodified CLI through `PosixSerialTransport`, and connects it to
 command processor, updater, and image validator with a file-backed 512-byte fake
 EEPROM. It verifies `info`, `status`, raw `read`, exact pre-update backup, a
 complete authorized upload, terminal reset, and final read-back equality. The
-same real-pty path also injects initial backup-read timeouts, a dropped
-`BACKUP_READY`, a dropped confirmation ACK, and partial-magic noise before every
-response. It proves safe cleanup and same-device retry, recovery well below the
-long timeout, exactly one confirmation request, and parser resynchronization.
+same real-pty path also injects initial backup-read timeouts through both host
+failure paths, a dropped `BACKUP_READY`, a dropped confirmation ACK,
+partial-magic noise, and a plausible CRC-invalid frame containing the genuine
+response. It proves direct-error cleanup, delayed status-poll cleanup,
+same-device retry, recovery well below the long timeout, exactly one
+confirmation request, and bytewise CRC-failure resynchronization.
 
 The host client permits only one outstanding request and clears unmatched
 pending events before allocating the next 8-bit sequence value. This prevents a

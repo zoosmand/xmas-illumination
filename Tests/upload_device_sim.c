@@ -21,6 +21,9 @@ static uint16_t confirmationCount;
 static bool dropBackupReady;
 static bool dropConfirmationAck;
 static bool injectNoise;
+static bool injectFalseFrame;
+static bool eagerStageProcessing;
+static uint32_t readDelayUs;
 
 static void stopSimulator(int signalNumber)
 {
@@ -47,6 +50,9 @@ static StorageStatus_TypeDef fakeRead(uint16_t address, uint8_t *data,
                                       uint16_t length)
 {
     if (failedBackupReads != 0U) {
+        if (readDelayUs != 0U) {
+            usleep(readDelayUs);
+        }
         --failedBackupReads;
         return STORAGE_STATUS_TIMEOUT;
     }
@@ -111,8 +117,35 @@ static bool sendResponse(int descriptor,
     length = UploadProtocol_Encode(
         frame, sizeof(frame), response->type, response->sequence,
         response->payload, response->payloadLength);
+    if (length == 0U) {
+        return false;
+    }
+    if (injectFalseFrame && length <= UPLOAD_PROTOCOL_MAX_PAYLOAD) {
+        uint8_t falseFrame[UPLOAD_PROTOCOL_MAX_FRAME_SIZE];
+        size_t falseLength = UPLOAD_PROTOCOL_HEADER_SIZE + length
+            + UPLOAD_PROTOCOL_CRC_SIZE;
+        uint32_t crc;
+        size_t crcOffset = UPLOAD_PROTOCOL_HEADER_SIZE + length;
 
-    return length != 0U && writeAll(descriptor, frame, length);
+        falseFrame[0] = 0x58U;
+        falseFrame[1] = 0x4DU;
+        falseFrame[2] = 0x55U;
+        falseFrame[3] = 0x50U;
+        falseFrame[4] = UPLOAD_PROTOCOL_VERSION;
+        falseFrame[5] = 0x55U;
+        falseFrame[6] = 0xAAU;
+        falseFrame[7] = (uint8_t)length;
+        falseFrame[8] = (uint8_t)(length >> 8U);
+        memcpy(&falseFrame[UPLOAD_PROTOCOL_HEADER_SIZE], frame, length);
+        crc = ScenarioImage_CalculateCrc32(
+            &falseFrame[4], (uint16_t)(5U + length)) ^ 1U;
+        falseFrame[crcOffset] = (uint8_t)crc;
+        falseFrame[crcOffset + 1U] = (uint8_t)(crc >> 8U);
+        falseFrame[crcOffset + 2U] = (uint8_t)(crc >> 16U);
+        falseFrame[crcOffset + 3U] = (uint8_t)(crc >> 24U);
+        return writeAll(descriptor, falseFrame, falseLength);
+    }
+    return writeAll(descriptor, frame, length);
 }
 
 static void writeStats(void)
@@ -176,6 +209,15 @@ int main(int argc, char **argv)
     dropBackupReady = getenv("UPLOAD_SIM_DROP_BACKUP") != NULL;
     dropConfirmationAck = getenv("UPLOAD_SIM_DROP_ACK") != NULL;
     injectNoise = getenv("UPLOAD_SIM_NOISE") != NULL;
+    injectFalseFrame = getenv("UPLOAD_SIM_FALSE_FRAME") != NULL;
+    eagerStageProcessing = getenv("UPLOAD_SIM_EAGER_STAGE") != NULL;
+    {
+        const char *delay = getenv("UPLOAD_SIM_READ_DELAY_US");
+
+        if (delay != NULL) {
+            readDelayUs = (uint32_t)strtoul(delay, NULL, 10);
+        }
+    }
     writeStats();
     if (descriptor < 0 || !loadEeprom(eepromPath)) {
         fprintf(stderr, "invalid simulator arguments\n");
@@ -218,6 +260,16 @@ int main(int argc, char **argv)
                     hasResponse = UploadCommand_Handle(
                         &command, parser.type, parser.sequence, parser.payload,
                         parser.payloadLength, &response);
+                    if (!hasResponse && eagerStageProcessing
+                        && parser.type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE) {
+                        uint8_t attempts;
+
+                        for (attempts = 0U; attempts < 8U && !hasResponse;
+                             ++attempts) {
+                            hasResponse = UploadCommand_Process(
+                                &command, &response);
+                        }
+                    }
 
                     if (hasResponse && !sendResponse(descriptor, &response)) {
                         return 3;

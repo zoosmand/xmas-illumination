@@ -14,6 +14,7 @@
 #include "i2c1.h"
 #include "scenario_fallback.h"
 #include "scenario_loader.h"
+#include "scenario_player.h"
 #include "scenario_vm.h"
 #include "scenario_ws2812.h"
 #include "system_clock.h"
@@ -24,25 +25,14 @@ volatile uint32_t systemTickMs;
 static Button_TypeDef button;
 static Heartbeat_TypeDef heartbeat;
 static ScenarioLoader_TypeDef scenarioLoader;
+static ScenarioPlayer_TypeDef scenarioPlayer;
 static ScenarioVm_TypeDef scenarioVm;
 static Storage_InterfaceTypeDef scenarioStorage;
 static RgbFramebuffer_TypeDef scenarioFramebuffer;
 static uint8_t scenarioImageCache[SCENARIO_IMAGE_CAPACITY];
-static bool scenarioStarted;
-static bool scenarioUsingFallback;
-
-static bool main_StartFallback(void)
-{
-    bool started = ScenarioVm_Start(&scenarioVm,
-                                    ScenarioFallback_GetBytecode(),
-                                    ScenarioFallback_GetLength());
-
-    if (started) {
-        scenarioStarted = true;
-        scenarioUsingFallback = true;
-    }
-    return started;
-}
+static ScenarioLoaderStatus_TypeDef previousLoaderStatus;
+static uint32_t storageErrorStartMs;
+static bool scenarioSourceSelected;
 
 int main(void)
 {
@@ -61,15 +51,21 @@ int main(void)
     RgbFramebuffer_Init(&scenarioFramebuffer, BOARD_WS2812_PIXEL_COUNT);
     ScenarioVm_Init(&scenarioVm, &scenarioFramebuffer,
                     ScenarioWs2812_GetTransport());
+    ScenarioPlayer_Init(&scenarioPlayer, &scenarioVm,
+                        ScenarioWs2812_GetTransport(),
+                        BOARD_WS2812_PIXEL_COUNT,
+                        ScenarioFallback_GetBytecode(),
+                        ScenarioFallback_GetLength());
     Watchdog_Init();
 
     for (;;) {
         bool heartbeatOn;
+        bool pressEvent;
         uint32_t bit = 1UL << BOARD_HEARTBEAT_PIN;
 
         nowMs = System_GetTick();
         heartbeatOn = Heartbeat_Process(&heartbeat, nowMs);
-        (void)Button_Process(&button, ButtonGpio_IsPressed(), nowMs);
+        pressEvent = Button_Process(&button, ButtonGpio_IsPressed(), nowMs);
 
         if (heartbeatOn != BOARD_HEARTBEAT_ACTIVE_LOW) {
             BOARD_HEARTBEAT_GPIO->BSRR = bit;
@@ -82,38 +78,41 @@ int main(void)
             ScenarioLoaderStatus_TypeDef loaderStatus
                 = ScenarioLoader_Process(&scenarioLoader);
 
-            if (!scenarioStarted) {
+            if (loaderStatus != previousLoaderStatus) {
+                previousLoaderStatus = loaderStatus;
                 if (loaderStatus == SCENARIO_LOADER_STATUS_VALID) {
                     const ScenarioImage_TypeDef *image
                         = ScenarioLoader_GetImage(&scenarioLoader);
-                    const uint8_t *bytecode;
-                    uint16_t bytecodeLength;
 
-                    if (image != NULL
-                        && ScenarioImage_GetScenario(image, 0U, &bytecode,
-                                                     &bytecodeLength)
-                        && ScenarioVm_Start(&scenarioVm, bytecode,
-                                            bytecodeLength)) {
-                        scenarioStarted = true;
-                    } else {
-                        (void)main_StartFallback();
+                    if (image != NULL) {
+                        ScenarioPlayer_SetImage(&scenarioPlayer, image);
+                        scenarioSourceSelected = true;
                     }
-                } else if (loaderStatus == SCENARIO_LOADER_STATUS_INVALID_IMAGE
-                           || loaderStatus
-                              == SCENARIO_LOADER_STATUS_STORAGE_ERROR) {
-                    (void)main_StartFallback();
+                } else if (loaderStatus
+                           == SCENARIO_LOADER_STATUS_INVALID_IMAGE) {
+                    ScenarioPlayer_UseFallback(&scenarioPlayer);
+                    scenarioSourceSelected = true;
+                } else if (loaderStatus
+                           == SCENARIO_LOADER_STATUS_STORAGE_ERROR) {
+                    storageErrorStartMs = nowMs;
+                    if (!scenarioSourceSelected
+                        || !scenarioPlayer.usingFallback) {
+                        ScenarioPlayer_UseFallback(&scenarioPlayer);
+                        scenarioSourceSelected = true;
+                    }
                 }
+            }
+
+            if (loaderStatus == SCENARIO_LOADER_STATUS_STORAGE_ERROR
+                && (uint32_t)(nowMs - storageErrorStartMs)
+                   >= BOARD_SCENARIO_STORAGE_RETRY_MS) {
+                ScenarioLoader_Restart(&scenarioLoader);
+                storageErrorStartMs = nowMs;
             }
         }
 
-        if (scenarioStarted) {
-            ScenarioVmState_TypeDef vmState
-                = ScenarioVm_Process(&scenarioVm, nowMs);
-
-            if (vmState == SCENARIO_VM_STATE_ERROR
-                && !scenarioUsingFallback && !WS2812_IsBusy()) {
-                (void)main_StartFallback();
-            }
+        if (scenarioSourceSelected) {
+            (void)ScenarioPlayer_Process(&scenarioPlayer, pressEvent, nowMs);
         }
         Watchdog_Refresh();
         __WFI();

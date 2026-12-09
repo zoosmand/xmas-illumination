@@ -185,8 +185,11 @@ byte-for-byte, the production loader reported `SCENARIO_LOADER_STATUS_VALID`,
 and the maintainer confirmed that all pixels run the intended red-green-blue
 cycle at one-second intervals. Issue #36 then corrected the STM32F1 two-byte
 receive ordering and verified 6,000 two-byte reads against matching three-byte
-reads with no mismatch or transfer failure. Normal production access remains
-structurally read-only.
+reads with no mismatch or transfer failure. Issue #38 extended the same
+PRIMASK-preserving EV6_3 protection to one-byte and longer-read tails. A
+read-only matrix of 16,000 reads of lengths 1, 3, 4, and 16 across both EEPROM
+blocks completed with zero status failures, byte mismatches, or interrupt-mask
+preservation failures. Normal production access remains structurally read-only.
 
 ## WS2812 strip
 

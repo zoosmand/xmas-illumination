@@ -18,17 +18,6 @@
 static uint32_t i2c1_TimeoutIterations;
 static uint32_t i2c1_PeripheralClockHz;
 
-/**
- * @brief Restore the interrupt mask saved before a timing-critical I2C sequence.
- * @param primask (uint32_t) PRIMASK value captured before disabling interrupts.
- */
-static inline void i2c1_RestoreInterruptMask(uint32_t primask)
-{
-    if ((primask & 1U) == 0U) {
-        __enable_irq();
-    }
-}
-
 _Static_assert(BOARD_I2C1_SCL_PIN < 8U, "I2C1 SCL must use GPIO CRL");
 _Static_assert(BOARD_I2C1_SDA_PIN < 8U, "I2C1 SDA must use GPIO CRL");
 
@@ -340,9 +329,17 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
     }
 
     if (length == 1U) {
+        uint32_t primask;
+
         I2C1->CR1 &= ~I2C_CR1_ACK;
+
+        /* ADDR clearing and STOP are the STM32F1 EV6_3 atomic sequence. */
+        primask = __get_PRIMASK();
+        __disable_irq();
         i2c1_ClearAddress();
         I2C1->CR1 |= I2C_CR1_STOP;
+        __set_PRIMASK(primask);
+
         if (!i2c1_WaitSr1(I2C_SR1_RXNE, true)) {
             return i2c1_FailedWait();
         }
@@ -362,7 +359,7 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
         __disable_irq();
         i2c1_ClearAddress();
         I2C1->CR1 &= ~I2C_CR1_ACK;
-        i2c1_RestoreInterruptMask(primask);
+        __set_PRIMASK(primask);
 
         if (!i2c1_WaitSr1(I2C_SR1_BTF, true)) {
             return i2c1_FailedWait();
@@ -373,7 +370,7 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
         __disable_irq();
         I2C1->CR1 |= I2C_CR1_STOP;
         *data++ = (uint8_t)I2C1->DR;
-        i2c1_RestoreInterruptMask(primask);
+        __set_PRIMASK(primask);
         *data = (uint8_t)I2C1->DR;
     } else {
         I2C1->CR1 |= I2C_CR1_ACK;
@@ -388,10 +385,17 @@ StorageStatus_TypeDef I2C1_MemoryRead(uint8_t deviceAddress, uint16_t memoryAddr
         if (!i2c1_WaitSr1(I2C_SR1_BTF, true)) {
             return i2c1_FailedWait();
         }
-        I2C1->CR1 &= ~I2C_CR1_ACK;
-        *data++ = (uint8_t)I2C1->DR;
-        I2C1->CR1 |= I2C_CR1_STOP;
-        *data++ = (uint8_t)I2C1->DR;
+        {
+            uint32_t primask = __get_PRIMASK();
+
+            /* Complete the final three-byte EV7 sequence without ISR delay. */
+            __disable_irq();
+            I2C1->CR1 &= ~I2C_CR1_ACK;
+            *data++ = (uint8_t)I2C1->DR;
+            I2C1->CR1 |= I2C_CR1_STOP;
+            *data++ = (uint8_t)I2C1->DR;
+            __set_PRIMASK(primask);
+        }
         if (!i2c1_WaitSr1(I2C_SR1_RXNE, true)) {
             return i2c1_FailedWait();
         }

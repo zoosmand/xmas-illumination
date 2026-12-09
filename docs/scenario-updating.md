@@ -27,13 +27,18 @@ Initialization validates the complete source image before storage access. Calls
 to `ScenarioUpdater_Process()` then perform these phases:
 
 1. Read and preserve all 512 existing EEPROM bytes in the backup buffer.
-2. Write `0x00` to completion-marker address `0x0B`.
-3. Write the exact 512-byte source in 16-byte page chunks, forcing marker byte
-   `0x0B` to remain `0x00` in the first page.
-4. Read and verify all staged bytes while expecting marker `0x00`.
-5. Write source marker `0xA5` as the commit operation.
-6. Read and verify all 512 committed bytes.
-7. Report completion.
+2. Read all 512 bytes a second time and require every chunk to match the first
+   pass. A successful status with different bytes is retried and cannot produce
+   a trusted backup.
+3. Enter `SCENARIO_UPDATER_STATUS_BACKUP_READY` and pause without writing.
+4. Export and durably store the backup outside the MCU, then call
+   `ScenarioUpdater_Continue()` to authorize marker invalidation.
+5. Write `0x00` to completion-marker address `0x0B`.
+6. Write source pages that differ from the verified backup, always rewriting
+   page zero with marker byte `0x0B` forced to `0x00`.
+7. Read and verify all staged bytes, including pages skipped as identical.
+8. Write source marker `0xA5` as the commit operation.
+9. Read and verify all 512 committed bytes, then report completion.
 
 If committed verification fails, the updater attempts to write marker `0x00`
 again before reporting the storage or verification error. If that final safety
@@ -48,10 +53,19 @@ most 16 bytes, and all multi-byte writes begin at a 16-byte page boundary. There
 is no delay or polling loop in the updater; EEPROM write-cycle acknowledgement
 polling remains bounded inside the supplied storage driver.
 
-Every failing operation is retried at most the configured attempt count. Once
-any write has occurred, abandoning the state machine can leave the marker
-invalid. Callers must therefore continue processing until a terminal state or
-explicitly accept that fallback will be selected at the next boot.
+Transient `BUSY`, `TIMEOUT`, and `IO_ERROR` results are retried at most the
+configured attempt count. `INVALID_ARGUMENT`, `OUT_OF_RANGE`, and
+`WRITE_PROTECTED` are terminal immediately. Once any write has occurred,
+abandoning the state machine can leave the marker invalid. Callers must
+therefore continue processing until a terminal state or explicitly accept that
+fallback will be selected at the next boot.
+
+The updater does not make the underlying storage callback non-blocking. The
+integration must configure EEPROM write-cycle acknowledgement polling so the
+worst single `storage.write` call remains comfortably below the watchdog window.
+The authorized diagnostics used 100 polling attempts; the integration must
+measure its selected bound rather than use the EEPROM driver's much larger
+general default. Watchdog servicing cannot occur inside a blocking callback.
 
 ## Future UART uploader
 
@@ -60,19 +74,27 @@ logic:
 
 1. receive exactly 512 bytes into a dedicated upload buffer;
 2. validate transport framing and checksum;
-3. initialize `ScenarioUpdater` with that immutable buffer and a backup buffer;
-4. call `ScenarioUpdater_Process()` cooperatively from the main loop;
-5. report phase, terminal status, source validation result, and storage result;
-6. activate the new image only after `SCENARIO_UPDATER_STATUS_COMPLETE`.
+3. stop execution from the loader cache by stopping the player or switching it
+   to the flash fallback;
+4. initialize `ScenarioUpdater` with the immutable upload and backup buffers;
+5. call `ScenarioUpdater_Process()` cooperatively until `BACKUP_READY`;
+6. send the verified backup to the host and require confirmation that it was
+   stored before calling `ScenarioUpdater_Continue()`;
+7. continue cooperative processing and report phase, validation, storage, and
+   terminal status;
+8. after `COMPLETE`, call `ScenarioLoader_Restart()` and wait for `VALID`;
+9. only then pass the new image view to `ScenarioPlayer_SetImage()`.
 
-The command layer must require explicit operator intent before starting writes.
-It should provide read-back and backup-download commands before upload. UART pin
-selection and the wire protocol remain separate hardware and protocol work.
+The command layer must require explicit operator intent before receiving an
+upload and again before continuing past `BACKUP_READY`. UART pin selection and
+the wire protocol remain separate hardware and protocol work.
 
 ## Tests
 
-`Tests/test_scenario_updater.c` verifies source validation, complete backup,
-marker-first invalidation, page-safe writes, marker-last commit, staged and
-committed verification, bounded retries, one-operation-per-call behavior,
-source immutability, backup preservation, interrupted updates, and corruption
+`Tests/test_scenario_updater.c` verifies source validation, two-pass matching
+backup, the no-write `BACKUP_READY` barrier, explicit continuation,
+marker-first invalidation, identical-page skipping, page-safe writes,
+marker-last commit, complete staged and committed verification, transient and
+non-transient status handling, one-operation-per-call behavior, source
+immutability, backup preservation, interrupted updates, and corruption
 handling.

@@ -55,8 +55,10 @@ documented in [`docs/scenario-compiler.md`](docs/scenario-compiler.md) and
 four-scenario Christmas library is described in
 [`docs/scenarios.md`](docs/scenarios.md). A portable cooperative marker-last
 update core is documented in
-[`docs/scenario-updating.md`](docs/scenario-updating.md); UART transport and
-remaining board-signal verification remain future work.
+[`docs/scenario-updating.md`](docs/scenario-updating.md). Portable bounded UART
+framing and the backup-gated command sequence are specified in
+[`docs/upload-protocol.md`](docs/upload-protocol.md); UART pin confirmation,
+peripheral transport, and command integration remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

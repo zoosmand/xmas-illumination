@@ -55,8 +55,11 @@ is no delay or polling loop in the updater; EEPROM write-cycle acknowledgement
 polling remains bounded inside the supplied storage driver.
 
 Transient `BUSY`, `TIMEOUT`, and `IO_ERROR` results are retried at most the
-configured attempt count. `INVALID_ARGUMENT`, `OUT_OF_RANGE`, and
-`WRITE_PROTECTED` are terminal immediately. Once any write has occurred,
+configured attempt count. For configured count `m`, one backup chunk requires
+at most `m + 1` successful candidate reads; allowing up to `m - 1` transient
+failures before each success bounds that chunk at `m² + m` read callback calls.
+`INVALID_ARGUMENT`, `OUT_OF_RANGE`, and `WRITE_PROTECTED` are terminal
+immediately. Once any write has occurred,
 abandoning the state machine can leave the marker invalid. Callers must
 therefore continue processing until a terminal state or explicitly accept that
 fallback will be selected at the next boot.

@@ -52,6 +52,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_scenario_player \
 	$(HOST_TEST_DIR)/test_scenario_updater \
 	$(HOST_TEST_DIR)/test_scenario_vm \
+	$(HOST_TEST_DIR)/test_upload_protocol \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test
@@ -147,6 +148,12 @@ $(HOST_TEST_DIR)/test_scenario_vm: Tests/test_scenario_vm.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_vm.c \
 		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
 		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_protocol: Tests/test_upload_protocol.c \
+		App/Src/upload_protocol.c App/Inc/upload_protocol.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_protocol.c \
+		App/Src/upload_protocol.c -o $@
 
 $(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
 		App/Src/ws2812_encoder.c App/Src/framebuffer.c

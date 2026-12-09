@@ -49,6 +49,16 @@ STATE_UPDATING = 4
 STATE_COMPLETE = 5
 STATE_ERROR = 6
 
+STORAGE_STATUS_NAMES = {
+    0: "ok",
+    1: "busy",
+    2: "invalid argument",
+    3: "out of range",
+    4: "timeout",
+    5: "I/O error",
+    6: "write protected",
+}
+
 ERROR_NAMES = {
     1: "unsupported type",
     2: "invalid payload length",
@@ -194,6 +204,12 @@ class PosixSerialTransport:
 
     def close(self) -> None:
         if self.fd >= 0:
+            release_exclusive = getattr(termios, "TIOCNXCL", None)
+            if release_exclusive is not None:
+                try:
+                    fcntl.ioctl(self.fd, release_exclusive)
+                except OSError:
+                    pass
             os.close(self.fd)
             self.fd = -1
 
@@ -360,9 +376,12 @@ class UploadClient:
                         )
                         break
                     if state == STATE_ERROR:
+                        storage_name = STORAGE_STATUS_NAMES.get(
+                            status[2], f"status {status[2]}"
+                        )
                         failure = (
-                            f"stage failed: updater={status[1]} "
-                            f"storage={status[2]} image={status[3]}"
+                            f"stage failed: storage failure ({storage_name}); "
+                            f"updater={status[1]} image={status[3]}"
                         )
                         self.abort()
                         raise UploadError(failure)

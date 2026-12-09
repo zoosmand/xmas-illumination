@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end XMUP CLI test over a real POSIX pseudo-terminal."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import pty
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -24,6 +26,38 @@ def make_image(red: int, green: int, blue: int) -> bytes:
     source = f"FILL {red} {green} {blue}\nSHOW\nEND\n"
     scenario = compiler.compile_scenario(source, 16)
     return compiler.build_image([scenario], 16)
+
+
+@contextmanager
+def simulator_session(eeprom_path: Path,
+                      faults: dict[str, str] | None = None):
+    master_fd, slave_fd = pty.openpty()
+    slave_name = os.ttyname(slave_fd)
+    os.close(slave_fd)
+    environment = os.environ.copy()
+    if faults:
+        environment.update(faults)
+    simulator = subprocess.Popen(
+        [str(SIMULATOR), str(master_fd), str(eeprom_path)],
+        cwd=ROOT,
+        pass_fds=(master_fd,),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=environment,
+    )
+    try:
+        yield slave_name
+    finally:
+        simulator.terminate()
+        try:
+            _, simulator_stderr = simulator.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            simulator.kill()
+            _, simulator_stderr = simulator.communicate(timeout=5)
+        os.close(master_fd)
+        if simulator.returncode != 0:
+            raise AssertionError(simulator_stderr)
 
 
 @unittest.skipUnless(os.name == "posix", "pseudo-terminal test requires POSIX")
@@ -53,18 +87,7 @@ class ScenarioUploaderPtyTests(unittest.TestCase):
             eeprom_path.write_bytes(old_image)
             image_path.write_bytes(new_image)
 
-            master_fd, slave_fd = pty.openpty()
-            slave_name = os.ttyname(slave_fd)
-            os.close(slave_fd)
-            simulator = subprocess.Popen(
-                [str(SIMULATOR), str(master_fd), str(eeprom_path)],
-                cwd=ROOT,
-                pass_fds=(master_fd,),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            try:
+            with simulator_session(eeprom_path) as slave_name:
                 info = self.run_cli(slave_name, "info")
                 self.assertEqual(info.returncode, 0, info.stderr)
                 self.assertEqual(
@@ -90,15 +113,106 @@ class ScenarioUploaderPtyTests(unittest.TestCase):
                 self.assertIn("upload verified", upload.stdout)
                 self.assertEqual(backup_path.read_bytes(), old_image)
                 self.assertEqual(eeprom_path.read_bytes(), new_image)
-            finally:
-                simulator.terminate()
-                try:
-                    _, simulator_stderr = simulator.communicate(timeout=5)
-                except subprocess.TimeoutExpired:
-                    simulator.kill()
-                    _, simulator_stderr = simulator.communicate(timeout=5)
-                os.close(master_fd)
-                self.assertEqual(simulator.returncode, 0, simulator_stderr)
+
+    def test_backup_failure_cleanup_and_retry(self) -> None:
+        old_image = make_image(255, 0, 0)
+        new_image = make_image(0, 255, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            eeprom = temporary / "eeprom.bin"
+            image = temporary / "new.bin"
+            eeprom.write_bytes(old_image)
+            image.write_bytes(new_image)
+            with simulator_session(
+                eeprom, {"UPLOAD_SIM_FAIL_BACKUP_READS": "3"}
+            ) as port:
+                failed = self.run_cli(
+                    port, "upload", str(image), "--backup",
+                    str(temporary / "failed-backup.bin"), "--pixels", "16",
+                    "--authorize-write",
+                )
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("storage failure", failed.stderr)
+                self.assertFalse((temporary / "failed-backup.bin").exists())
+                status = self.run_cli(port, "status")
+                self.assertEqual(json.loads(status.stdout)["state"], 0)
+                retry = self.run_cli(
+                    port, "upload", str(image), "--backup",
+                    str(temporary / "retry-backup.bin"), "--pixels", "16",
+                    "--authorize-write",
+                )
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+                self.assertEqual((temporary / "retry-backup.bin").read_bytes(),
+                                 old_image)
+                self.assertEqual(eeprom.read_bytes(), new_image)
+
+    def test_dropped_backup_recovers_before_long_timeout(self) -> None:
+        old_image = make_image(255, 0, 0)
+        new_image = make_image(0, 255, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            eeprom = temporary / "eeprom.bin"
+            image = temporary / "new.bin"
+            backup = temporary / "backup.bin"
+            eeprom.write_bytes(old_image)
+            image.write_bytes(new_image)
+            with simulator_session(
+                eeprom, {"UPLOAD_SIM_DROP_BACKUP": "1"}
+            ) as port:
+                started = time.monotonic()
+                result = self.run_cli(
+                    port, "upload", str(image), "--backup", str(backup),
+                    "--pixels", "16", "--authorize-write",
+                )
+                elapsed = time.monotonic() - started
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertLess(elapsed, 5.0)
+                self.assertEqual(backup.read_bytes(), old_image)
+                self.assertEqual(eeprom.read_bytes(), new_image)
+
+    def test_dropped_confirmation_ack_is_not_retransmitted(self) -> None:
+        old_image = make_image(255, 0, 0)
+        new_image = make_image(0, 255, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            eeprom = temporary / "eeprom.bin"
+            image = temporary / "new.bin"
+            backup = temporary / "backup.bin"
+            stats = temporary / "stats.txt"
+            eeprom.write_bytes(old_image)
+            image.write_bytes(new_image)
+            with simulator_session(
+                eeprom, {"UPLOAD_SIM_DROP_ACK": "1",
+                         "UPLOAD_SIM_STATS": str(stats)}
+            ) as port:
+                result = self.run_cli(
+                    port, "upload", str(image), "--backup", str(backup),
+                    "--pixels", "16", "--authorize-write",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stats.read_text(), "confirmations=1\n")
+                self.assertEqual(eeprom.read_bytes(), new_image)
+
+    def test_partial_magic_noise_before_every_response(self) -> None:
+        old_image = make_image(255, 0, 0)
+        new_image = make_image(0, 255, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            eeprom = temporary / "eeprom.bin"
+            image = temporary / "new.bin"
+            backup = temporary / "backup.bin"
+            eeprom.write_bytes(old_image)
+            image.write_bytes(new_image)
+            with simulator_session(
+                eeprom, {"UPLOAD_SIM_NOISE": "1"}
+            ) as port:
+                result = self.run_cli(
+                    port, "upload", str(image), "--backup", str(backup),
+                    "--pixels", "16", "--authorize-write",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(backup.read_bytes(), old_image)
+                self.assertEqual(eeprom.read_bytes(), new_image)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,13 @@
 
 static uint8_t fakeEeprom[SCENARIO_IMAGE_CAPACITY];
 static const char *eepromPath;
+static const char *statsPath;
 static volatile sig_atomic_t running = 1;
+static uint16_t failedBackupReads;
+static uint16_t confirmationCount;
+static bool dropBackupReady;
+static bool dropConfirmationAck;
+static bool injectNoise;
 
 static void stopSimulator(int signalNumber)
 {
@@ -40,6 +46,10 @@ static bool persistEeprom(void)
 static StorageStatus_TypeDef fakeRead(uint16_t address, uint8_t *data,
                                       uint16_t length)
 {
+    if (failedBackupReads != 0U) {
+        --failedBackupReads;
+        return STORAGE_STATUS_TIMEOUT;
+    }
     if (data == NULL || (uint32_t)address + length > sizeof(fakeEeprom)) {
         return STORAGE_STATUS_OUT_OF_RANGE;
     }
@@ -79,12 +89,45 @@ static bool writeAll(int descriptor, const uint8_t *data, size_t length)
 static bool sendResponse(int descriptor,
                          const UploadCommandResponse_TypeDef *response)
 {
+    static const uint8_t noise[] = {0x58U, 0x4DU, 0x58U, 0x4DU, 0x55U, 0x00U};
     uint8_t frame[UPLOAD_PROTOCOL_MAX_FRAME_SIZE];
-    size_t length = UploadProtocol_Encode(
+    size_t length;
+
+    if (response->type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY
+        && dropBackupReady) {
+        dropBackupReady = false;
+        return true;
+    }
+    if (response->type == UPLOAD_PROTOCOL_TYPE_ACK
+        && response->payloadLength == 1U
+        && response->payload[0] == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP
+        && dropConfirmationAck) {
+        dropConfirmationAck = false;
+        return true;
+    }
+    if (injectNoise && !writeAll(descriptor, noise, sizeof(noise))) {
+        return false;
+    }
+    length = UploadProtocol_Encode(
         frame, sizeof(frame), response->type, response->sequence,
         response->payload, response->payloadLength);
 
     return length != 0U && writeAll(descriptor, frame, length);
+}
+
+static void writeStats(void)
+{
+    FILE *file;
+
+    if (statsPath == NULL) {
+        return;
+    }
+    file = fopen(statsPath, "w");
+    if (file != NULL) {
+        (void)fprintf(file, "confirmations=%u\n",
+                      (unsigned int)confirmationCount);
+        (void)fclose(file);
+    }
 }
 
 static bool loadEeprom(const char *path)
@@ -122,6 +165,18 @@ int main(int argc, char **argv)
     }
     descriptor = atoi(argv[1]);
     eepromPath = argv[2];
+    statsPath = getenv("UPLOAD_SIM_STATS");
+    {
+        const char *failedReads = getenv("UPLOAD_SIM_FAIL_BACKUP_READS");
+
+        if (failedReads != NULL) {
+            failedBackupReads = (uint16_t)strtoul(failedReads, NULL, 10);
+        }
+    }
+    dropBackupReady = getenv("UPLOAD_SIM_DROP_BACKUP") != NULL;
+    dropConfirmationAck = getenv("UPLOAD_SIM_DROP_ACK") != NULL;
+    injectNoise = getenv("UPLOAD_SIM_NOISE") != NULL;
+    writeStats();
     if (descriptor < 0 || !loadEeprom(eepromPath)) {
         fprintf(stderr, "invalid simulator arguments\n");
         return 2;
@@ -153,7 +208,14 @@ int main(int argc, char **argv)
                     = UploadProtocolParser_Consume(&parser, input[index]);
 
                 if (parseResult == UPLOAD_PROTOCOL_PARSE_FRAME_READY) {
-                    bool hasResponse = UploadCommand_Handle(
+                    bool hasResponse;
+
+                    if (parser.type
+                        == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP) {
+                        ++confirmationCount;
+                        writeStats();
+                    }
+                    hasResponse = UploadCommand_Handle(
                         &command, parser.type, parser.sequence, parser.payload,
                         parser.payloadLength, &response);
 
@@ -178,5 +240,6 @@ int main(int argc, char **argv)
         }
         usleep(1000U);
     }
+    writeStats();
     return 0;
 }

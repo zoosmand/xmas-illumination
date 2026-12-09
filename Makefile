@@ -42,6 +42,7 @@ DEPFILES := $(C_OBJECTS:.o=.d)
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
+UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_button \
 	$(HOST_TEST_DIR)/test_eeprom \
@@ -86,7 +87,7 @@ $(BUILD_DIR)/%.o: %.s
 size: $(BUILD_DIR)/$(TARGET).elf
 	$(SIZE) $<
 
-test: $(HOST_TESTS)
+test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
 	@set -e; for test_binary in $(HOST_TESTS); do \
 		echo "Running $$test_binary"; \
 		$$test_binary; \
@@ -99,6 +100,8 @@ test: $(HOST_TESTS)
 	$(PYTHON) Tests/test_scenario_examples.py
 	@echo "Running Tests/test_scenario_uploader.py"
 	$(PYTHON) Tests/test_scenario_uploader.py
+	@echo "Running Tests/test_scenario_uploader_pty.py"
+	$(PYTHON) Tests/test_scenario_uploader_pty.py
 
 $(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
 	@mkdir -p $(@D)
@@ -158,6 +161,15 @@ $(HOST_TEST_DIR)/test_upload_command: Tests/test_upload_command.c \
 		App/Inc/upload_protocol.h App/Inc/scenario_updater.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_command.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c -o $@
+
+$(UPLOAD_SIMULATOR): Tests/upload_device_sim.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) -D_DEFAULT_SOURCE \
+		Tests/upload_device_sim.c App/Src/upload_protocol.c \
 		App/Src/upload_command.c App/Src/scenario_updater.c \
 		App/Src/scenario_image.c -o $@
 

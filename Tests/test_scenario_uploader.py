@@ -160,6 +160,16 @@ class ScenarioUploaderTests(unittest.TestCase):
         )
         self.assertIn("frame CRC mismatch", parser.errors)
 
+    def test_new_request_drops_stale_pending_event_before_sequence_wrap(self) -> None:
+        fake = FakeTransport(bytes(512))
+        client = uploader.UploadClient(fake, timeout=0.01)
+        client.sequence = 0xFF
+        client.pending.append(
+            uploader.Frame(uploader.BACKUP_READY, 0, bytes(520))
+        )
+        self.assertEqual(client.get_info()["version"], 1)
+        self.assertEqual(client.pending, [])
+
     def test_info_and_device_error(self) -> None:
         fake = FakeTransport(bytes(512))
         client = uploader.UploadClient(fake, timeout=0.01)

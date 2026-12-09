@@ -213,6 +213,9 @@ class UploadClient:
         return self.sequence
 
     def _send(self, frame_type: int, payload: bytes = b"") -> int:
+        # Only one request is outstanding. Unmatched asynchronous events from a
+        # previous request must not survive until the 8-bit sequence wraps.
+        self.pending.clear()
         sequence = self._next_sequence()
         self.transport.write(encode_frame(frame_type, sequence, payload))
         return sequence

@@ -1,8 +1,8 @@
 # Scenario compiler
 
 `tools/scenario_compiler.py` compiles instruction-set version-1 source files
-into one deterministic 512-byte EEPROM image. It uses only the Python standard
-library and does not access hardware.
+into one deterministic 512-byte EEPROM image. It requires Python 3.10 or later,
+uses only the standard library, and does not access hardware.
 
 ## Usage
 
@@ -19,14 +19,16 @@ python3 tools/scenario_compiler.py \
 On success, the compiler reports each bytecode size, total EEPROM utilization,
 and the complete image SHA-256. The output is always exactly 512 bytes and uses
 `0xFF` after `imageLength`. On failure, it prints a source path and line number
-and does not create the requested output file.
+and does not create the requested output file. Until I2C issue #36 is fixed, it
+also warns when the declared image length would make the firmware loader perform
+the affected exact two-byte final read; output bytes are not changed.
 
 ## Source syntax
 
 - One instruction per line.
 - Instruction and mnemonic case is ignored.
 - Arguments are separated by whitespace.
-- Integer arguments may be decimal or use Python-style `0x` hexadecimal.
+- Integer arguments are ASCII decimal digits or `0x`/`0X` hexadecimal digits.
 - `#` and `;` begin comments.
 - Blank lines are ignored.
 - Every source must contain exactly one final `END` at loop depth zero.

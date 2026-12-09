@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for the dependency-free scenario compiler."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
+import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import unittest
@@ -94,6 +96,59 @@ END
             with self.subTest(message=message):
                 with self.assertRaisesRegex(compiler.CompileError, message):
                     compiler.compile_scenario(source, 16, "bad.asm")
+
+    def test_integer_syntax_is_limited_to_documented_ascii_forms(self):
+        accepted = compiler.compile_scenario(
+            "FILL 10 0x0A 0X0a\nWAIT 0010\nEND\n", 16
+        )
+        self.assertEqual(accepted, bytes.fromhex("02 0A 0A 0A 05 0A 00 00"))
+        for token in ("0b11", "0o7", "1_0", "+5", "-0", "５"):
+            with self.subTest(token=token):
+                with self.assertRaisesRegex(compiler.CompileError,
+                                             "invalid integer"):
+                    compiler.compile_scenario(f"BRIGHTNESS {token}\nEND\n", 16)
+
+    def test_missing_end_has_end_of_file_line_number(self):
+        with self.assertRaisesRegex(
+            compiler.CompileError,
+            r"missing.asm:3: missing final END at end of file",
+        ):
+            compiler.compile_scenario("CLEAR\nSHOW\n", 16, "missing.asm")
+
+    def test_utf8_bom_is_accepted_from_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "bom.asm"
+            source.write_bytes(b"\xEF\xBB\xBFCLEAR\nEND\n")
+            image, sizes = compiler.compile_files([source], 16)
+            self.assertEqual(sizes, [2])
+            self.assertEqual(len(image), 512)
+
+    def test_cli_warns_for_two_byte_loader_tail_and_uses_umask_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            source = directory / "scenario.asm"
+            output = directory / "image.bin"
+            source.write_text(
+                "BRIGHTNESS 64\nLOOP 0\n"
+                "FILL 255 0 0\nSHOW\nWAIT 1000\n"
+                "FILL 0 255 0\nSHOW\nWAIT 1000\n"
+                "FILL 0 0 255\nSHOW\nWAIT 1000\n"
+                "END_LOOP\nEND\n",
+                encoding="utf-8",
+            )
+            current_umask = os.umask(0)
+            os.umask(current_umask)
+            errors = io.StringIO()
+            with redirect_stderr(errors), redirect_stdout(io.StringIO()):
+                result = compiler.main([
+                    "--pixels", "16", "-o", str(output), str(source)
+                ])
+            self.assertEqual(result, 0)
+            self.assertIn("exact two-byte final loader read", errors.getvalue())
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode),
+                             0o666 & ~current_umask)
+            self.assertEqual(int.from_bytes(output.read_bytes()[8:10], "little"),
+                             50)
 
     def test_image_errors(self):
         end = b"\x00"

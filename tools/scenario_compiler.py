@@ -7,7 +7,9 @@ import argparse
 import binascii
 import hashlib
 from dataclasses import dataclass
+import os
 from pathlib import Path
+import re
 import struct
 import sys
 import tempfile
@@ -19,10 +21,12 @@ ENTRY_SIZE = 4
 MAX_SCENARIOS = 16
 MAX_PIXELS = 32
 MAX_LOOP_DEPTH = 4
+LOADER_CHUNK_SIZE = 16
 MAGIC = b"XMAS"
 STORAGE_VERSION = 1
 INSTRUCTION_VERSION = 1
 VALID_MARKER = 0xA5
+INTEGER_PATTERN = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)\Z", re.ASCII)
 
 
 class CompileError(ValueError):
@@ -54,13 +58,9 @@ def _error(source: str, line_number: int, message: str) -> CompileError:
 
 
 def _parse_integer(token: str, source: str, line_number: int) -> int:
-    try:
-        value = int(token, 0)
-    except ValueError as exc:
-        raise _error(source, line_number, f"invalid integer {token!r}") from exc
-    if value < 0:
-        raise _error(source, line_number, f"negative value {value} is not allowed")
-    return value
+    if INTEGER_PATTERN.fullmatch(token) is None:
+        raise _error(source, line_number, f"invalid integer {token!r}")
+    return int(token[2:], 16) if token[:2].lower() == "0x" else int(token, 10)
 
 
 def _encode_argument(kind: str, token: str, pixels: int,
@@ -132,7 +132,8 @@ def compile_scenario(text: str, pixels: int, source: str = "<memory>") -> bytes:
                              f"loop nesting exceeds {MAX_LOOP_DEPTH}")
 
     if not saw_end:
-        raise CompileError(f"{source}: missing final END")
+        eof_line = text.count("\n") + 1
+        raise _error(source, eof_line, "missing final END at end of file")
     return bytes(output)
 
 
@@ -170,7 +171,7 @@ def build_image(scenarios: Sequence[bytes], pixels: int) -> bytes:
 
 
 def compile_files(paths: Sequence[Path], pixels: int) -> tuple[bytes, list[int]]:
-    scenarios = [compile_scenario(path.read_text(encoding="utf-8"), pixels,
+    scenarios = [compile_scenario(path.read_text(encoding="utf-8-sig"), pixels,
                                   str(path)) for path in paths]
     return build_image(scenarios, pixels), [len(scenario) for scenario in scenarios]
 
@@ -194,6 +195,9 @@ def main(argv: Iterable[str] | None = None) -> int:
         ) as temporary:
             temporary.write(image)
             temporary_name = temporary.name
+        current_umask = os.umask(0)
+        os.umask(current_umask)
+        os.chmod(temporary_name, 0o666 & ~current_umask)
         Path(temporary_name).replace(args.output)
     except (CompileError, OSError) as exc:
         if temporary_name is not None:
@@ -202,6 +206,12 @@ def main(argv: Iterable[str] | None = None) -> int:
         return 1
 
     used = int.from_bytes(image[8:10], "little")
+    if used % LOADER_CHUNK_SIZE == 2:
+        print(
+            "warning: image length leaves an exact two-byte final loader read; "
+            "current firmware is affected by I2C issue #36",
+            file=sys.stderr,
+        )
     for index, (path, size) in enumerate(zip(args.scenarios, sizes)):
         print(f"scenario {index}: {path}: {size} bytes")
     print(f"image: {used}/{CAPACITY} bytes used, {CAPACITY - used} bytes free")

@@ -100,7 +100,10 @@ the relevant 512-byte I2C organization and board connections are compatible.
 | VCC | 3.3 V | Confirmed from reference schematic |
 
 Firmware must therefore keep explicit software write protection enabled by
-default. No EEPROM write has been authorized or performed.
+default. The normal scenario path remains structurally read-only. On issue #34,
+the maintainer explicitly authorized installation and verification of the first
+compiler-generated scenario image; write support was enabled only in a temporary
+diagnostic firmware and removed when production firmware was restored.
 
 ## I2C pull-ups
 
@@ -139,9 +142,15 @@ Two independent 512-byte reads matched byte-for-byte. The backup SHA-256 is:
 14e8fa7f96bdc4930d30251de9a945e60d52bfb70681cbdc7b4daeaee281cbf5
 ```
 
-The backup is stored outside the repository with the hardware-test logs. Its
-first 32 bytes contain values `0x00` through `0x1F`; the remaining bytes are
-`0xFF`. No EEPROM write has been authorized or performed.
+The pre-write backup is stored outside the repository with the hardware-test
+logs. Its first 32 bytes contain values `0x00` through `0x1F`; the remaining
+bytes are `0xFF`. It was captured again and matched this SHA-256 before the
+maintainer-authorized issue #34 write. The image currently installed in EEPROM
+is the committed red-green-blue example, with complete 512-byte SHA-256:
+
+```text
+e1915b91b2245dbe1edce00b1e705523655ec8fc7e37f54ff80362dee994bca0
+```
 
 Normal firmware now services a cooperative scenario-image loader after button,
 heartbeat, and WS2812 processing. The loader performs at most one read of at

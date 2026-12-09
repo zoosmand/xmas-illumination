@@ -123,7 +123,7 @@ END
             self.assertEqual(sizes, [2])
             self.assertEqual(len(image), 512)
 
-    def test_cli_warns_for_two_byte_loader_tail_and_uses_umask_mode(self):
+    def test_cli_uses_umask_mode(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             source = directory / "scenario.asm"
@@ -138,13 +138,11 @@ END
             )
             current_umask = os.umask(0)
             os.umask(current_umask)
-            errors = io.StringIO()
-            with redirect_stderr(errors), redirect_stdout(io.StringIO()):
+            with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
                 result = compiler.main([
                     "--pixels", "16", "-o", str(output), str(source)
                 ])
             self.assertEqual(result, 0)
-            self.assertIn("exact two-byte final loader read", errors.getvalue())
             self.assertEqual(stat.S_IMODE(output.stat().st_mode),
                              0o666 & ~current_umask)
             self.assertEqual(int.from_bytes(output.read_bytes()[8:10], "little"),

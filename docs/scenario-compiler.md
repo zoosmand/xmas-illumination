@@ -19,9 +19,7 @@ python3 tools/scenario_compiler.py \
 On success, the compiler reports each bytecode size, total EEPROM utilization,
 and the complete image SHA-256. The output is always exactly 512 bytes and uses
 `0xFF` after `imageLength`. On failure, it prints a source path and line number
-and does not create the requested output file. Until I2C issue #36 is fixed, it
-also warns when the declared image length would make the firmware loader perform
-the affected exact two-byte final read; output bytes are not changed.
+and does not create the requested output file.
 
 ## Source syntax
 

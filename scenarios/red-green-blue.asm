@@ -1,7 +1,7 @@
 # Simple repeating red, green, blue Christmas scenario.
 # Brightness 64/255 keeps the strip comfortably dim for bench testing.
 BRIGHTNESS 64
-# Temporary: avoid a two-byte final loader read until issue #36 is fixed.
+# Start from an explicitly cleared working framebuffer.
 CLEAR
 LOOP 0
     FILL 255 0 0

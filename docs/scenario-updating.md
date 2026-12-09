@@ -26,11 +26,17 @@ must not reuse those bytes until the updater reaches a terminal state.
 Initialization validates the complete source image before storage access. Calls
 to `ScenarioUpdater_Process()` then perform these phases:
 
-1. Read and preserve all 512 existing EEPROM bytes in the backup buffer.
-2. Re-read every chunk until two consecutive reads agree. On mismatch, the
-   newest bytes become the next candidate and the chunk is read again. This
-   recovers whether the first or a later read contained a transient glitch;
-   persistent disagreement terminates before any write.
+1. Read and preserve all 512 existing EEPROM bytes in aligned 16-byte chunks.
+2. Verify 8-byte backup segments with a deliberately different read shape. The
+   normal verification read is 9 bytes starting one byte before the segment
+   (except address zero), so its length and transaction offsets differ from the
+   first pass. On mismatch, the newest 8 segment bytes become the candidate and
+   the next attempt alternates to the containing aligned 16-byte read. A segment
+   is accepted only when consecutive candidates from different shapes agree.
+   This recovers one-off glitches while the tested deterministic length- and
+   transaction-position-dependent faults cause bounded disagreement before any
+   write. Identical corruption independent of read shape remains outside what
+   redundant reads can detect.
 3. Enter `SCENARIO_UPDATER_STATUS_BACKUP_READY` and pause without writing.
 4. Export and durably store the backup outside the MCU, then call
    `ScenarioUpdater_Continue()` to authorize marker invalidation.
@@ -55,10 +61,14 @@ is no delay or polling loop in the updater; EEPROM write-cycle acknowledgement
 polling remains bounded inside the supplied storage driver.
 
 Transient `BUSY`, `TIMEOUT`, and `IO_ERROR` results are retried at most the
-configured attempt count. For configured count `m`, one backup chunk requires
-at most `m + 1` successful candidate reads; allowing up to `m - 1` transient
-failures before each success bounds that chunk at `m² + m` read callback calls.
-`INVALID_ARGUMENT`, `OUT_OF_RANGE`, and `WRITE_PROTECTED` are terminal
+configured attempt count. A fault-free backup uses 32 aligned first-pass reads
+and 64 narrow verification reads. For configured count `m`, one 8-byte
+verification segment requires at most `m + 1` successful verification reads;
+allowing up to `m - 1` transient failures before each success bounds that
+segment at `m² + m` verification callbacks. Including up to `m` callbacks for
+each of the 32 first-pass chunks, the conservative image bound is therefore
+`32m + 64(m² + m)` read callbacks. `INVALID_ARGUMENT`,
+`OUT_OF_RANGE`, and `WRITE_PROTECTED` are terminal
 immediately. Once any write has occurred,
 abandoning the state machine can leave the marker invalid. Callers must
 therefore continue processing until a terminal state or explicitly accept that
@@ -99,8 +109,9 @@ and protocol work.
 ## Tests
 
 `Tests/test_scenario_updater.c` verifies source validation, consecutive matching
-backup reads, recovery from first- and later-pass glitches, persistent mismatch
-failure, the no-write `BACKUP_READY` barrier, explicit continuation,
+diversified backup reads, recovery from first- and later-pass glitches,
+deterministic length/position fault rejection, persistent mismatch failure, the
+no-write `BACKUP_READY` barrier, explicit continuation,
 marker-first invalidation, identical-page skipping, page-safe writes,
 marker-last commit, complete staged and committed verification, transient and
 non-transient status handling, one-operation-per-call behavior, source

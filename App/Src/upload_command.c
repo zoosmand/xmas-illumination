@@ -73,8 +73,7 @@ static bool uploadCommand_SetStatus(UploadCommand_TypeDef *command,
                                      UPLOAD_COMMAND_STATUS_SIZE);
 }
 
-static bool uploadCommand_IsFreshNonce(const UploadCommand_TypeDef *command,
-                                       const uint8_t *nonce)
+static bool uploadCommand_IsNonzeroNonce(const uint8_t *nonce)
 {
     uint8_t combined = 0U;
     uint8_t index;
@@ -82,10 +81,21 @@ static bool uploadCommand_IsFreshNonce(const UploadCommand_TypeDef *command,
     for (index = 0U; index < UPLOAD_COMMAND_NONCE_SIZE; ++index) {
         combined |= nonce[index];
     }
-    return combined != 0U
-        && (!command->hasLastNonce
-            || memcmp(nonce, command->lastNonce,
-                      UPLOAD_COMMAND_NONCE_SIZE) != 0);
+    return combined != 0U;
+}
+
+static void uploadCommand_IssueSessionToken(UploadCommand_TypeDef *command)
+{
+    uint8_t index;
+
+    ++command->sessionCounter;
+    if (command->sessionCounter == 0U) {
+        ++command->sessionCounter;
+    }
+    for (index = 0U; index < UPLOAD_COMMAND_NONCE_SIZE; ++index) {
+        command->sourceFrame[index]
+            = (uint8_t)(command->sessionCounter >> (index * 8U));
+    }
 }
 
 static bool uploadCommand_IsTransient(StorageStatus_TypeDef status)
@@ -222,7 +232,7 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
             return uploadCommand_SetError(command, response, sequence, type,
                                           UPLOAD_COMMAND_ERROR_INVALID_STATE);
         }
-        if (!uploadCommand_IsFreshNonce(command, payload)) {
+        if (!uploadCommand_IsNonzeroNonce(payload)) {
             return uploadCommand_SetError(command, response, sequence, type,
                                           UPLOAD_COMMAND_ERROR_INVALID_NONCE);
         }
@@ -253,9 +263,7 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
                 invalidImage ? UPLOAD_COMMAND_ERROR_INVALID_IMAGE
                              : UPLOAD_COMMAND_ERROR_CONFIGURATION);
         }
-        memcpy(command->lastNonce, command->sourceFrame,
-               UPLOAD_COMMAND_NONCE_SIZE);
-        command->hasLastNonce = true;
+        uploadCommand_IssueSessionToken(command);
         command->updaterActive = true;
         command->state = UPLOAD_COMMAND_STATE_BACKING_UP;
         return false;
@@ -322,8 +330,8 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
             && command->state != UPLOAD_COMMAND_STATE_READING_IMAGE
             && command->state != UPLOAD_COMMAND_STATE_BACKING_UP
             && command->state != UPLOAD_COMMAND_STATE_BACKUP_READY
-            && !(command->state == UPLOAD_COMMAND_STATE_ERROR
-                 && !command->updateStarted)) {
+            && command->state != UPLOAD_COMMAND_STATE_COMPLETE
+            && command->state != UPLOAD_COMMAND_STATE_ERROR) {
             return uploadCommand_SetError(command, response, sequence, type,
                                           UPLOAD_COMMAND_ERROR_INVALID_STATE);
         }
@@ -407,12 +415,17 @@ bool UploadCommand_Process(UploadCommand_TypeDef *command,
             || status == SCENARIO_UPDATER_STATUS_CONFIG_ERROR
             || status == SCENARIO_UPDATER_STATUS_INVALID_IMAGE) {
             command->state = UPLOAD_COMMAND_STATE_ERROR;
+            UploadCommandError_TypeDef error
+                = UPLOAD_COMMAND_ERROR_STORAGE;
+
+            if (status == SCENARIO_UPDATER_STATUS_CONFIG_ERROR) {
+                error = UPLOAD_COMMAND_ERROR_CONFIGURATION;
+            } else if (status == SCENARIO_UPDATER_STATUS_INVALID_IMAGE) {
+                error = UPLOAD_COMMAND_ERROR_INVALID_IMAGE;
+            }
             return uploadCommand_SetError(
                 command, response, command->requestSequence,
-                UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
-                status == SCENARIO_UPDATER_STATUS_STORAGE_ERROR
-                    ? UPLOAD_COMMAND_ERROR_STORAGE
-                    : UPLOAD_COMMAND_ERROR_INVALID_IMAGE);
+                UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE, error);
         }
         return false;
     }

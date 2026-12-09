@@ -41,7 +41,13 @@ typedef enum
     UPLOAD_COMMAND_ERROR_CONFIGURATION
 } UploadCommandError_TypeDef;
 
-/** @brief One response payload valid until the next command/process call. */
+/**
+ * @brief One response payload valid until the next command/process call.
+ * @param payload (const uint8_t*) Retained or internal response bytes.
+ * @param payloadLength (uint16_t) Response payload size.
+ * @param type (uint8_t) Version-1 response frame type.
+ * @param sequence (uint8_t) Request correlation value.
+ */
 typedef struct
 {
     const uint8_t *payload;
@@ -54,32 +60,57 @@ typedef struct
  * @brief Fixed-allocation command processor state.
  *
  * sourceFrame and backupFrame are caller-owned, non-overlapping 520-byte
- * buffers retained for the complete session. Bytes 0..7 hold the nonce and
- * bytes 8..519 hold the image or backup.
+ * buffers retained for the complete session. Source bytes 0..7 receive the
+ * host attempt nonce and are replaced by the device session token after image
+ * validation; bytes 8..519 hold the image. Backup bytes 0..7 hold the same
+ * device token and bytes 8..519 hold the verified backup.
  */
 typedef struct
 {
+    /** @brief Copied readable/writable storage interface. */
     Storage_InterfaceTypeDef storage;
+    /** @brief Updater state used after a valid staged image. */
     ScenarioUpdater_TypeDef updater;
+    /** @brief Caller-owned nonce/token plus staged image buffer. */
     uint8_t *sourceFrame;
+    /** @brief Caller-owned session token plus verified backup buffer. */
     uint8_t *backupFrame;
+    /** @brief Current diagnostic or updater progress address. */
     uint16_t address;
+    /** @brief Failed attempts for one diagnostic read. */
     uint8_t failedAttempts;
+    /** @brief Configured storage attempt bound. */
     uint8_t maxAttempts;
+    /** @brief Exact configured strip pixel count. */
     uint8_t requiredPixelCount;
+    /** @brief Sequence of the active delayed request. */
     uint8_t requestSequence;
+    /** @brief Current serialized command state. */
     UploadCommandState_TypeDef state;
+    /** @brief Last storage result. */
     StorageStatus_TypeDef storageStatus;
+    /** @brief Staged image validation result. */
     ScenarioImageStatus_TypeDef imageStatus;
+    /** @brief Small immediate response storage. */
     uint8_t responsePayload[UPLOAD_COMMAND_STATUS_SIZE];
-    uint8_t lastNonce[UPLOAD_COMMAND_NONCE_SIZE];
-    bool hasLastNonce;
+    /** @brief Monotonic device-issued session token counter. */
+    uint64_t sessionCounter;
+    /** @brief Whether updater fields describe the active/terminal session. */
     bool updaterActive;
+    /** @brief Whether backup confirmation crossed the write boundary. */
     bool updateStarted;
 } UploadCommand_TypeDef;
 
 /**
  * @brief Initialize a command processor without accessing storage.
+ * @param command (UploadCommand_TypeDef*) Caller-owned command state.
+ * @param storage (const Storage_InterfaceTypeDef*) Read/write 512-byte storage.
+ * @param sourceFrame (uint8_t*) Caller-owned retained 520-byte source buffer.
+ * @param sourceFrameLength (uint16_t) Accessible source buffer size.
+ * @param backupFrame (uint8_t*) Caller-owned retained 520-byte backup buffer.
+ * @param backupFrameLength (uint16_t) Accessible backup buffer size.
+ * @param requiredPixelCount (uint8_t) Exact target strip pixel count.
+ * @param maxAttempts (uint8_t) Storage attempt bound, at least one.
  */
 void UploadCommand_Init(UploadCommand_TypeDef *command,
                         const Storage_InterfaceTypeDef *storage,
@@ -93,6 +124,13 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
  * Accepted STAGE_IMAGE and READ_IMAGE requests return false because their
  * direct response is produced later by UploadCommand_Process(). Other valid or
  * rejected requests produce an immediate response and return true.
+ * @param command (UploadCommand_TypeDef*) Initialized command state.
+ * @param type (uint8_t) Decoded request frame type.
+ * @param sequence (uint8_t) Request correlation value.
+ * @param payload (const uint8_t*) Decoded payload, NULL only when empty.
+ * @param payloadLength (uint16_t) Decoded payload size.
+ * @param response (UploadCommandResponse_TypeDef*) Output response descriptor.
+ * @retval (bool) true when response contains an immediate response.
  */
 bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
                           uint8_t sequence, const uint8_t *payload,
@@ -101,6 +139,8 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
 
 /**
  * @brief Advance cooperative reading/updating by at most one storage operation.
+ * @param command (UploadCommand_TypeDef*) Initialized command state.
+ * @param response (UploadCommandResponse_TypeDef*) Output response descriptor.
  * @retval (bool) true when a delayed response/event is available.
  */
 bool UploadCommand_Process(UploadCommand_TypeDef *command,

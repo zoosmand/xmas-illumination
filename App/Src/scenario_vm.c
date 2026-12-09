@@ -211,6 +211,9 @@ ScenarioVmState_TypeDef ScenarioVm_Process(ScenarioVm_TypeDef *vm,
             {
                 ScenarioFrameResult_TypeDef result;
 
+                if (vm->transport.isBusy(vm->transport.context)) {
+                    return vm->state;
+                }
                 scenarioVm_PrepareFrame(vm);
                 result = vm->transport.startFrame(vm->transport.context,
                                                   &vm->transmitFramebuffer);

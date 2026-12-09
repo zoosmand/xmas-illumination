@@ -14,6 +14,7 @@
 #define SCENARIO_VM_INSTRUCTION_BUDGET 16U
 #define SCENARIO_VM_LOOP_DEPTH         SCENARIO_IMAGE_MAX_LOOP_DEPTH
 
+/** @brief Portable results returned by a non-blocking frame transport. */
 typedef enum
 {
     SCENARIO_FRAME_RESULT_OK = 0,
@@ -24,6 +25,12 @@ typedef enum
     SCENARIO_FRAME_RESULT_INVALID_ARGUMENT
 } ScenarioFrameResult_TypeDef;
 
+/**
+  * @brief Injected transport retained by value for the VM lifetime.
+  * @param context (void*) Caller-owned callback context.
+  * @param startFrame Starts transmission and retains framebuffer while busy.
+  * @param isBusy Reports frame, reset-low, or recovery activity.
+  */
 typedef struct
 {
     void *context;
@@ -32,6 +39,7 @@ typedef struct
     bool (*isBusy)(void *context);
 } ScenarioFrameTransport_TypeDef;
 
+/** @brief Cooperative VM execution state. */
 typedef enum
 {
     SCENARIO_VM_STATE_UNINITIALIZED = 0,
@@ -43,6 +51,7 @@ typedef enum
     SCENARIO_VM_STATE_ERROR
 } ScenarioVmState_TypeDef;
 
+/** @brief Terminal VM error classification. */
 typedef enum
 {
     SCENARIO_VM_ERROR_NONE = 0,
@@ -54,12 +63,24 @@ typedef enum
     SCENARIO_VM_ERROR_TRANSPORT
 } ScenarioVmError_TypeDef;
 
+/**
+  * @brief One bounded LOOP execution frame.
+  * @param bodyOffset (uint16_t) Byte offset of the first loop-body instruction.
+  * @param remaining (uint8_t) Iterations remaining; zero means infinite.
+  */
 typedef struct
 {
     uint16_t bodyOffset;
     uint8_t remaining;
 } ScenarioVmLoop_TypeDef;
 
+/**
+  * @brief Complete fixed-allocation VM context.
+  *
+  * The logical framebuffer and bytecode remain caller-owned. The VM owns a
+  * separate scaled transmit framebuffer that remains immutable while the
+  * injected transport is busy. Process only from cooperative task context.
+  */
 typedef struct
 {
     ScenarioFrameTransport_TypeDef transport;
@@ -77,19 +98,38 @@ typedef struct
     ScenarioVmError_TypeDef error;
 } ScenarioVm_TypeDef;
 
-/** Initialize a VM with caller-owned logical framebuffer and transport. */
+/**
+  * @brief Initialize a VM with caller-owned logical framebuffer and transport.
+  * @param vm (ScenarioVm_TypeDef*) State retained by the caller.
+  * @param framebuffer (RgbFramebuffer_TypeDef*) Logical pixels retained by VM.
+  * @param transport (const ScenarioFrameTransport_TypeDef*) Callbacks copied.
+  */
 void ScenarioVm_Init(ScenarioVm_TypeDef *vm,
                      RgbFramebuffer_TypeDef *framebuffer,
                      const ScenarioFrameTransport_TypeDef *transport);
 
-/** Validate and start a bounded scenario when the transport is idle. */
+/**
+  * @brief Validate and start bytecode while the transport is idle.
+  * @param vm (ScenarioVm_TypeDef*) Initialized VM.
+  * @param bytecode (const uint8_t*) Immutable bytes retained until stopped.
+  * @param bytecodeLength (uint16_t) Scenario length including final END.
+  * @retval (bool) true when execution started; false on busy or invalid input.
+  */
 bool ScenarioVm_Start(ScenarioVm_TypeDef *vm, const uint8_t *bytecode,
                       uint16_t bytecodeLength);
 
-/** Stop instruction execution without modifying an in-flight transmit buffer. */
+/**
+  * @brief Stop execution without modifying an in-flight transmit buffer.
+  * @param vm (ScenarioVm_TypeDef*) Initialized VM.
+  */
 void ScenarioVm_Stop(ScenarioVm_TypeDef *vm);
 
-/** Execute at most 16 instructions or advance one cooperative wait state. */
+/**
+  * @brief Execute at most 16 instructions or advance one wait state.
+  * @param vm (ScenarioVm_TypeDef*) Active VM; task context only.
+  * @param nowMs (uint32_t) Current monotonic millisecond tick.
+  * @retval (ScenarioVmState_TypeDef) State after bounded processing.
+  */
 ScenarioVmState_TypeDef ScenarioVm_Process(ScenarioVm_TypeDef *vm,
                                             uint32_t nowMs);
 

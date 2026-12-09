@@ -157,9 +157,16 @@ flash-resident fallback scenario. Target state inspection after 3.5 seconds
 showed the VM running the infinite fallback loop at loop depth one, brightness
 255, and a 500 ms cooperative wait with no VM error. WS2812 remained healthy
 with zero transfer errors while frames alternated between dim red and black.
-SysTick, heartbeat, button polling, and watchdog servicing remained active. No
-separate visual observation was recorded during this inspection; pixel 1 retains
-its previously documented hardware defect.
+SysTick, heartbeat, button polling, and watchdog servicing remained active.
+
+A subsequent visual scenario-selection test confirmed that all 16 pixels now
+respond, including pixel 1. The fallback alternates dim red and black every
+500 ms. Pressing S2 once sends black, holds it for 100 ms, and leaves the strip
+off; the next press performs the same black transition and restarts blinking.
+Repeated presses toggled cleanly without stopping the heartbeat or animation.
+The earlier pixel-1 symptom is therefore considered intermittent hardware
+behaviour rather than a permanent exception; firmware still contains no
+pixel-specific workaround.
 
 ## WS2812 strip
 
@@ -188,7 +195,7 @@ uses PA8 with TIM1 channel 1 and DMA1 channel 2. The STM32F103 mapping is:
 | Timer input clock | 72 MHz in the confirmed clock tree |
 | DMA request | TIM1_CH1 to DMA1 channel 2 |
 | Pixel count | 16 |
-| Colour order | GRB confirmed on pixels 2–4; pixel 1 appears defective |
+| Colour order | GRB confirmed; pixel 1 was previously intermittent but responded normally in the latest test |
 
 Before the production driver was added, PA8 remained in its reset
 input-floating mode and two non-driving target samples read the pin low.

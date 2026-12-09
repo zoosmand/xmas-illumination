@@ -722,6 +722,7 @@ xmas-illumination/
     ├── eeprom-image-format.md
     ├── scenario-compiler.md
     ├── scenario-disassembler.md
+    ├── scenario-updating.md
     ├── scenarios.md
     ├── memory-budget.md      planned
     └── testing.md            planned

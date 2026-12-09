@@ -268,7 +268,11 @@ validated scenario's first byte with brightness restored to 255. If the clock
 is unavailable, the black frame cannot be sent and output-unavailable behavior
 applies.
 
-Cancellation and selection never write EEPROM in version 1.
+Cancellation and selection never write EEPROM in version 1. When no valid
+EEPROM image is available, the confirmed single-button user interface treats
+the flash fallback specially: one press performs the black transition and
+leaves output off; the next press performs the transition and restarts the
+fallback. Host simulators shall reproduce this fallback on/off toggle.
 
 ## Built-in fallback scenario
 

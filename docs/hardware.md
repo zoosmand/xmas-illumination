@@ -168,6 +168,14 @@ The earlier pixel-1 symptom is therefore considered intermittent hardware
 behaviour rather than a permanent exception; firmware still contains no
 pixel-specific workaround.
 
+The first compiler-generated EEPROM scenario was subsequently installed with
+explicit maintainer authorization. An exact two-byte final loader read exposed
+I2C issue #36, so a harmless initial `CLEAR` was added temporarily to make the
+final chunk three bytes. The rewritten image was verified byte-for-byte, the
+production loader reported `SCENARIO_LOADER_STATUS_VALID`, and the maintainer
+confirmed that all pixels run the intended red-green-blue cycle at one-second
+intervals. Normal production access remains structurally read-only.
+
 ## WS2812 strip
 
 The external strip has 16 pixels. Its DIN wire is physically connected directly

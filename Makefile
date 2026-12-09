@@ -50,6 +50,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_scenario_loader \
 	$(HOST_TEST_DIR)/test_scenario_player \
+	$(HOST_TEST_DIR)/test_scenario_updater \
 	$(HOST_TEST_DIR)/test_scenario_vm \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
@@ -131,6 +132,13 @@ $(HOST_TEST_DIR)/test_scenario_player: Tests/test_scenario_player.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_player.c \
 		App/Src/scenario_player.c App/Src/scenario_vm.c \
 		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_updater: Tests/test_scenario_updater.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c \
+		App/Inc/scenario_updater.h App/Inc/scenario_image.h App/Inc/storage.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_updater.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
 
 $(HOST_TEST_DIR)/test_scenario_vm: Tests/test_scenario_vm.c \
 		App/Src/scenario_vm.c App/Src/scenario_fallback.c \

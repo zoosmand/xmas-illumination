@@ -179,11 +179,14 @@ pixel-specific workaround.
 
 The first compiler-generated EEPROM scenario was subsequently installed with
 explicit maintainer authorization. An exact two-byte final loader read exposed
-I2C issue #36, so a harmless initial `CLEAR` was added temporarily to make the
-final chunk three bytes. The rewritten image was verified byte-for-byte, the
-production loader reported `SCENARIO_LOADER_STATUS_VALID`, and the maintainer
-confirmed that all pixels run the intended red-green-blue cycle at one-second
-intervals. Normal production access remains structurally read-only.
+I2C issue #36, so a harmless initial `CLEAR` was added to proceed with target
+verification while the driver was corrected. The rewritten image was verified
+byte-for-byte, the production loader reported `SCENARIO_LOADER_STATUS_VALID`,
+and the maintainer confirmed that all pixels run the intended red-green-blue
+cycle at one-second intervals. Issue #36 then corrected the STM32F1 two-byte
+receive ordering and verified 6,000 two-byte reads against matching three-byte
+reads with no mismatch or transfer failure. Normal production access remains
+structurally read-only.
 
 ## WS2812 strip
 

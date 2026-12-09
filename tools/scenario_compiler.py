@@ -21,7 +21,6 @@ ENTRY_SIZE = 4
 MAX_SCENARIOS = 16
 MAX_PIXELS = 32
 MAX_LOOP_DEPTH = 4
-LOADER_CHUNK_SIZE = 16
 MAGIC = b"XMAS"
 STORAGE_VERSION = 1
 INSTRUCTION_VERSION = 1
@@ -206,12 +205,6 @@ def main(argv: Iterable[str] | None = None) -> int:
         return 1
 
     used = int.from_bytes(image[8:10], "little")
-    if used % LOADER_CHUNK_SIZE == 2:
-        print(
-            "warning: image length leaves an exact two-byte final loader read; "
-            "current firmware is affected by I2C issue #36",
-            file=sys.stderr,
-        )
     for index, (path, size) in enumerate(zip(args.scenarios, sizes)):
         print(f"scenario {index}: {path}: {size} bytes")
     print(f"image: {used}/{CAPACITY} bytes used, {CAPACITY - used} bytes free")

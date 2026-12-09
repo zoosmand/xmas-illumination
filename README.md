@@ -51,8 +51,10 @@ cycles validated EEPROM scenarios with a cooperative black-frame transition. If
 the fallback is active, S2 toggles between blinking and fully off. The
 standard-library-only version-1 scenario compiler and disassembler are
 documented in [`docs/scenario-compiler.md`](docs/scenario-compiler.md) and
-[`docs/scenario-disassembler.md`](docs/scenario-disassembler.md). Uploading and
-remaining board-signal verification remain future work.
+[`docs/scenario-disassembler.md`](docs/scenario-disassembler.md). A tested
+four-scenario Christmas library is described in
+[`docs/scenarios.md`](docs/scenarios.md). Uploading and remaining board-signal
+verification remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

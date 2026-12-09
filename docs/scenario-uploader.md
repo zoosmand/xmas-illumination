@@ -86,8 +86,10 @@ to a terminal state even if the host disconnects.
 ## Serial behavior
 
 The transport configures raw 8N1 with no software or hardware flow control and
-requests exclusive access with `TIOCEXCL` where the platform provides it. The
-default is 115200 baud. Reads and writes are bounded by host-side timeouts;
+requests exclusive access with `TIOCEXCL` where the platform provides it, and
+releases it with `TIOCNXCL` before close so sequential CLI invocations can reopen
+the same pty or serial device on macOS and Linux. The default is 115200 baud.
+Reads and writes are bounded by host-side timeouts;
 nonblocking `EAGAIN`/`EWOULDBLOCK` writes are retried after readiness polling.
 Responses may be arbitrarily fragmented. The incremental parser discards noise,
 oversized frames, unsupported versions, and CRC-invalid frames; after CRC
@@ -142,7 +144,11 @@ the unmodified CLI through `PosixSerialTransport`, and connects it to
 `Tests/upload_device_sim.c`. The simulator uses the real portable C frame parser,
 command processor, updater, and image validator with a file-backed 512-byte fake
 EEPROM. It verifies `info`, `status`, raw `read`, exact pre-update backup, a
-complete authorized upload, terminal reset, and final read-back equality.
+complete authorized upload, terminal reset, and final read-back equality. The
+same real-pty path also injects initial backup-read timeouts, a dropped
+`BACKUP_READY`, a dropped confirmation ACK, and partial-magic noise before every
+response. It proves safe cleanup and same-device retry, recovery well below the
+long timeout, exactly one confirmation request, and parser resynchronization.
 
 The host client permits only one outstanding request and clears unmatched
 pending events before allocating the next 8-bit sequence value. This prevents a

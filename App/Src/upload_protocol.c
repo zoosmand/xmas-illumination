@@ -54,7 +54,10 @@ UploadProtocolParseResult_TypeDef UploadProtocolParser_Consume(
     UploadProtocolParser_TypeDef *parser, uint8_t byte)
 {
     if (parser == NULL) {
-        return UPLOAD_PROTOCOL_PARSE_LENGTH_ERROR;
+        return UPLOAD_PROTOCOL_PARSE_INVALID_ARGUMENT;
+    }
+    if (parser->state == UPLOAD_PROTOCOL_STATE_FRAME_READY) {
+        return UPLOAD_PROTOCOL_PARSE_FRAME_PENDING;
     }
 
     switch (parser->state) {
@@ -122,10 +125,12 @@ UploadProtocolParseResult_TypeDef UploadProtocolParser_Consume(
             uint32_t calculated = parser->runningCrc ^ 0xFFFFFFFFUL;
             uint32_t received = parser->receivedCrc;
 
+            if (calculated == received) {
+                parser->state = UPLOAD_PROTOCOL_STATE_FRAME_READY;
+                return UPLOAD_PROTOCOL_PARSE_FRAME_READY;
+            }
             uploadProtocol_ResetStream(parser);
-            return calculated == received
-                ? UPLOAD_PROTOCOL_PARSE_FRAME_READY
-                : UPLOAD_PROTOCOL_PARSE_CRC_ERROR;
+            return UPLOAD_PROTOCOL_PARSE_CRC_ERROR;
         }
         break;
 
@@ -135,6 +140,16 @@ UploadProtocolParseResult_TypeDef UploadProtocolParser_Consume(
     }
 
     return UPLOAD_PROTOCOL_PARSE_NONE;
+}
+
+bool UploadProtocolParser_Release(UploadProtocolParser_TypeDef *parser)
+{
+    if (parser == NULL
+        || parser->state != UPLOAD_PROTOCOL_STATE_FRAME_READY) {
+        return false;
+    }
+    uploadProtocol_ResetStream(parser);
+    return true;
 }
 
 size_t UploadProtocol_Encode(uint8_t *output, size_t outputCapacity,

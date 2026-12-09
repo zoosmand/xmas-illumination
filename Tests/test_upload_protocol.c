@@ -43,6 +43,12 @@ static void testKnownEncodingAndFragmentedParsing(void)
     assert(parser.sequence == 0x7AU);
     assert(parser.payloadLength == sizeof(payload));
     assert(memcmp(parser.payload, payload, sizeof(payload)) == 0);
+    assert(UploadProtocolParser_Consume(&parser, 0x58U)
+           == UPLOAD_PROTOCOL_PARSE_FRAME_PENDING);
+    assert(parser.payloadLength == sizeof(payload));
+    assert(memcmp(parser.payload, payload, sizeof(payload)) == 0);
+    assert(UploadProtocolParser_Release(&parser));
+    assert(!UploadProtocolParser_Release(&parser));
 }
 
 static void testMaximumPayload(void)
@@ -82,6 +88,7 @@ static void testZeroPayloadAndBackToBackFrames(void)
     assert(parser.type == UPLOAD_PROTOCOL_TYPE_GET_INFO);
     assert(parser.sequence == 1U);
     assert(parser.payloadLength == 0U);
+    assert(UploadProtocolParser_Release(&parser));
     assert(feed(&parser, second, secondLength)
            == UPLOAD_PROTOCOL_PARSE_FRAME_READY);
     assert(parser.type == UPLOAD_PROTOCOL_TYPE_GET_STATUS);
@@ -130,7 +137,7 @@ static void testVersionAndLengthErrorsThenRecovery(void)
         0x58U, 0x4DU, 0x55U, 0x50U, 0x02U
     };
     static const uint8_t oversized[] = {
-        0x58U, 0x4DU, 0x55U, 0x50U, 0x01U, 0x03U, 0x00U, 0x01U, 0x02U
+        0x58U, 0x4DU, 0x55U, 0x50U, 0x01U, 0x03U, 0x00U, 0x09U, 0x02U
     };
     size_t length = UploadProtocol_Encode(
         frame, sizeof(frame), UPLOAD_PROTOCOL_TYPE_GET_INFO, 4U, NULL, 0U);
@@ -181,6 +188,7 @@ static void testRandomizedRoundTrips(void)
         assert(parser.sequence == sequence);
         assert(parser.payloadLength == length);
         assert(memcmp(parser.payload, payload, length) == 0);
+        assert(UploadProtocolParser_Release(&parser));
     }
 }
 
@@ -195,7 +203,8 @@ static void testEncoderArgumentChecks(void)
     assert(UploadProtocol_Encode(frame, sizeof(frame), 1U, 0U, payload,
                                  sizeof(payload)) == 0U);
     assert(UploadProtocolParser_Consume(NULL, 0U)
-           == UPLOAD_PROTOCOL_PARSE_LENGTH_ERROR);
+           == UPLOAD_PROTOCOL_PARSE_INVALID_ARGUMENT);
+    assert(!UploadProtocolParser_Release(NULL));
 }
 
 int main(void)

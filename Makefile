@@ -90,6 +90,8 @@ test: $(HOST_TESTS)
 	done
 	@echo "Running Tests/test_scenario_compiler.py"
 	$(PYTHON) Tests/test_scenario_compiler.py
+	@echo "Running Tests/test_scenario_disassembler.py"
+	$(PYTHON) Tests/test_scenario_disassembler.py
 
 $(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
 	@mkdir -p $(@D)

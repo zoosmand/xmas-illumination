@@ -702,16 +702,13 @@ xmas-illumination/
 │   ├── Inc/                  framebuffer, effects, VM, image
 │   └── Src/
 ├── Tests/                    host-side unit tests
-├── tools/                    planned
-│   ├── compiler.py
-│   ├── compiler.py
-│   ├── disassembler.py
-│   ├── uploader.py
-│   └── simulator/
-├── scenarios/                planned
-│   ├── christmas.asm
-│   ├── rainbow.asm
-│   └── snowfall.asm
+├── tools/
+│   ├── scenario_compiler.py
+│   ├── scenario_disassembler.py
+│   ├── uploader.py           planned
+│   └── simulator/            planned
+├── scenarios/
+│   └── red-green-blue.asm
 └── docs/
     ├── CONCEPT.md
     ├── DEVELOPMENT_RULES.md
@@ -720,6 +717,8 @@ xmas-illumination/
     ├── architecture.md       planned
     ├── instruction-set.md
     ├── eeprom-image-format.md
+    ├── scenario-compiler.md
+    ├── scenario-disassembler.md
     ├── memory-budget.md      planned
     └── testing.md            planned
 ```

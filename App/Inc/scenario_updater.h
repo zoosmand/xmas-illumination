@@ -40,7 +40,8 @@ typedef enum
  * @param backup (uint8_t*) Caller-owned 512-byte pre-write backup.
  * @param address (uint16_t) Next backup, data, or verification chunk address.
  * @param failedAttempts (uint8_t) Failures for the current storage operation.
- * @param maxAttempts (uint8_t) Maximum attempts before terminal storage error.
+ * @param verificationFailures (uint8_t) Consecutive backup candidate mismatches.
+ * @param maxAttempts (uint8_t) Maximum retry count for one operation or chunk.
  * @param requiredPixelCount (uint8_t) Exact target pixel count used to validate.
  * @param imageStatus (ScenarioImageStatus_TypeDef) Source validation result.
  * @param storageStatus (StorageStatus_TypeDef) Last storage callback result.
@@ -55,6 +56,7 @@ typedef struct
     uint8_t *backup;
     uint16_t address;
     uint8_t failedAttempts;
+    uint8_t verificationFailures;
     uint8_t maxAttempts;
     uint8_t requiredPixelCount;
     ScenarioImageStatus_TypeDef imageStatus;

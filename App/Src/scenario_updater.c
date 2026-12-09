@@ -17,29 +17,42 @@ static uint16_t scenarioUpdater_ChunkLength(uint16_t address)
         ? remaining : SCENARIO_UPDATER_CHUNK_SIZE;
 }
 
-static bool scenarioUpdater_IsRetriable(StorageStatus_TypeDef status)
+typedef enum
 {
-    return status == STORAGE_STATUS_BUSY || status == STORAGE_STATUS_TIMEOUT
-        || status == STORAGE_STATUS_IO_ERROR;
-}
+    SCENARIO_UPDATER_OPERATION_SUCCESS = 0,
+    SCENARIO_UPDATER_OPERATION_RETRY,
+    SCENARIO_UPDATER_OPERATION_TERMINAL
+} ScenarioUpdaterOperationResult_TypeDef;
 
-static bool scenarioUpdater_StorageSucceeded(
+static ScenarioUpdaterOperationResult_TypeDef scenarioUpdater_RecordStorage(
     ScenarioUpdater_TypeDef *updater, StorageStatus_TypeDef status)
 {
     updater->storageStatus = status;
     if (status == STORAGE_STATUS_OK) {
         updater->failedAttempts = 0U;
-        return true;
+        return SCENARIO_UPDATER_OPERATION_SUCCESS;
     }
-    if (!scenarioUpdater_IsRetriable(status)) {
-        updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
-        return false;
+    if (status != STORAGE_STATUS_BUSY && status != STORAGE_STATUS_TIMEOUT
+        && status != STORAGE_STATUS_IO_ERROR) {
+        return SCENARIO_UPDATER_OPERATION_TERMINAL;
     }
     ++updater->failedAttempts;
     if (updater->failedAttempts >= updater->maxAttempts) {
+        return SCENARIO_UPDATER_OPERATION_TERMINAL;
+    }
+    return SCENARIO_UPDATER_OPERATION_RETRY;
+}
+
+static bool scenarioUpdater_StorageSucceeded(
+    ScenarioUpdater_TypeDef *updater, StorageStatus_TypeDef status)
+{
+    ScenarioUpdaterOperationResult_TypeDef result
+        = scenarioUpdater_RecordStorage(updater, status);
+
+    if (result == SCENARIO_UPDATER_OPERATION_TERMINAL) {
         updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
     }
-    return false;
+    return result == SCENARIO_UPDATER_OPERATION_SUCCESS;
 }
 
 static bool scenarioUpdater_VerifyChunk(ScenarioUpdater_TypeDef *updater,
@@ -147,17 +160,17 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
         length = scenarioUpdater_ChunkLength(updater->address);
         storageStatus = updater->storage.read(
             updater->address, updater->scratch, length);
-        updater->storageStatus = storageStatus;
-        if (storageStatus != STORAGE_STATUS_OK) {
-            if (!scenarioUpdater_IsRetriable(storageStatus)) {
+        {
+            ScenarioUpdaterOperationResult_TypeDef result
+                = scenarioUpdater_RecordStorage(updater, storageStatus);
+
+            if (result == SCENARIO_UPDATER_OPERATION_TERMINAL) {
                 updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
-            } else {
-                ++updater->failedAttempts;
-                if (updater->failedAttempts >= updater->maxAttempts) {
-                    updater->status = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
-                }
+                break;
             }
-            break;
+            if (result == SCENARIO_UPDATER_OPERATION_RETRY) {
+                break;
+            }
         }
         for (index = 0U; index < length; ++index) {
             if (updater->scratch[index]
@@ -167,13 +180,16 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
             }
         }
         if (!matches) {
-            ++updater->failedAttempts;
-            if (updater->failedAttempts >= updater->maxAttempts) {
+            if (updater->verificationFailures >= updater->maxAttempts) {
                 updater->status = SCENARIO_UPDATER_STATUS_VERIFY_ERROR;
+                break;
             }
+            memcpy(&updater->backup[updater->address], updater->scratch,
+                   length);
+            ++updater->verificationFailures;
             break;
         }
-        updater->failedAttempts = 0U;
+        updater->verificationFailures = 0U;
         updater->address += length;
         if (updater->address == SCENARIO_IMAGE_CAPACITY) {
             updater->address = 0U;
@@ -257,24 +273,20 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
         length = scenarioUpdater_ChunkLength(updater->address);
         storageStatus = updater->storage.read(
             updater->address, updater->scratch, length);
-        updater->storageStatus = storageStatus;
-        if (storageStatus != STORAGE_STATUS_OK) {
-            if (!scenarioUpdater_IsRetriable(storageStatus)) {
+        {
+            ScenarioUpdaterOperationResult_TypeDef result
+                = scenarioUpdater_RecordStorage(updater, storageStatus);
+
+            if (result == SCENARIO_UPDATER_OPERATION_TERMINAL) {
                 updater->failedAttempts = 0U;
                 updater->failureStatus = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
                 updater->status = SCENARIO_UPDATER_STATUS_REINVALIDATING;
-            } else {
-                ++updater->failedAttempts;
-                if (updater->failedAttempts >= updater->maxAttempts) {
-                    updater->failedAttempts = 0U;
-                    updater->failureStatus
-                        = SCENARIO_UPDATER_STATUS_STORAGE_ERROR;
-                    updater->status = SCENARIO_UPDATER_STATUS_REINVALIDATING;
-                }
+                break;
             }
-            break;
+            if (result == SCENARIO_UPDATER_OPERATION_RETRY) {
+                break;
+            }
         }
-        updater->failedAttempts = 0U;
         if (!scenarioUpdater_VerifyChunk(updater, length, true)) {
             updater->failureStatus = SCENARIO_UPDATER_STATUS_VERIFY_ERROR;
             updater->status = SCENARIO_UPDATER_STATUS_REINVALIDATING;

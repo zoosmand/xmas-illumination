@@ -9,6 +9,12 @@
 
 _Static_assert(SCENARIO_UPDATER_MARKER_ADDRESS < SCENARIO_UPDATER_CHUNK_SIZE,
                "Completion marker must belong to the first update chunk");
+_Static_assert(SCENARIO_IMAGE_CAPACITY % SCENARIO_UPDATER_VERIFY_SEGMENT_SIZE
+                   == 0U,
+               "Backup verification segments must cover the image exactly");
+_Static_assert(SCENARIO_UPDATER_NARROW_READ_SIZE
+                   <= SCENARIO_UPDATER_CHUNK_SIZE,
+               "Diversified verification reads must fit the scratch buffer");
 
 static uint16_t scenarioUpdater_ChunkLength(uint16_t address)
 {
@@ -149,17 +155,31 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
         updater->address += length;
         if (updater->address == SCENARIO_IMAGE_CAPACITY) {
             updater->address = 0U;
+            updater->verificationWide = false;
             updater->status = SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP;
         }
         break;
 
     case SCENARIO_UPDATER_STATUS_VERIFYING_BACKUP: {
         uint16_t index;
+        uint16_t readAddress;
+        uint16_t scratchOffset;
         bool matches = true;
 
-        length = scenarioUpdater_ChunkLength(updater->address);
+        length = SCENARIO_UPDATER_VERIFY_SEGMENT_SIZE;
+        if (updater->verificationWide) {
+            readAddress = updater->address
+                - (updater->address % SCENARIO_UPDATER_CHUNK_SIZE);
+            scratchOffset = updater->address - readAddress;
+        } else {
+            readAddress = updater->address == 0U
+                ? 0U : updater->address - 1U;
+            scratchOffset = updater->address - readAddress;
+        }
         storageStatus = updater->storage.read(
-            updater->address, updater->scratch, length);
+            readAddress, updater->scratch,
+            updater->verificationWide ? SCENARIO_UPDATER_CHUNK_SIZE
+                                      : SCENARIO_UPDATER_NARROW_READ_SIZE);
         {
             ScenarioUpdaterOperationResult_TypeDef result
                 = scenarioUpdater_RecordStorage(updater, storageStatus);
@@ -173,7 +193,7 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
             }
         }
         for (index = 0U; index < length; ++index) {
-            if (updater->scratch[index]
+            if (updater->scratch[scratchOffset + index]
                 != updater->backup[updater->address + index]) {
                 matches = false;
                 break;
@@ -184,12 +204,14 @@ ScenarioUpdaterStatus_TypeDef ScenarioUpdater_Process(
                 updater->status = SCENARIO_UPDATER_STATUS_VERIFY_ERROR;
                 break;
             }
-            memcpy(&updater->backup[updater->address], updater->scratch,
-                   length);
+            memcpy(&updater->backup[updater->address],
+                   &updater->scratch[scratchOffset], length);
             ++updater->verificationFailures;
+            updater->verificationWide = !updater->verificationWide;
             break;
         }
         updater->verificationFailures = 0U;
+        updater->verificationWide = false;
         updater->address += length;
         if (updater->address == SCENARIO_IMAGE_CAPACITY) {
             updater->address = 0U;

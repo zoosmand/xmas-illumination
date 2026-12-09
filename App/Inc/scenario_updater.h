@@ -6,11 +6,14 @@
 #ifndef XMAS_SCENARIO_UPDATER_H
 #define XMAS_SCENARIO_UPDATER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "scenario_image.h"
 #include "storage.h"
 
 #define SCENARIO_UPDATER_CHUNK_SIZE 16U
+#define SCENARIO_UPDATER_VERIFY_SEGMENT_SIZE 8U
+#define SCENARIO_UPDATER_NARROW_READ_SIZE 9U
 #define SCENARIO_UPDATER_MARKER_ADDRESS 11U
 
 /** @brief Cooperative update phase or terminal result. */
@@ -41,6 +44,7 @@ typedef enum
  * @param address (uint16_t) Next backup, data, or verification chunk address.
  * @param failedAttempts (uint8_t) Failures for the current storage operation.
  * @param verificationFailures (uint8_t) Consecutive backup candidate mismatches.
+ * @param verificationWide (bool) Next verification uses aligned 16-byte shape.
  * @param maxAttempts (uint8_t) Maximum retry count for one operation or chunk.
  * @param requiredPixelCount (uint8_t) Exact target pixel count used to validate.
  * @param imageStatus (ScenarioImageStatus_TypeDef) Source validation result.
@@ -57,6 +61,7 @@ typedef struct
     uint16_t address;
     uint8_t failedAttempts;
     uint8_t verificationFailures;
+    bool verificationWide;
     uint8_t maxAttempts;
     uint8_t requiredPixelCount;
     ScenarioImageStatus_TypeDef imageStatus;

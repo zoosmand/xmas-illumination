@@ -27,6 +27,10 @@ typedef struct
     bool corruptReads;
     uint8_t corruptReadsRemaining;
     uint16_t corruptAddress;
+    bool corruptMatchingLength;
+    uint16_t corruptReadLength;
+    bool corruptTransactionOffset;
+    uint8_t corruptOffset;
 } FakeStorage_TypeDef;
 
 static FakeStorage_TypeDef *activeFake;
@@ -53,6 +57,15 @@ static StorageStatus_TypeDef fakeRead(uint16_t address, uint8_t *data,
         if (activeFake->corruptReadsRemaining != 0U) {
             --activeFake->corruptReadsRemaining;
         }
+    }
+    if (activeFake->corruptMatchingLength
+        && length == activeFake->corruptReadLength
+        && activeFake->corruptOffset < length) {
+        data[activeFake->corruptOffset] ^= 0x80U;
+    }
+    if (activeFake->corruptTransactionOffset
+        && activeFake->corruptOffset < length) {
+        data[activeFake->corruptOffset] ^= 0x40U;
     }
     return STORAGE_STATUS_OK;
 }
@@ -151,7 +164,7 @@ static void testSuccessfulMarkerLastUpdate(void)
     assert(memcmp(backup, original, sizeof(backup)) == 0);
     assert(memcmp(fake.bytes, source, sizeof(source)) == 0);
     assert(memcmp(source, sourceCopy, sizeof(source)) == 0);
-    assert(fake.operationCount == 162U);
+    assert(fake.operationCount == 194U);
 
     for (index = 0U; index < fake.operationCount; ++index) {
         Operation_TypeDef *operation = &fake.operations[index];
@@ -168,7 +181,7 @@ static void testSuccessfulMarkerLastUpdate(void)
             }
         }
     }
-    assert(firstWrite == 64U);
+    assert(firstWrite == 96U);
     assert(fake.operations[firstWrite].address == SCENARIO_UPDATER_MARKER_ADDRESS);
     assert(fake.operations[firstWrite].length == 1U);
     assert(fake.operations[firstWrite].firstByte == 0U);
@@ -225,7 +238,7 @@ static void testBackupCompletesBeforeFirstWrite(void)
     makeValidImage(source);
     ScenarioUpdater_Init(&updater, &storage, source, sizeof(source), backup,
                          sizeof(backup), 16U, 2U);
-    for (calls = 0U; calls < 64U; ++calls) {
+    for (calls = 0U; calls < 96U; ++calls) {
         assert(ScenarioUpdater_Process(&updater)
                != SCENARIO_UPDATER_STATUS_STORAGE_ERROR);
         assert(!fake.operations[calls].write);
@@ -233,12 +246,12 @@ static void testBackupCompletesBeforeFirstWrite(void)
     assert(updater.status == SCENARIO_UPDATER_STATUS_BACKUP_READY);
     assert(ScenarioUpdater_Process(&updater)
            == SCENARIO_UPDATER_STATUS_BACKUP_READY);
-    assert(fake.operationCount == 64U);
+    assert(fake.operationCount == 96U);
     assert(ScenarioUpdater_Continue(&updater));
     assert(!ScenarioUpdater_Continue(&updater));
     assert(ScenarioUpdater_Process(&updater) == SCENARIO_UPDATER_STATUS_WRITING);
-    assert(fake.operations[64].write);
-    assert(fake.operations[64].address == SCENARIO_UPDATER_MARKER_ADDRESS);
+    assert(fake.operations[96].write);
+    assert(fake.operations[96].address == SCENARIO_UPDATER_MARKER_ADDRESS);
 }
 
 static void testRetriesAreBounded(void)
@@ -310,7 +323,7 @@ static void testBackupGlitchesRecoverFromEitherPass(void)
                          sizeof(backup), 16U, 2U);
     advanceToState(&updater, SCENARIO_UPDATER_STATUS_BACKUP_READY);
     assert(memcmp(backup, original, sizeof(backup)) == 0);
-    assert(fake.operationCount == 65U);
+    assert(fake.operationCount == 97U);
 
     storage = initFake(&fake);
     memcpy(original, fake.bytes, sizeof(original));
@@ -323,7 +336,7 @@ static void testBackupGlitchesRecoverFromEitherPass(void)
     fake.corruptReadsRemaining = 1U;
     advanceToState(&updater, SCENARIO_UPDATER_STATUS_BACKUP_READY);
     assert(memcmp(backup, original, sizeof(backup)) == 0);
-    assert(fake.operationCount == 66U);
+    assert(fake.operationCount == 98U);
 }
 
 static void testBackupMismatchStopsBeforeWriting(void)
@@ -355,6 +368,47 @@ static void testBackupMismatchStopsBeforeWriting(void)
     for (uint16_t index = 0U; index < fake.operationCount; ++index) {
         assert(!fake.operations[index].write);
     }
+}
+
+static void assertDeterministicReadFaultStopsBeforeWrite(
+    FakeStorage_TypeDef *fake, Storage_InterfaceTypeDef *storage,
+    bool lengthFault, uint16_t faultLength, uint8_t faultOffset)
+{
+    ScenarioUpdater_TypeDef updater;
+    uint8_t source[SCENARIO_IMAGE_CAPACITY];
+    uint8_t backup[SCENARIO_IMAGE_CAPACITY];
+
+    makeValidImage(source);
+    fake->corruptMatchingLength = lengthFault;
+    fake->corruptReadLength = faultLength;
+    fake->corruptTransactionOffset = !lengthFault;
+    fake->corruptOffset = faultOffset;
+    ScenarioUpdater_Init(&updater, storage, source, sizeof(source), backup,
+                         sizeof(backup), 16U, 2U);
+    assert(runToTerminal(&updater, fake)
+           == SCENARIO_UPDATER_STATUS_VERIFY_ERROR);
+    for (uint16_t index = 0U; index < fake->operationCount; ++index) {
+        assert(!fake->operations[index].write);
+        assert(fake->operations[index].length
+               <= SCENARIO_UPDATER_CHUNK_SIZE);
+    }
+}
+
+static void testDiversifiedReadsRejectDeterministicFaults(void)
+{
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+
+    assertDeterministicReadFaultStopsBeforeWrite(
+        &fake, &storage, true, SCENARIO_UPDATER_CHUNK_SIZE, 0U);
+
+    storage = initFake(&fake);
+    assertDeterministicReadFaultStopsBeforeWrite(
+        &fake, &storage, true, SCENARIO_UPDATER_NARROW_READ_SIZE, 0U);
+
+    storage = initFake(&fake);
+    assertDeterministicReadFaultStopsBeforeWrite(
+        &fake, &storage, false, 0U, 8U);
 }
 
 static void testIdenticalPagesAreSkipped(void)
@@ -477,6 +531,7 @@ int main(void)
     testFailureAfterInvalidationLeavesMarkerInvalid();
     testBackupGlitchesRecoverFromEitherPass();
     testBackupMismatchStopsBeforeWriting();
+    testDiversifiedReadsRejectDeterministicFaults();
     testIdenticalPagesAreSkipped();
     testNonRetriableErrorsAndPixelConfiguration();
     testCommittedReadFailureReinvalidates();

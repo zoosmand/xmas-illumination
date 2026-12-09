@@ -11,6 +11,7 @@ AS := $(PREFIX)gcc -x assembler-with-cpp
 OBJCOPY := $(PREFIX)objcopy
 SIZE := $(PREFIX)size
 HOST_CC ?= cc
+PYTHON ?= python3
 
 CPUFLAGS := -mcpu=cortex-m3 -mthumb
 CFLAGS := $(CPUFLAGS) \
@@ -87,6 +88,8 @@ test: $(HOST_TESTS)
 		echo "Running $$test_binary"; \
 		$$test_binary; \
 	done
+	@echo "Running Tests/test_scenario_compiler.py"
+	$(PYTHON) Tests/test_scenario_compiler.py
 
 $(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
 	@mkdir -p $(@D)

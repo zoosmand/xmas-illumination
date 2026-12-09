@@ -48,8 +48,10 @@ so they can be host tested. Storage format version
 [`docs/eeprom-image-format.md`](docs/eeprom-image-format.md)
 and [`docs/instruction-set.md`](docs/instruction-set.md). The debounced S2 event
 cycles validated EEPROM scenarios with a cooperative black-frame transition. If
-the fallback is active, S2 toggles between blinking and fully off. Host compiler
-tooling and remaining board-signal verification remain future work.
+the fallback is active, S2 toggles between blinking and fully off. The
+standard-library-only version-1 scenario compiler is documented in
+[`docs/scenario-compiler.md`](docs/scenario-compiler.md). Disassembly, uploading,
+and remaining board-signal verification remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

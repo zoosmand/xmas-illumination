@@ -46,6 +46,10 @@ END_LOOP
 END
 ```
 
+A ready-to-compile single-scenario example is available at
+[`scenarios/red-green-blue.asm`](../scenarios/red-green-blue.asm). It cycles all
+16 pixels through dim red, green, and blue at one-second intervals.
+
 The supported mnemonics and argument semantics are authoritative in
 [`instruction-set.md`](instruction-set.md). The compiler enforces the four-level
 loop limit, target pixel range, fixed instruction lengths, 16-scenario limit,

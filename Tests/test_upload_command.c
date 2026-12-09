@@ -1,0 +1,418 @@
+/* Host-side portable upload command processor checks. */
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include "upload_command.h"
+
+#define MAX_OPERATIONS 300U
+
+typedef struct
+{
+    bool write;
+    uint16_t address;
+    uint16_t length;
+} Operation_TypeDef;
+
+typedef struct
+{
+    uint8_t bytes[SCENARIO_IMAGE_CAPACITY];
+    Operation_TypeDef operations[MAX_OPERATIONS];
+    uint16_t operationCount;
+    uint16_t failAddress;
+    uint8_t failuresRemaining;
+    bool failWritesOnly;
+    StorageStatus_TypeDef failureStatus;
+} FakeStorage_TypeDef;
+
+static FakeStorage_TypeDef *activeFake;
+
+static StorageStatus_TypeDef fakeRead(uint16_t address, uint8_t *data,
+                                      uint16_t length)
+{
+    Operation_TypeDef *operation
+        = &activeFake->operations[activeFake->operationCount++];
+
+    operation->write = false;
+    operation->address = address;
+    operation->length = length;
+    if (!activeFake->failWritesOnly && activeFake->failuresRemaining != 0U
+        && address == activeFake->failAddress) {
+        --activeFake->failuresRemaining;
+        return activeFake->failureStatus;
+    }
+    memcpy(data, &activeFake->bytes[address], length);
+    return STORAGE_STATUS_OK;
+}
+
+static StorageStatus_TypeDef fakeWrite(uint16_t address, const uint8_t *data,
+                                       uint16_t length)
+{
+    Operation_TypeDef *operation
+        = &activeFake->operations[activeFake->operationCount++];
+
+    operation->write = true;
+    operation->address = address;
+    operation->length = length;
+    if (activeFake->failuresRemaining != 0U
+        && address == activeFake->failAddress) {
+        --activeFake->failuresRemaining;
+        return activeFake->failureStatus;
+    }
+    memcpy(&activeFake->bytes[address], data, length);
+    return STORAGE_STATUS_OK;
+}
+
+static Storage_InterfaceTypeDef initFake(FakeStorage_TypeDef *fake)
+{
+    Storage_InterfaceTypeDef storage = {
+        .read = fakeRead,
+        .write = fakeWrite,
+        .capacity = SCENARIO_IMAGE_CAPACITY
+    };
+    uint16_t index;
+
+    memset(fake, 0, sizeof(*fake));
+    for (index = 0U; index < SCENARIO_IMAGE_CAPACITY; ++index) {
+        fake->bytes[index] = (uint8_t)index;
+    }
+    fake->failureStatus = STORAGE_STATUS_TIMEOUT;
+    activeFake = fake;
+    return storage;
+}
+
+static void makeValidImage(uint8_t *image)
+{
+    static const uint8_t prefix[] = {
+        0x58U, 0x4DU, 0x41U, 0x53U, 0x01U, 0x01U, 0x02U, 0x10U,
+        0x2AU, 0x00U, 0x04U, 0xA5U, 0xE0U, 0x83U, 0xADU, 0xADU,
+        0x18U, 0x00U, 0x0CU, 0x00U, 0x24U, 0x00U, 0x06U, 0x00U,
+        0x07U, 0x00U, 0x02U, 0xFFU, 0x00U, 0x00U, 0x04U, 0x05U,
+        0xE8U, 0x03U, 0x08U, 0x00U, 0x02U, 0x00U, 0xFFU, 0x00U,
+        0x04U, 0x00U
+    };
+
+    memset(image, 0xFF, SCENARIO_IMAGE_CAPACITY);
+    memcpy(image, prefix, sizeof(prefix));
+}
+
+static void initCommand(UploadCommand_TypeDef *command,
+                        FakeStorage_TypeDef *fake, uint8_t *sourceFrame,
+                        uint8_t *backupFrame)
+{
+    Storage_InterfaceTypeDef storage = initFake(fake);
+
+    UploadCommand_Init(command, &storage, sourceFrame,
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, backupFrame,
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U);
+    assert(command->state == UPLOAD_COMMAND_STATE_IDLE);
+}
+
+static void makeStagePayload(uint8_t *payload)
+{
+    uint8_t index;
+
+    for (index = 0U; index < UPLOAD_COMMAND_NONCE_SIZE; ++index) {
+        payload[index] = (uint8_t)(0xA0U + index);
+    }
+    makeValidImage(&payload[UPLOAD_COMMAND_NONCE_SIZE]);
+}
+
+static void makeConfirmation(uint8_t *confirmation,
+                             const uint8_t *backupFrame)
+{
+    uint32_t crc;
+
+    memcpy(confirmation, backupFrame, UPLOAD_COMMAND_NONCE_SIZE);
+    crc = ScenarioImage_CalculateCrc32(
+        &backupFrame[UPLOAD_COMMAND_NONCE_SIZE], SCENARIO_IMAGE_CAPACITY);
+    confirmation[8] = (uint8_t)crc;
+    confirmation[9] = (uint8_t)(crc >> 8U);
+    confirmation[10] = (uint8_t)(crc >> 16U);
+    confirmation[11] = (uint8_t)(crc >> 24U);
+}
+
+static void assertOperationsBounded(const FakeStorage_TypeDef *fake)
+{
+    uint16_t index;
+
+    for (index = 0U; index < fake->operationCount; ++index) {
+        assert(fake->operations[index].length <= SCENARIO_UPDATER_CHUNK_SIZE);
+        if (fake->operations[index].write
+            && fake->operations[index].length > 1U) {
+            assert((fake->operations[index].address
+                    % SCENARIO_UPDATER_CHUNK_SIZE) == 0U);
+        }
+    }
+}
+
+static void testInfoAndStatus(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 4U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_INFO);
+    assert(response.sequence == 4U);
+    assert(response.payloadLength == 8U);
+    assert(response.payload[0] == UPLOAD_PROTOCOL_VERSION);
+    assert(response.payload[2] == 0x08U);
+    assert(response.payload[3] == 0x02U);
+
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_STATUS, 5U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_UPDATE_STATUS);
+    assert(response.payloadLength == UPLOAD_COMMAND_STATUS_SIZE);
+    assert(response.payload[0] == UPLOAD_COMMAND_STATE_IDLE);
+    assert(response.payload[1] == 0U);
+    assert(response.payload[2] == 0U);
+    assert(response.payload[3] == 0U);
+    for (uint8_t index = 8U; index < 16U; ++index) {
+        assert(response.payload[index] == 0U);
+    }
+    assert(fake.operationCount == 0U);
+}
+
+static void testCooperativeImageRead(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t expected[SCENARIO_IMAGE_CAPACITY];
+    uint16_t previousOperations = 0U;
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    memcpy(expected, fake.bytes, sizeof(expected));
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_READ_IMAGE,
+                                 9U, NULL, 0U, &response));
+    while (!UploadCommand_Process(&command, &response)) {
+        assert(fake.operationCount == (uint16_t)(previousOperations + 1U));
+        previousOperations = fake.operationCount;
+    }
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_IMAGE);
+    assert(response.sequence == 9U);
+    assert(response.payloadLength == SCENARIO_IMAGE_CAPACITY);
+    assert(memcmp(response.payload, expected, sizeof(expected)) == 0);
+    assert(fake.operationCount == 32U);
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+    assertOperationsBounded(&fake);
+}
+
+static void advanceToBackup(UploadCommand_TypeDef *command,
+                            UploadCommandResponse_TypeDef *response,
+                            FakeStorage_TypeDef *fake)
+{
+    uint16_t previousOperations = fake->operationCount;
+
+    while (!UploadCommand_Process(command, response)) {
+        assert(fake->operationCount <= (uint16_t)(previousOperations + 1U));
+        previousOperations = fake->operationCount;
+    }
+    assert(response->type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY);
+    assert(command->state == UPLOAD_COMMAND_STATE_BACKUP_READY);
+}
+
+static void testBackupGateRetransmissionAndCompleteUpdate(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t original[SCENARIO_IMAGE_CAPACITY];
+    uint8_t confirmation[12];
+    uint16_t writesBefore;
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    memcpy(original, fake.bytes, sizeof(original));
+    makeStagePayload(stage);
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 21U, stage, sizeof(stage), &response));
+    memset(stage, 0U, sizeof(stage));
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_STATUS, 20U,
+                                NULL, 0U, &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_STATE_BACKING_UP);
+    assert(memcmp(&response.payload[8], sourceFrame,
+                  UPLOAD_COMMAND_NONCE_SIZE) == 0);
+    assert(fake.operationCount == 0U);
+    advanceToBackup(&command, &response, &fake);
+    assert(response.sequence == 21U);
+    assert(response.payloadLength == UPLOAD_COMMAND_FRAME_BUFFER_SIZE);
+    assert(memcmp(response.payload, sourceFrame,
+                  UPLOAD_COMMAND_NONCE_SIZE) == 0);
+    assert(memcmp(&response.payload[UPLOAD_COMMAND_NONCE_SIZE], original,
+                  sizeof(original)) == 0);
+    for (uint16_t index = 0U; index < fake.operationCount; ++index) {
+        assert(!fake.operations[index].write);
+    }
+
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_BACKUP, 22U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY);
+    assert(response.sequence == 22U);
+    assert(memcmp(response.payload, backupFrame, sizeof(backupFrame)) == 0);
+
+    makeConfirmation(confirmation, backupFrame);
+    confirmation[0] ^= 1U;
+    writesBefore = fake.operationCount;
+    assert(UploadCommand_Handle(&command,
+                                UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP, 23U,
+                                confirmation, sizeof(confirmation), &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ERROR);
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_SESSION_MISMATCH);
+    assert(fake.operationCount == writesBefore);
+
+    makeConfirmation(confirmation, backupFrame);
+    confirmation[8] ^= 1U;
+    assert(UploadCommand_Handle(&command,
+                                UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP, 24U,
+                                confirmation, sizeof(confirmation), &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_BACKUP_CRC_MISMATCH);
+    assert(fake.operationCount == writesBefore);
+
+    makeConfirmation(confirmation, backupFrame);
+    assert(UploadCommand_Handle(&command,
+                                UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP, 25U,
+                                confirmation, sizeof(confirmation), &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ACK);
+    assert(command.state == UPLOAD_COMMAND_STATE_UPDATING);
+    assert(fake.operationCount == writesBefore);
+
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_ABORT, 26U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ERROR);
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_STATE);
+
+    while (!UploadCommand_Process(&command, &response)) {
+    }
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_UPDATE_STATUS);
+    assert(response.sequence == 21U);
+    assert(response.payload[0] == UPLOAD_COMMAND_STATE_COMPLETE);
+    assert(command.state == UPLOAD_COMMAND_STATE_COMPLETE);
+    assert(memcmp(fake.bytes, &sourceFrame[UPLOAD_COMMAND_NONCE_SIZE],
+                  SCENARIO_IMAGE_CAPACITY) == 0);
+    assertOperationsBounded(&fake);
+}
+
+static void testAbortBeforeWrites(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t original[SCENARIO_IMAGE_CAPACITY];
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    memcpy(original, fake.bytes, sizeof(original));
+    makeStagePayload(stage);
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 30U, stage, sizeof(stage), &response));
+    for (uint8_t index = 0U; index < 5U; ++index) {
+        assert(!UploadCommand_Process(&command, &response));
+    }
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_ABORT, 31U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ACK);
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+    assert(memcmp(fake.bytes, original, sizeof(original)) == 0);
+    for (uint16_t index = 0U; index < fake.operationCount; ++index) {
+        assert(!fake.operations[index].write);
+    }
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                32U, stage, sizeof(stage), &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_NONCE);
+}
+
+static void testInvalidImageAndStorageFailure(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE] = {0U};
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    stage[0] = 1U;
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                40U, stage, sizeof(stage), &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ERROR);
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_IMAGE);
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+    assert(fake.operationCount == 0U);
+
+    memset(stage, 0, sizeof(stage));
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                40U, stage, sizeof(stage), &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_NONCE);
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    fake.failAddress = 0U;
+    fake.failuresRemaining = 2U;
+    fake.failureStatus = STORAGE_STATUS_TIMEOUT;
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_READ_IMAGE,
+                                 41U, NULL, 0U, &response));
+    assert(!UploadCommand_Process(&command, &response));
+    assert(UploadCommand_Process(&command, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ERROR);
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_STORAGE);
+    assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
+    assert(fake.operationCount == 2U);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_ABORT, 42U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ACK);
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+}
+
+static void testInvalidRequestsAndConfiguration(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t overlapping[UPLOAD_COMMAND_FRAME_BUFFER_SIZE * 2U];
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+
+    UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
+                       sourceFrame, sizeof(sourceFrame), 16U, 2U);
+    assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 1U,
+                                 NULL, 0U, &response));
+
+    UploadCommand_Init(&command, &storage, overlapping,
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, &overlapping[100],
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U);
+    assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    assert(UploadCommand_Handle(&command, 0x55U, 2U, NULL, 0U, &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_UNSUPPORTED_TYPE);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 3U,
+                                sourceFrame, 1U, &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_LENGTH);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_BACKUP, 4U,
+                                NULL, 0U, &response));
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_INVALID_STATE);
+}
+
+int main(void)
+{
+    testInfoAndStatus();
+    testCooperativeImageRead();
+    testBackupGateRetransmissionAndCompleteUpdate();
+    testAbortBeforeWrites();
+    testInvalidImageAndStorageFailure();
+    testInvalidRequestsAndConfiguration();
+    return 0;
+}

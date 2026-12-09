@@ -107,14 +107,39 @@ The version-1 `UPDATE_STATUS` payload is 16 bytes:
 | 6 | 2 | Reserved, zero |
 | 8 | 8 | Current update nonce, or zero when no staged session exists |
 
-Specific command-layer state and error-code numeric assignments will be frozen
-with the command processor, before any UART integration.
+Command-layer state values are:
+
+| Value | State |
+|---:|---|
+| `0` | idle |
+| `1` | reading image |
+| `2` | backing up |
+| `3` | backup ready |
+| `4` | updating |
+| `5` | complete |
+| `6` | error |
+
+`ERROR` payload codes are:
+
+| Value | Error |
+|---:|---|
+| `1` | unsupported type |
+| `2` | invalid payload length |
+| `3` | request invalid in the current state |
+| `4` | invalid scenario image |
+| `5` | invalid or reused nonce |
+| `6` | confirmation nonce does not match the current session |
+| `7` | backup CRC mismatch |
+| `8` | storage failure |
+| `9` | command-processor configuration failure |
 
 ## Update session nonce
 
 The host generates a fresh unpredictable eight-byte nonce for every
 `STAGE_IMAGE` attempt and must never intentionally reuse one. The standard host
-tool shall use `secrets.token_bytes(8)`. The device retains the nonce alongside
+tool shall use `secrets.token_bytes(8)`. An all-zero nonce or a nonce already
+accepted during the current command-processor lifetime is rejected. The device
+retains the nonce alongside
 the staged image, echoes it in `BACKUP_READY` and `UPDATE_STATUS`, and accepts
 `CONFIRM_BACKUP` only when its nonce exactly matches the current staged session.
 This prevents a delayed confirmation or a CRC recomputed from an earlier backup

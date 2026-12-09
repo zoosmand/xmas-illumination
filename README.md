@@ -56,9 +56,12 @@ four-scenario Christmas library is described in
 [`docs/scenarios.md`](docs/scenarios.md). A portable cooperative marker-last
 update core is documented in
 [`docs/scenario-updating.md`](docs/scenario-updating.md). Portable bounded UART
-framing and the backup-gated command sequence are specified in
-[`docs/upload-protocol.md`](docs/upload-protocol.md); UART pin confirmation,
-peripheral transport, and command integration remain future work.
+framing is specified in
+[`docs/upload-protocol.md`](docs/upload-protocol.md), and the portable
+backup-gated command processor is described in
+[`docs/upload-command.md`](docs/upload-command.md). UART pin confirmation,
+peripheral transport, player/loader activation, and production integration
+remain future work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

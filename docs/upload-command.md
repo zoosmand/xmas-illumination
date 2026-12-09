@@ -1,0 +1,99 @@
+# Portable upload command processor
+
+## Purpose
+
+`App/Inc/upload_command.h` and `App/Src/upload_command.c` connect decoded
+version-1 upload frames to bounded EEPROM reads and `ScenarioUpdater`. The module
+contains no STM32 or UART dependency and is not linked into the normal firmware
+because no production code references it.
+
+This layer does not stop or restart `ScenarioPlayer`, manage the scenario cache,
+or authorize target EEPROM access. A future integration must implement the
+activation ordering in [`scenario-updating.md`](scenario-updating.md).
+
+## Retained buffers
+
+The caller provides two non-overlapping 520-byte buffers for the complete
+command-processor lifetime:
+
+- source frame: eight-byte nonce followed by the immutable 512-byte staged image;
+- backup frame: the same nonce followed by the exact updater-verified backup.
+
+A valid `STAGE_IMAGE` is copied into retained storage before the protocol parser
+frame can be released. The updater receives only the 512-byte image portions.
+The command processor rejects an all-zero nonce and any nonce it has already
+accepted during its current lifetime.
+
+Responses contain a pointer into one of these retained buffers or into a fixed
+16-byte response buffer. The pointer remains valid until the next
+`UploadCommand_Handle()` or `UploadCommand_Process()` call. The transport must
+encode or copy the response before calling the command processor again.
+
+## Cooperative behavior
+
+`UploadCommand_Handle()` performs no storage operation. It handles immediate
+information, status, backup retransmission, confirmation, abort, and error
+responses. Accepted `READ_IMAGE` and `STAGE_IMAGE` requests intentionally have a
+delayed direct response.
+
+`UploadCommand_Process()` performs at most one storage callback per call:
+
+- diagnostic image reads use chunks of at most 16 bytes;
+- backup and update work delegates one call to `ScenarioUpdater_Process()`;
+- calls made in idle or terminal states perform no storage operation.
+
+Transient diagnostic read errors are retried with the configured attempt bound.
+The updater retains its own bounded retry and verification rules.
+
+## Backup gate
+
+A staged image follows these command states:
+
+1. `IDLE` — accept and validate nonce + image without storage access.
+2. `BACKING_UP` — run only updater backup and backup verification phases.
+3. `BACKUP_READY` — send nonce + exact backup and wait without writing.
+4. Confirm both the current nonce and CRC-32/ISO-HDLC of the 512 backup bytes.
+5. Call `ScenarioUpdater_Continue()` only after both values match.
+6. `UPDATING` — run the marker-first, marker-last updater to a terminal state.
+7. `COMPLETE` or `ERROR` — report a 16-byte status event using the original
+   `STAGE_IMAGE` sequence.
+
+`GET_BACKUP` is accepted only in `BACKUP_READY` and returns the same retained
+520 bytes with the request sequence. A stale nonce, bad CRC, malformed payload,
+or request in the wrong state produces `ERROR` and leaves the updater paused.
+
+## Abort boundary
+
+`ABORT` is accepted in `IDLE`, `READING_IMAGE`, `BACKING_UP`,
+`BACKUP_READY`, and an `ERROR` reached before backup confirmation. None of those
+states has crossed the update-write authorization boundary. Abort clears
+the current nonce and returns to `IDLE`, but retains the last-accepted nonce so
+it cannot immediately be reused.
+
+Once confirmation advances the updater to `UPDATING`, abort is rejected. The
+caller must continue processing until `COMPLETE` or `ERROR`; abandoning it could
+leave the completion marker invalid.
+
+## Integration requirements
+
+A production command layer must additionally:
+
+- retain RX bytes while a decoded frame is latched;
+- copy a staged request before `UploadProtocolParser_Release()`;
+- encode each response before the next command call;
+- stop scenario execution before accepting a stage operation;
+- export the backup and require explicit host/operator confirmation;
+- keep processing after update writes begin;
+- restart `ScenarioLoader`, wait for a valid image, and only then reactivate the
+  player;
+- keep watchdog and UART timing bounded;
+- expose EEPROM writes only in the explicitly authorized upload mode.
+
+## Verification
+
+`Tests/test_upload_command.c` covers information/status responses, cooperative
+raw reads, complete backup and update flow, exact backup retransmission, source
+copy lifetime, stale nonce rejection, bad backup CRC rejection, no-write abort,
+post-confirmation abort rejection, invalid images, invalid/reused nonce,
+storage retry exhaustion, request validation, configuration failure, operation
+size, page boundaries, and completion data equality.

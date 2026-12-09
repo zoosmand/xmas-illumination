@@ -52,6 +52,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_scenario_player \
 	$(HOST_TEST_DIR)/test_scenario_updater \
 	$(HOST_TEST_DIR)/test_scenario_vm \
+	$(HOST_TEST_DIR)/test_upload_command \
 	$(HOST_TEST_DIR)/test_upload_protocol \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
@@ -148,6 +149,15 @@ $(HOST_TEST_DIR)/test_scenario_vm: Tests/test_scenario_vm.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_vm.c \
 		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
 		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_command: Tests/test_upload_command.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c App/Inc/upload_command.h \
+		App/Inc/upload_protocol.h App/Inc/scenario_updater.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_command.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c -o $@
 
 $(HOST_TEST_DIR)/test_upload_protocol: Tests/test_upload_protocol.c \
 		App/Src/upload_protocol.c App/Inc/upload_protocol.h

@@ -598,10 +598,13 @@ Consider power-loss recovery during image programming.
 
 Given the limited EEPROM capacity, version 1 uses a completion marker written
 last, CRC verification, and a built-in fallback scenario instead of a complete
-redundant image. The exact update ordering is defined in
-[`eeprom-image-format.md`](eeprom-image-format.md).
+redundant image. The exact storage ordering is defined in
+[`scenario-updating.md`](scenario-updating.md). Version-1 byte-stream framing
+and its backup-confirmation barrier are defined in
+[`upload-protocol.md`](upload-protocol.md).
 
-The uploading mechanism is not part of the initial hardware bring-up.
+UART pin assignment, peripheral transport, and command integration are not part
+of the initial hardware bring-up.
 
 ## 18. Host-side simulator
 

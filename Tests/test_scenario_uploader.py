@@ -2,9 +2,10 @@
 """Tests for the dependency-free XMUP scenario uploader."""
 
 import binascii
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
+import stat
 import struct
 import sys
 import tempfile
@@ -25,12 +26,14 @@ class FakeTransport:
     def __init__(self, eeprom: bytes, drop_initial_backup: bool = False,
                  mismatch_readback: bool = False,
                  fail_update: bool = False,
-                 drop_confirm_ack: bool = False) -> None:
+                 drop_confirm_ack: bool = False,
+                 fail_stage: bool = False) -> None:
         self.eeprom = bytearray(eeprom)
         self.drop_initial_backup = drop_initial_backup
         self.mismatch_readback = mismatch_readback
         self.fail_update = fail_update
         self.drop_confirm_ack = drop_confirm_ack
+        self.fail_stage = fail_stage
         self.request_parser = uploader.FrameParser()
         self.output = bytearray()
         self.token_counter = 0
@@ -64,6 +67,11 @@ class FakeTransport:
         elif frame.type == uploader.STAGE_IMAGE:
             if len(frame.payload) != 520:
                 raise AssertionError("bad stage length")
+            if self.fail_stage:
+                self.state = uploader.STATE_ERROR
+                self._queue(uploader.ERROR, frame.sequence,
+                            bytes([8, uploader.STAGE_IMAGE]))
+                return
             self.token_counter += 1
             self.token = self.token_counter.to_bytes(8, "little")
             self.staged = frame.payload[8:]
@@ -99,7 +107,7 @@ class FakeTransport:
                               else uploader.STATE_COMPLETE)
             payload = bytearray(16)
             payload[0] = self.state
-            payload[8:16] = self.token
+            payload[8:16] = self.token or (b"\x00" * 8)
             self._queue(uploader.UPDATE_STATUS, frame.sequence, bytes(payload))
         elif frame.type == uploader.ABORT:
             self.state = uploader.STATE_IDLE
@@ -140,6 +148,18 @@ class ScenarioUploaderTests(unittest.TestCase):
         self.assertEqual(frames, [uploader.Frame(uploader.GET_INFO, 9, b"")])
         self.assertIn("frame CRC mismatch", parser.errors)
 
+    def test_crc_failure_rescans_for_embedded_valid_frame(self) -> None:
+        parser = uploader.FrameParser()
+        inner = uploader.encode_frame(uploader.GET_STATUS, 7)
+        body = struct.pack("<BBBH", 1, 0x55, 1, len(inner)) + inner
+        false_frame = (uploader.MAGIC + body
+                       + struct.pack("<I", 0xDEADBEEF))
+        self.assertEqual(
+            parser.feed(false_frame),
+            [uploader.Frame(uploader.GET_STATUS, 7, b"")],
+        )
+        self.assertIn("frame CRC mismatch", parser.errors)
+
     def test_info_and_device_error(self) -> None:
         fake = FakeTransport(bytes(512))
         client = uploader.UploadClient(fake, timeout=0.01)
@@ -163,8 +183,12 @@ class ScenarioUploaderTests(unittest.TestCase):
             client.upload(image, backup_path, stage_timeout=0.001,
                           poll_interval=0.0)
             self.assertEqual(backup_path.read_bytes(), old)
+            self.assertEqual(stat.S_IMODE(backup_path.stat().st_mode), 0o600)
             self.assertEqual(bytes(fake.eeprom), image)
         self.assertIn(uploader.GET_BACKUP, fake.requests)
+        self.assertIn(uploader.GET_STATUS, fake.requests)
+        self.assertLess(fake.requests.index(uploader.GET_STATUS),
+                        fake.requests.index(uploader.GET_BACKUP))
         self.assertLess(fake.requests.index(uploader.GET_BACKUP),
                         fake.requests.index(uploader.CONFIRM_BACKUP))
 
@@ -210,6 +234,41 @@ class ScenarioUploaderTests(unittest.TestCase):
                 client.upload(bytes(512), Path(directory) / "backup.bin")
         self.assertEqual(fake.requests, [])
 
+    def test_stage_error_is_aborted_and_next_attempt_can_start(self) -> None:
+        image = valid_image()
+        fake = FakeTransport(bytes(512), fail_stage=True)
+        client = uploader.UploadClient(fake, timeout=0.01)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(uploader.UploadError, "storage failure"):
+                client.upload(image, Path(directory) / "backup.bin")
+        self.assertEqual(fake.state, uploader.STATE_IDLE)
+        self.assertIn(uploader.GET_STATUS, fake.requests)
+        self.assertIn(uploader.ABORT, fake.requests)
+        fake.fail_stage = False
+        with tempfile.TemporaryDirectory() as directory:
+            client.upload(image, Path(directory) / "backup.bin",
+                          poll_interval=0.0)
+        self.assertEqual(bytes(fake.eeprom), image)
+
+    def test_status_and_abort_methods(self) -> None:
+        fake = FakeTransport(bytes(512))
+        client = uploader.UploadClient(fake, timeout=0.01)
+        status = client.get_status()
+        self.assertEqual(status["state"], uploader.STATE_IDLE)
+        self.assertEqual(status["session_token"], "00" * 8)
+        client.abort()
+        self.assertEqual(fake.state, uploader.STATE_IDLE)
+
+    def test_pixel_mismatch_blocks_before_stage(self) -> None:
+        image = valid_image()
+        fake = FakeTransport(bytes(512))
+        client = uploader.UploadClient(fake)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(uploader.UploadError, "expected 32"):
+                client.upload(image, Path(directory) / "backup.bin",
+                              expected_pixels=32)
+        self.assertEqual(fake.requests, [])
+
     def test_terminal_device_error_preserves_backup(self) -> None:
         image = valid_image()
         fake = FakeTransport(bytes(512), fail_update=True)
@@ -233,6 +292,39 @@ class ScenarioUploaderTests(unittest.TestCase):
                 client.upload(image, backup_path, poll_interval=0.0)
             self.assertTrue(backup_path.exists())
             self.assertEqual(len(backup_path.read_bytes()), 512)
+
+    def test_status_and_abort_cli_commands(self) -> None:
+        fake = FakeTransport(bytes(512))
+        output = io.StringIO()
+        with mock.patch.object(uploader, "PosixSerialTransport",
+                               return_value=fake):
+            with redirect_stdout(output):
+                self.assertEqual(
+                    uploader.main(["--port", "fake", "status"]), 0
+                )
+        self.assertIn('"state": 0', output.getvalue())
+
+        fake = FakeTransport(bytes(512))
+        output = io.StringIO()
+        with mock.patch.object(uploader, "PosixSerialTransport",
+                               return_value=fake):
+            with redirect_stdout(output):
+                self.assertEqual(
+                    uploader.main(["--port", "fake", "abort"]), 0
+                )
+        self.assertIn("reset to idle", output.getvalue())
+        self.assertIn(uploader.ABORT, fake.requests)
+
+    def test_atomic_backup_reports_missing_hard_link_support(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "backup.bin"
+            with mock.patch.object(uploader.os, "link",
+                                   side_effect=OSError("unsupported")):
+                with self.assertRaisesRegex(
+                    uploader.UploadError, "must support hard links"
+                ):
+                    uploader._atomic_create(path, bytes(512))
+            self.assertFalse(path.exists())
 
     def test_cli_requires_explicit_authorization(self) -> None:
         errors = io.StringIO()

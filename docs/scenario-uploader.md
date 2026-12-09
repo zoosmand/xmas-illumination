@@ -21,13 +21,19 @@ Global serial options precede the subcommand:
 
 ```text
 python3 tools/scenario_uploader.py --port /dev/ttyUSB0 --baud 115200 info
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 status
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 abort
 python3 tools/scenario_uploader.py --port /dev/ttyUSB0 read current.bin
 python3 tools/scenario_uploader.py --port /dev/ttyUSB0 upload image.bin \
-    --backup backups/pre-update.bin --authorize-write
+    --backup backups/pre-update.bin --pixels 16 --authorize-write
 ```
 
 `info` prints deterministic JSON containing protocol version, capability flags,
 maximum payload, and image size.
+
+`status` prints the command, updater, storage, image, progress, and session-token
+fields as deterministic JSON. `abort` requests a safe reset to `IDLE`; the
+device rejects it while an authorized update is nonterminal.
 
 `read` performs a cooperative raw 512-byte EEPROM read and atomically publishes
 the result. It does not authorize an update and is not a substitute for the
@@ -35,7 +41,8 @@ updater's internally verified backup.
 
 `upload` validates the complete image before opening the serial device. Invalid
 length, header, CRC, directory, bytecode, or pixel data therefore cannot start a
-device session.
+device session. Optional `--pixels 1..32` requires the image's declared pixel
+count to match the known physical strip before any frame is sent.
 
 ## Upload ordering
 
@@ -46,9 +53,11 @@ The host enforces this sequence:
 3. Refuse to start if the requested backup path already exists.
 4. Generate a fresh nonzero 64-bit host attempt nonce with
    `secrets.token_bytes(8)`, retrying the all-zero value.
-5. Send `STAGE_IMAGE` and wait for the delayed `BACKUP_READY`.
-6. If the initial backup response is lost or corrupt, wait for at least 25 ms
-   of serial quiet, reset host frame assembly, and request `GET_BACKUP`.
+5. Send `STAGE_IMAGE` and briefly wait for the delayed `BACKUP_READY`.
+6. If the response is lost or corrupt, wait for at least 25 ms of serial quiet,
+   reset host frame assembly, and poll status. While backup remains active,
+   continue polling up to the long stage timeout; as soon as state is
+   `BACKUP_READY`, request `GET_BACKUP`.
 7. Require a nonzero device-issued session token and exactly 512 backup bytes.
 8. Create the backup with durable file and directory synchronization. The
    implementation uses a same-directory temporary file and an atomic hard-link
@@ -63,18 +72,27 @@ The host enforces this sequence:
 13. Read the complete EEPROM image and require byte-for-byte equality with the
     uploaded image.
 
-No confirmation is sent if backup creation or synchronization fails. Device
-errors, malformed responses, token changes, timeouts, terminal update errors,
-and read-back mismatches produce a nonzero exit status. Once the device accepts
+No confirmation is sent if backup creation or synchronization fails. A stage or
+backup error triggers a best-effort status query and `ABORT` in `BACKING_UP`,
+`BACKUP_READY`, or terminal `ERROR`, so a later invocation is not left locked
+out. The explicit `status` and `abort` commands provide the same recovery after
+a host crash or interruption.
+
+Device errors, malformed responses, token changes, timeouts, terminal update
+errors, and read-back mismatches produce a nonzero exit status. Once the device accepts
 confirmation, the device-side cooperative updater must continue independently
 to a terminal state even if the host disconnects.
 
 ## Serial behavior
 
-The transport configures raw 8N1 with no software or hardware flow control. The
-default is 115200 baud. Reads and writes are bounded by host-side timeouts.
-Responses may be arbitrarily fragmented; the incremental parser discards noise,
-oversized frames, unsupported versions, and CRC-invalid frames.
+The transport configures raw 8N1 with no software or hardware flow control and
+requests exclusive access with `TIOCEXCL` where the platform provides it. The
+default is 115200 baud. Reads and writes are bounded by host-side timeouts;
+nonblocking `EAGAIN`/`EWOULDBLOCK` writes are retried after readiness polling.
+Responses may be arbitrarily fragmented. The incremental parser discards noise,
+oversized frames, unsupported versions, and CRC-invalid frames; after CRC
+failure it advances one byte and rescans so a genuine embedded magic sequence
+is not discarded with a false frame.
 
 After a delayed stage response timeout, the client drains input until 25 ms of
 quiet before resetting parser state and sending `GET_BACKUP`. This follows the
@@ -83,9 +101,13 @@ combined with the retry.
 
 ## Backup handling
 
-A pre-existing backup path is never silently overwritten. Choose a unique path
-for every attempt and preserve it with the firmware/image metadata needed to
-identify the board and session.
+A pre-existing backup path is never silently overwritten. Backup files use mode
+`0600`, inherited from `mkstemp`, to keep recovered EEPROM contents private.
+Atomic no-replace publication uses a hard link, so the destination file system
+must support same-directory hard links. FAT/exFAT and similar destinations are
+rejected with a clear error before confirmation. Choose a unique path on a
+suitable file system for every attempt and preserve it with the firmware/image
+metadata needed to identify the board and session.
 
 The backup is the exact pre-write EEPROM bytes delivered by the device updater.
 It may contain an invalid or partially updated image from an earlier interrupted
@@ -105,8 +127,13 @@ operation; it must still be preserved exactly.
 - durable backup existence and exact contents before confirmation;
 - complete confirmation, status, terminal reset, and read-back flow;
 - lost confirmation ACK recovery without duplicate confirmation;
+- stage/backup failure cleanup and a successful later attempt;
+- fast status-driven lost-backup recovery;
+- `status` and `abort` APIs and CLI commands;
 - terminal device failure, terminal reset, and backup preservation;
 - read-back mismatch detection;
-- required explicit write authorization.
+- required explicit write authorization;
+- optional local pixel-count mismatch rejection;
+- clear failure when backup hard-link publication is unavailable.
 
 All tests use an in-memory fake transport. No serial device or EEPROM is touched.

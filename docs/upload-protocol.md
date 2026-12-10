@@ -147,11 +147,15 @@ session token. It echoes the token in `BACKUP_READY` and `UPDATE_STATUS`, and ac
 session cannot authorize it even when the EEPROM backup CRC is unchanged.
 
 The counter is monotonic for one command-processor lifetime. Initialization
-accepts a seed; production integration must vary it for each boot or transport
-epoch. Reset discards the session, and the transport integration must also flush
-RX state and require a new host handshake before accepting commands. A zero seed
-is reserved for deterministic tests. The token is a stale-frame binding value,
-not an authentication credential. `GET_STATUS`
+accepts a seed. Production reserves its low 32 bits for within-epoch sessions
+and places a mixed, boot/transport-varying `epochTag` in the high 32 bits; this
+keeps token ranges disjoint for up to 2^32 sessions when tags differ. Nearby
+low-valued seeds are unsafe because their incremented ranges overlap. Reset
+discards the session, and the transport integration must also flush RX state and
+require a new host handshake before accepting commands. Seed zero is reserved
+for deterministic tests. Device identity may diversify tags but is not boot
+entropy. Full selection guidance is in `upload-command.md`. The token is a
+stale-frame binding value, not an authentication credential. `GET_STATUS`
 intentionally exposes it; physical access and explicit operator authorization
 remain separate requirements.
 

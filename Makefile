@@ -55,6 +55,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_scenario_updater \
 	$(HOST_TEST_DIR)/test_scenario_vm \
 	$(HOST_TEST_DIR)/test_upload_command \
+	$(HOST_TEST_DIR)/test_upload_lifecycle \
 	$(HOST_TEST_DIR)/test_upload_protocol \
 	$(HOST_TEST_DIR)/test_upload_service \
 	$(HOST_TEST_DIR)/test_upload_service_update \
@@ -182,6 +183,16 @@ $(UPLOAD_SIMULATOR): Tests/upload_device_sim.c \
 		Tests/upload_device_sim.c App/Src/upload_protocol.c \
 		App/Src/upload_command.c App/Src/scenario_updater.c \
 		App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_lifecycle: Tests/test_upload_lifecycle.c \
+		App/Src/upload_lifecycle.c App/Src/scenario_loader.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_lifecycle.c \
+		App/Src/upload_lifecycle.c App/Src/scenario_loader.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
 
 $(HOST_TEST_DIR)/test_upload_protocol: Tests/test_upload_protocol.c \
 		App/Src/upload_protocol.c App/Inc/upload_protocol.h

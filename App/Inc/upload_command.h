@@ -143,6 +143,15 @@ bool UploadCommand_SetSessionSeed(UploadCommand_TypeDef *command,
                                   uint64_t sessionSeed);
 
 /**
+ * @brief Cancel a confirmed update before its first storage operation.
+ * @param command (UploadCommand_TypeDef*) Initialized command state.
+ * @param storageStatus (StorageStatus_TypeDef) Failure reported in status.
+ * @retval (bool) true only from pristine pre-write INVALIDATING state.
+ */
+bool UploadCommand_CancelUpdate(UploadCommand_TypeDef *command,
+                                StorageStatus_TypeDef storageStatus);
+
+/**
  * @brief Handle one complete decoded request without a storage operation.
  *
  * Accepted STAGE_IMAGE and READ_IMAGE requests return false because their

@@ -120,6 +120,8 @@ a stage arrives while another command is active, it receives the normal
 `INVALID_STATE` response. A valid idle stage performs diversified backup reads
 but cannot write. After `CONFIRM_BACKUP`, command processing remains paused
 until main stops the VM, transmits black, waits for transport completion, and
-holds black for 100 ms. Only then is one bounded updater storage operation
-allowed per main-loop pass. Terminal completion or failure restarts normal
-loader validation before playback resumes.
+holds black for 100 ms. Portable lifecycle coordination bounds entry to five
+seconds; timeout or output failure cancels only the pristine pre-write command
+and restarts loading. Only successful stopped-black readiness permits one
+bounded updater storage operation per main-loop pass. Terminal completion or
+failure restarts normal loader validation before playback resumes.

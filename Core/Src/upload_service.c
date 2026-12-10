@@ -241,10 +241,8 @@ bool UploadService_CancelMaintenance(void)
         || uploadServiceMaintenanceReady) {
         return false;
     }
-    uploadServiceCommand.storageStatus = STORAGE_STATUS_IO_ERROR;
-    uploadServiceCommand.updaterActive = false;
-    uploadServiceCommand.state = UPLOAD_COMMAND_STATE_ERROR;
-    return true;
+    return UploadCommand_CancelUpdate(&uploadServiceCommand,
+                                      STORAGE_STATUS_IO_ERROR);
 }
 
 bool UploadService_IsTerminal(void)

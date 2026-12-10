@@ -74,10 +74,12 @@ initialization, transport integration uses this sequence:
    `UploadCommand_Handle()` and then release it from the parser.
 
 The reseed API accepts only a nonzero value while the processor is `IDLE` and no
-session token has ever been issued. Once an accepted `STAGE_IMAGE` issues a
-token, reseeding remains disabled across pre-write abort, completion, terminal
-error, and terminal reset. This prevents a reconnect from reusing an earlier
-token range during the same processor lifetime.
+session token has ever been issued. If a stage arrives while another command is
+active, the service lets normal command handling return `INVALID_STATE` rather
+than dropping the frame when reseeding is refused. Once an accepted
+`STAGE_IMAGE` issues a token, reseeding remains disabled across pre-write abort,
+completion, terminal error, and terminal reset. This prevents a reconnect from
+reusing an earlier token range during the same processor lifetime.
 
 `epochTag` should be produced by non-cryptographically mixing inputs with these
 distinct roles:

@@ -56,6 +56,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_scenario_vm \
 	$(HOST_TEST_DIR)/test_upload_command \
 	$(HOST_TEST_DIR)/test_upload_protocol \
+	$(HOST_TEST_DIR)/test_upload_service \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test
@@ -186,6 +187,16 @@ $(HOST_TEST_DIR)/test_upload_protocol: Tests/test_upload_protocol.c \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_protocol.c \
 		App/Src/upload_protocol.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_service: Tests/test_upload_service.c \
+		Core/Src/upload_service.c App/Src/upload_protocol.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes -ICore/Inc $(HOST_TEST_CFLAGS) \
+		Tests/test_upload_service.c Core/Src/upload_service.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
 
 $(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
 		App/Src/ws2812_encoder.c App/Src/framebuffer.c

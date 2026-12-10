@@ -15,7 +15,9 @@
 #define UPLOAD_SERVICE_RX_BYTES_PER_CALL 64U
 #define UPLOAD_SERVICE_INTERBYTE_TIMEOUT_MS 20U
 #define UPLOAD_SERVICE_TX_CHUNK_SIZE (UPLOAD_USART1_TX_BUFFER_SIZE - 1U)
+#ifndef UPLOAD_SERVICE_UID_ADDRESS
 #define UPLOAD_SERVICE_UID_ADDRESS 0x1FFFF7E8UL
+#endif
 
 static UploadProtocolParser_TypeDef uploadServiceParser;
 static UploadCommand_TypeDef uploadServiceCommand;
@@ -118,12 +120,8 @@ static bool uploadService_HandleFrame(uint32_t nowMs)
     if (uploadServiceParser.type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE
         && !uploadServiceCommand.sessionTokenIssued
         && uploadServiceCommand.sessionCounter == 0U) {
-        if (!UploadCommand_SetSessionSeed(
-                &uploadServiceCommand,
-                uploadService_CreateSessionSeed(nowMs))) {
-            UploadProtocolParser_Init(&uploadServiceParser);
-            return false;
-        }
+        (void)UploadCommand_SetSessionSeed(
+            &uploadServiceCommand, uploadService_CreateSessionSeed(nowMs));
     }
     responseReady = UploadCommand_Handle(
         &uploadServiceCommand, uploadServiceParser.type,
@@ -182,13 +180,6 @@ void UploadService_Process(uint32_t nowMs)
     if (uploadServiceTxLength != 0U) {
         return;
     }
-    if ((uploadServiceParser.state != UPLOAD_PROTOCOL_STATE_MAGIC
-         || uploadServiceParser.magicMatched != 0U)
-        && (uint32_t)(nowMs - uploadServiceLastByteMs)
-           >= UPLOAD_SERVICE_INTERBYTE_TIMEOUT_MS) {
-        UploadProtocolParser_Init(&uploadServiceParser);
-    }
-
     while (consumed < UPLOAD_SERVICE_RX_BYTES_PER_CALL
            && UploadUsart1_ReadByte(&byte)) {
         UploadProtocolParseResult_TypeDef result;
@@ -200,6 +191,13 @@ void UploadService_Process(uint32_t nowMs)
             (void)uploadService_HandleFrame(nowMs);
             return;
         }
+    }
+    if (consumed == 0U
+        && (uploadServiceParser.state != UPLOAD_PROTOCOL_STATE_MAGIC
+            || uploadServiceParser.magicMatched != 0U)
+        && (uint32_t)(nowMs - uploadServiceLastByteMs)
+           >= UPLOAD_SERVICE_INTERBYTE_TIMEOUT_MS) {
+        UploadProtocolParser_Init(&uploadServiceParser);
     }
 
     if (UploadCommand_Process(&uploadServiceCommand, &response)) {

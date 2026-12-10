@@ -46,6 +46,7 @@ int main(void)
     Heartbeat_Init(&heartbeat, nowMs);
     Eeprom_InitReadOnly(&scenarioStorage,
                         EepromI2C1_GetReadOnlyTransport());
+    /* UploadService shares the global read transport installed above. */
     (void)UploadService_Init();
     ScenarioLoader_Init(&scenarioLoader, &scenarioStorage, scenarioImageCache,
                         sizeof(scenarioImageCache), BOARD_WS2812_PIXEL_COUNT,

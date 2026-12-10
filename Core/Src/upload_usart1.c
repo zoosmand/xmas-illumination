@@ -45,6 +45,7 @@ bool UploadUsart1_Init(void)
 {
     uint16_t brr;
     uint32_t crh;
+    uint32_t primask;
 
     if (uploadUsart1Initialized) {
         return true;
@@ -64,6 +65,7 @@ bool UploadUsart1_Init(void)
     (void)RCC->APB2ENR;
     AFIO->MAPR &= ~AFIO_MAPR_USART1_REMAP;
 
+    primask = uploadUsart1_EnterCritical();
     BOARD_UPLOAD_USART_GPIO->BSRR =
         (1UL << BOARD_UPLOAD_USART_TX_PIN)
         | (1UL << BOARD_UPLOAD_USART_RX_PIN);
@@ -73,6 +75,7 @@ bool UploadUsart1_Init(void)
     crh |= (0x2UL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
         | (0x8UL << ((BOARD_UPLOAD_USART_RX_PIN - 8U) * 4U));
     BOARD_UPLOAD_USART_GPIO->CRH = crh;
+    uploadUsart1_ExitCritical(primask);
 
     BOARD_UPLOAD_USART->CR1 = 0U;
     BOARD_UPLOAD_USART->CR2 = 0U;
@@ -87,9 +90,12 @@ bool UploadUsart1_Init(void)
     NVIC_SetPriority(USART1_IRQn, 3U);
     BOARD_UPLOAD_USART->CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE
         | USART_CR1_RXNEIE | USART_CR1_PEIE;
+    primask = uploadUsart1_EnterCritical();
+    crh = BOARD_UPLOAD_USART_GPIO->CRH;
     crh &= ~(0xFUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U));
     crh |= 0xAUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U);
     BOARD_UPLOAD_USART_GPIO->CRH = crh;
+    uploadUsart1_ExitCritical(primask);
     NVIC_EnableIRQ(USART1_IRQn);
     return true;
 }
@@ -97,6 +103,7 @@ bool UploadUsart1_Init(void)
 void UploadUsart1_Deinit(void)
 {
     uint32_t crh;
+    uint32_t primask;
 
     if (!uploadUsart1Initialized) {
         return;
@@ -107,12 +114,14 @@ void UploadUsart1_Deinit(void)
     BOARD_UPLOAD_USART->CR3 = 0U;
     RCC->APB2ENR &= ~BOARD_UPLOAD_USART_CLOCK;
 
+    primask = uploadUsart1_EnterCritical();
     crh = BOARD_UPLOAD_USART_GPIO->CRH;
     crh &= ~((0xFUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
              | (0xFUL << ((BOARD_UPLOAD_USART_RX_PIN - 8U) * 4U)));
     crh |= (0x4UL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
         | (0x4UL << ((BOARD_UPLOAD_USART_RX_PIN - 8U) * 4U));
     BOARD_UPLOAD_USART_GPIO->CRH = crh;
+    uploadUsart1_ExitCritical(primask);
     ByteQueue_Clear(&uploadUsart1RxQueue);
     ByteQueue_Clear(&uploadUsart1TxQueue);
     uploadUsart1Errors = UPLOAD_USART1_ERROR_NONE;

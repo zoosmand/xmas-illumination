@@ -6,9 +6,11 @@ This protocol carries EEPROM images, verified backups, commands, and status over
 a future byte-stream transport. Version 1 is transport-independent, but its
 first intended transport is a 3.3 V STM32 UART.
 
-This document does **not** assign UART pins, configure a peripheral, integrate
-`ScenarioUpdater` into production firmware, or authorize an EEPROM write. Those
-steps require separate hardware confirmation and explicit maintainer approval.
+The target pin assignment is confirmed separately in `hardware.md` as USART1
+PA9/PA10 with 3.3 V logic. This document does **not** configure that peripheral,
+integrate `ScenarioUpdater` into production firmware, or authorize an EEPROM
+write. Those steps require separate implementation and explicit maintainer
+approval.
 
 All multibyte integers are unsigned little-endian values. Reserved values must
 be sent as zero and ignored when received.

@@ -61,9 +61,10 @@ framing is specified in
 backup-gated command processor is described in
 [`docs/upload-command.md`](docs/upload-command.md). The dependency-free POSIX
 host client is documented in
-[`docs/scenario-uploader.md`](docs/scenario-uploader.md). UART pin confirmation,
-firmware peripheral transport, player/loader activation, and production
-integration remain future work.
+[`docs/scenario-uploader.md`](docs/scenario-uploader.md). The upload transport
+uses confirmed 3.3 V USART1 pins PA9/PA10 on Header 1. Firmware peripheral
+transport, player/loader activation, and production integration remain future
+work.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

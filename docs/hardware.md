@@ -85,6 +85,58 @@ reports one event on a stable press, does not repeat while held, and requires a
 stable release before another event. Scenario switching is intentionally not
 implemented yet.
 
+## Upload UART
+
+The selected upload transport is the default, non-remapped USART1 pin pair. The
+STM32 Smart V2.0 reference routes both MCU pins directly to Header 1, and the
+installed board matches that reference. This assignment avoids every currently
+used peripheral and preserves the SWD debugger.
+
+| Signal | MCU function | Physical connection | Direction |
+|---|---|---|---|
+| XMUP TX | PA9 / USART1_TX | Header 1 pin 15 | Board to host adapter |
+| XMUP RX | PA10 / USART1_RX | Header 1 pin 14 | Host adapter to board |
+| Ground | GND | Board ground header | Common reference |
+
+USART1 remains in its default mapping; `USART1_REMAP` must remain clear. PA8 is
+the neighboring WS2812 output but is a separate GPIO and timer function. PA11
+and PA12 remain the USB D-/D+ pair. PA13 and PA14 remain SWDIO/SWCLK, so normal
+upload traffic does not conflict with the attached J-Link.
+
+A live-target loading check was performed without flashing diagnostic firmware.
+The core was halted through SWD, the original GPIOA registers were recorded,
+and only PA9/PA10 were temporarily configured as inputs with the STM32 internal
+pull resistor. With both pull-ups selected, `GPIOA_IDR = 0x0000DEFD` and PA9/PA10
+both read HIGH. With both pull-downs selected, `GPIOA_IDR = 0x0000D8FD` and both
+read LOW. This shows that neither selected signal has a strong external driver
+or board pull resistor. The exact original values `GPIOA_CRH = 0x88844442` and
+`GPIOA_ODR = 0x0000A001` were restored before the core was resumed. Target
+reference voltage was 3.293 V. No Flash or EEPROM write occurred.
+
+The electrical interface is 3.3 V UART logic, 115200 baud, 8 data bits, no
+parity, one stop bit, and no hardware flow control. Connection rules are:
+
+- connect adapter RX to Header 1 pin 15 / PA9;
+- connect adapter TX to Header 1 pin 14 / PA10;
+- connect adapter ground to board ground;
+- use a host adapter whose TX output is 3.3 V logic;
+- do not connect RS-232 voltage levels or a 5 V UART TX signal;
+- do not connect the adapter's VCC/power output; the controller remains powered
+  from its normal regulated supply.
+
+USART1 uses PCLK2. At the confirmed 72 MHz PCLK2, 115200 baud has the exact
+oversampling-by-16 divisor 625 and `USART_BRR = 0x0271`. In bounded HSI fallback,
+PCLK2 is 8 MHz; divisor 69 gives `USART_BRR = 0x0045`, approximately 115942 baud
+(+0.64 percent). A future driver must derive BRR from the active runtime clock,
+not assume either value. USART1 DMA TX/RX requests map to DMA1 channels 4 and 5,
+which do not conflict with the WS2812 DMA1 channel 2 assignment, but the driver
+architecture remains a separate issue.
+
+The pin assignment and unloaded electrical behavior are confirmed. End-to-end
+communication with a physically connected 3.3 V USB-UART adapter remains part
+of the future transport-driver target test; no production UART peripheral code
+is linked yet.
+
 ## EEPROM bus
 
 The installed EEPROM is marked FT24C04A. The board reference uses an AT24C04N;

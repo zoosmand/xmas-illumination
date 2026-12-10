@@ -72,7 +72,6 @@ The following hardware details remain to be established:
 - DMA channel mapping.
 - EEPROM I²C address.
 - EEPROM write-protection configuration.
-- Available UART interface.
 - Exact WS2812 revision.
 - Actual AMS1117 output voltage.
 
@@ -607,8 +606,10 @@ connects those commands to bounded reads and `ScenarioUpdater` is described in
 and durable backup workflow are described in
 [`scenario-uploader.md`](scenario-uploader.md).
 
-UART pin assignment, peripheral transport, player/loader activation, and
-production integration are not part of the initial hardware bring-up.
+The upload UART pin assignment is confirmed as default-mapped USART1 on PA9
+(TX, Header 1 pin 15) and PA10 (RX, Header 1 pin 14), using 3.3 V logic. The
+peripheral transport, player/loader activation, and production integration
+remain separate work.
 
 ## 18. Host-side simulator
 
@@ -792,7 +793,7 @@ Do not proceed to complex application functionality before establishing reliable
 - Identify EEPROM I²C connections.
 - Identify the WS2812 DATA connection.
 - Identify the button GPIO.
-- Identify available UART pins.
+- Identify available UART pins. Confirmed: USART1 PA9/PA10 on Header 1.
 - Confirm supply voltages.
 - Establish debugger communication.
 - Back up original firmware where readout protection permits.

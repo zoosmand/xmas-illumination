@@ -35,6 +35,15 @@
 #define BOARD_BUTTON_USE_INTERNAL_PULL_UP   true
 #define BOARD_BUTTON_DEBOUNCE_MS            20U
 
+/* Confirmed exposed USART1 upload transport pins; transport is not enabled. */
+#define BOARD_UPLOAD_USART                  USART1
+#define BOARD_UPLOAD_USART_CLOCK            RCC_APB2ENR_USART1EN
+#define BOARD_UPLOAD_USART_GPIO             GPIOA
+#define BOARD_UPLOAD_USART_GPIO_CLOCK       RCC_APB2ENR_IOPAEN
+#define BOARD_UPLOAD_USART_TX_PIN            9U
+#define BOARD_UPLOAD_USART_RX_PIN           10U
+#define BOARD_UPLOAD_USART_BAUD             115200U
+
 #define BOARD_SCENARIO_LOAD_MAX_ATTEMPTS    3U
 #define BOARD_SCENARIO_STORAGE_RETRY_MS     5000U
 

@@ -119,7 +119,8 @@ Unsafe constructions include:
 If no genuinely varying epoch input is available, the integration must say so
 and rely on RX flushing plus a new host handshake rather than claiming
 cross-reset token separation. The exact STM32 input collection remains deferred
-until UART pin assignment and the command-lifecycle integration are confirmed.
+until the confirmed USART1 PA9/PA10 transport and command lifecycle are
+integrated.
 
 Responses contain a pointer into one of these retained buffers or into a fixed
 16-byte response buffer. The pointer remains valid until the next

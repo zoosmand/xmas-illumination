@@ -95,6 +95,8 @@ typedef struct
     uint8_t responsePayload[UPLOAD_COMMAND_STATUS_SIZE];
     /** @brief Monotonic device-issued session token counter. */
     uint64_t sessionCounter;
+    /** @brief Whether any device session token has been issued. */
+    bool sessionTokenIssued;
     /** @brief Whether updater fields describe the active/terminal session. */
     bool updaterActive;
     /** @brief Whether backup confirmation crossed the write boundary. */
@@ -121,6 +123,19 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
                         uint8_t *backupFrame, uint16_t backupFrameLength,
                         uint8_t requiredPixelCount, uint8_t maxAttempts,
                         uint64_t sessionSeed);
+
+/**
+ * @brief Install a nonzero production seed before the first session token.
+ *
+ * This supports boot-time initialization with seed zero followed by timing
+ * sampling when the first valid transport frame arrives. The seed can be set
+ * only while idle and before any accepted stage has issued a token.
+ * @param command (UploadCommand_TypeDef*) Initialized command state.
+ * @param sessionSeed (uint64_t) Nonzero epoch-varying high-bit seed.
+ * @retval (bool) true when the seed was installed.
+ */
+bool UploadCommand_SetSessionSeed(UploadCommand_TypeDef *command,
+                                  uint64_t sessionSeed);
 
 /**
  * @brief Handle one complete decoded request without a storage operation.

@@ -88,6 +88,7 @@ static void uploadCommand_IssueSessionToken(UploadCommand_TypeDef *command)
 {
     uint8_t index;
 
+    command->sessionTokenIssued = true;
     ++command->sessionCounter;
     if (command->sessionCounter == 0U) {
         ++command->sessionCounter;
@@ -163,6 +164,19 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
     command->storageStatus = STORAGE_STATUS_OK;
     command->imageStatus = SCENARIO_IMAGE_STATUS_OK;
     command->state = UPLOAD_COMMAND_STATE_IDLE;
+}
+
+bool UploadCommand_SetSessionSeed(UploadCommand_TypeDef *command,
+                                  uint64_t sessionSeed)
+{
+    if (command == NULL || command->sourceFrame == NULL
+        || command->backupFrame == NULL || sessionSeed == 0U
+        || command->state != UPLOAD_COMMAND_STATE_IDLE
+        || command->sessionTokenIssued) {
+        return false;
+    }
+    command->sessionCounter = sessionSeed;
+    return true;
 }
 
 bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,

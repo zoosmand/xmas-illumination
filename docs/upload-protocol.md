@@ -146,8 +146,12 @@ session token. It echoes the token in `BACKUP_READY` and `UPDATE_STATUS`, and ac
 `STAGE_IMAGE` receives a new token, so a delayed confirmation from the earlier
 session cannot authorize it even when the EEPROM backup CRC is unchanged.
 
-The counter is monotonic for one command-processor lifetime. Initialization
-accepts a seed. Production reserves its low 32 bits for within-epoch sessions
+The counter is monotonic for one command-processor lifetime. Production may
+initialize the processor with seed zero, retain the first CRC-valid frame,
+sample first-frame timing, install a nonzero seed with
+`UploadCommand_SetSessionSeed()`, and only then handle that frame. Reseeding is
+permanently disabled after the first token is issued. Production reserves the
+seed's low 32 bits for within-epoch sessions
 and places a mixed, boot/transport-varying `epochTag` in the high 32 bits; this
 keeps token ranges disjoint for up to 2^32 sessions when tags differ. Nearby
 low-valued seeds are unsafe because their incremented ranges overlap. Reset

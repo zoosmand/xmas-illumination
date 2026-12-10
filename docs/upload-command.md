@@ -25,8 +25,8 @@ A valid `STAGE_IMAGE` is copied into retained storage before the protocol parser
 frame can be released. Its incoming eight-byte host attempt nonce must be
 nonzero, but it is not the write authorization value. After image validation,
 the processor increments its caller-seeded 64-bit session counter and replaces
-the source prefix with that device-issued little-endian token. The same token is copied to
-the backup frame and must be echoed by `CONFIRM_BACKUP`. A duplicated old stage
+the source prefix with that device-issued little-endian token. The same token is
+copied to the backup frame and must be echoed by `CONFIRM_BACKUP`. A duplicated old stage
 request therefore receives a new token, and its old confirmation cannot pass
 the current gate. The updater receives only the 512-byte image portions.
 
@@ -57,6 +57,25 @@ an operator-driven EEPROM uploader is many orders of magnitude below that
 limit. Production must reject or remap a zero `sessionSeed`; seed zero remains
 reserved for deterministic tests and simulators.
 
+Because first-frame timing is not available during ordinary boot-time
+initialization, transport integration uses this sequence:
+
+1. Call `UploadCommand_Init()` with seed zero, but do not pass decoded requests
+   to the command processor yet.
+2. Retain the first complete frame after the protocol parser has validated its
+   framing and CRC.
+3. Sample the free-running timing inputs immediately after that validation.
+4. Construct a nonzero high-bit seed as described below and call
+   `UploadCommand_SetSessionSeed()`.
+5. Only after reseeding succeeds, pass the retained frame to
+   `UploadCommand_Handle()` and then release it from the parser.
+
+The reseed API accepts only a nonzero value while the processor is `IDLE` and no
+session token has ever been issued. Once an accepted `STAGE_IMAGE` issues a
+token, reseeding remains disabled across pre-write abort, completion, terminal
+error, and terminal reset. This prevents a reconnect from reusing an earlier
+token range during the same processor lifetime.
+
 `epochTag` should be produced by non-cryptographically mixing inputs with these
 distinct roles:
 
@@ -71,10 +90,24 @@ distinct roles:
 - **Optional measured jitter:** a separately reviewed clock-jitter measurement
   may add diversity if it is bounded and does not block startup.
 
-A small avalanche mixer or hash should spread low-bit timing differences across
-the 32-bit tag before it is placed in the seed's high half. This is collision
-reduction, not cryptographic randomness. The integration must not describe the
-token as secret, unpredictable, or authenticating.
+Use the MurmurHash3 `fmix32` finalizer after combining inputs and before placing
+the tag in the seed's high half:
+
+```text
+h ^= h >> 16
+h *= 0x85ebca6b
+h ^= h >> 13
+h *= 0xc2b2ae35
+h ^= h >> 16
+```
+
+The caller must first combine distinct inputs deliberately; a plain XOR can
+cancel correlated or identical bits. `fmix32` is useful when combining inputs
+and when narrowing wider or correlated measurements to 32 bits. Disjoint token
+ranges require different tags, not mixing by itself. For independently varying,
+well-mixed 32-bit tags, two given epochs collide with probability about 2^-32.
+This is collision reduction, not cryptographic randomness. The integration must
+not describe the token as secret, unpredictable, or authenticating.
 
 Unsafe constructions include:
 

@@ -309,6 +309,7 @@ static void testBackupGateRetransmissionAndCompleteUpdate(void)
                                 NULL, 0U, &response));
     assert(response.type == UPLOAD_PROTOCOL_TYPE_ACK);
     assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+    assert(!UploadCommand_SetSessionSeed(&command, 0x2222000000000000ULL));
 }
 
 static void testAbortBeforeWrites(void)
@@ -513,12 +514,18 @@ static void testSessionSeedChangesFirstDeviceToken(void)
 
     makeStagePayload(stage);
     UploadCommand_Init(&first, &storage, firstSource, sizeof(firstSource),
-                       firstBackup, sizeof(firstBackup), 16U, 2U,
-                       0x0102030405060708ULL);
+                       firstBackup, sizeof(firstBackup), 16U, 2U, 0U);
+    assert(!UploadCommand_SetSessionSeed(&first, 0U));
+    assert(UploadCommand_SetSessionSeed(&first, 0x0102030405060708ULL));
     assert(!UploadCommand_Handle(&first, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
                                  60U, stage, sizeof(stage), &response));
     assert(memcmp(firstSource, "\x09\x07\x06\x05\x04\x03\x02\x01",
                   UPLOAD_COMMAND_NONCE_SIZE) == 0);
+    assert(!UploadCommand_SetSessionSeed(&first, 0x2222000000000000ULL));
+    assert(UploadCommand_Handle(&first, UPLOAD_PROTOCOL_TYPE_ABORT, 63U,
+                                NULL, 0U, &response));
+    assert(first.state == UPLOAD_COMMAND_STATE_IDLE);
+    assert(!UploadCommand_SetSessionSeed(&first, 0x3333000000000000ULL));
 
     UploadCommand_Init(&second, &storage, secondSource, sizeof(secondSource),
                        secondBackup, sizeof(secondBackup), 16U, 2U,
@@ -552,6 +559,7 @@ static void testInvalidRequestsAndConfiguration(void)
     UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
                        sourceFrame, sizeof(sourceFrame), 16U, 2U, 0U);
     assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
+    assert(!UploadCommand_SetSessionSeed(&command, 0x1234000000000000ULL));
     assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 1U,
                                  NULL, 0U, &response));
 

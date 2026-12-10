@@ -19,7 +19,8 @@ change scenario ownership, or enable EEPROM writes. Normal `main` does not call
 
 The PA10 pull-up is required because the board has no external RX bias. UART idle
 is HIGH; leaving an unplugged RX pin floating would create false start bits and
-framing noise.
+framing noise. PA9/PA10 `GPIOA_CRH` read-modify-writes preserve PRIMASK so the
+PA8 WS2812 stop ISR cannot be overwritten by a stale shared-register snapshot.
 
 At 72 MHz PCLK2 the calculated BRR is `0x0271`. At the 8 MHz HSI fallback it is
 `0x0045`. Initialization fails instead of programming an unrepresentable or
@@ -110,10 +111,13 @@ Normal firmware initializes this transport and cooperatively joins it to
 `UploadProtocolParser` and `UploadCommand`. Each main-loop call consumes at most
 64 RX bytes, performs at most one command storage operation, and sends response
 frames in at most 127-byte chunks after the preceding chunk reaches hardware
-transmission complete. Incomplete frames reset after 20 ms between bytes;
-transport errors also reset parser assembly.
+transmission complete. An incomplete frame resets after 20 ms only on a pass
+that consumes no already-buffered RX byte, so a delayed main loop cannot expire
+bytes that arrived on time. Transport errors also reset parser assembly.
 
 The production command processor advertises no update capability and rejects
-`STAGE_IMAGE` before backup or updater work. EEPROM access through XMUP is
+`STAGE_IMAGE` before backup or updater work. If a stage arrives while another
+command is active, it receives the normal `INVALID_STATE` response even though
+first-stage reseeding is not currently allowed. EEPROM access through XMUP is
 therefore read-only. Write-enabled player/loader ownership and activation remain
 a separate explicitly authorized step.

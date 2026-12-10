@@ -9,7 +9,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** @brief Initialize read-only XMUP framing, commands, and USART1. */
+/**
+ * @brief Initialize read-only XMUP framing, commands, and USART1.
+ * Eeprom_InitReadOnly() must have installed the global read transport first.
+ */
 bool UploadService_Init(void);
 
 /**

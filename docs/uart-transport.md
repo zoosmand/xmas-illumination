@@ -1,0 +1,88 @@
+# USART1 upload byte transport
+
+## Scope
+
+`Core/Src/upload_usart1.c` provides the hardware byte transport for the
+confirmed PA9/PA10 XMUP interface. It does not parse XMUP, run upload commands,
+change scenario ownership, or enable EEPROM writes. Normal `main` does not call
+`UploadUsart1_Init()` yet.
+
+## Configuration
+
+- USART1, default mapping (`USART1_REMAP` clear)
+- PA9 alternate-function push-pull TX
+- PA10 input with the STM32 internal pull-up
+- 115200 baud, 8 data bits, no parity, one stop bit
+- no hardware flow control
+- runtime PCLK2 divisor calculation
+- interrupt priority 3, below WS2812 DMA priority 2
+
+The PA10 pull-up is required because the board has no external RX bias. UART idle
+is HIGH; leaving an unplugged RX pin floating would create false start bits and
+framing noise.
+
+At 72 MHz PCLK2 the calculated BRR is `0x0271`. At the 8 MHz HSI fallback it is
+`0x0045`. Initialization fails instead of programming an unrepresentable or
+zero divisor.
+
+## Cooperative API
+
+`UploadUsart1_ReadByte()` removes at most one received byte and never waits.
+`UploadUsart1_Write()` queues only the bytes that immediately fit and returns
+the accepted count. A short write latches `TX_OVERFLOW`; the caller retains and
+retries the unaccepted suffix. `UploadUsart1_IsTxIdle()` becomes true only after
+the software queue is empty and the USART transmission-complete flag shows that
+the final stop bit left PA9.
+
+RX and TX each use a 128-byte static ring with 127 usable bytes. The queues are
+single-producer/single-consumer:
+
+| Queue | Producer | Consumer |
+|---|---|---|
+| RX | USART1 ISR | cooperative main loop |
+| TX | cooperative main loop | USART1 ISR |
+
+The ISR processes at most one received/error data-register read and at most one
+transmit-register write per invocation. It contains no wait loop.
+
+## Errors
+
+The transport latches these flags until `UploadUsart1_TakeErrors()` atomically
+returns and clears them:
+
+- parity;
+- framing;
+- noise;
+- hardware overrun;
+- RX queue overflow;
+- TX queue overflow/short write.
+
+A byte accompanied by a hardware receive error is discarded. On RX queue
+fullness, the newly arrived byte is discarded and overflow is latched. Future
+XMUP integration must treat any transport error as stream corruption: release
+or reset incomplete parser state, drain to a quiet boundary, and require a
+fresh complete frame rather than authorizing from partial bytes.
+
+## Electrical and hot-plug rules
+
+Connect common ground first, then adapter RX/TX. The adapter TX connected to
+PA10 must use 3.3 V logic. Keep the existing conservative prohibition on 5 V TX
+and RS-232 levels even though PA9/PA10 are listed as 5 V-tolerant MCU I/Os. The
+adapter VCC pin remains disconnected. An optional approximately 1 kOhm series
+resistor between adapter TX and PA10 can limit hot-plug or mis-wiring current
+without affecting 115200-baud operation.
+
+PA9/PA10 are also used by the STM32F1 ROM USART1 bootloader when BOOT0 is HIGH.
+If BOOT0 is accidentally left HIGH, XMUP requests time out because the ROM
+bootloader, not this firmware, owns the pins. The same wiring can support an
+explicitly requested recovery-flashing workflow, but that is not part of XMUP.
+
+When repeating debugger GPIO procedures, keep each halt below the watchdog
+window unless `DBGMCU_CR.DBG_IWDG_STOP` has deliberately been configured.
+
+## Deferred integration
+
+A later issue must initialize this transport, feed bytes to
+`UploadProtocolParser`, serialize responses cooperatively across short writes,
+and coordinate player/loader ownership. EEPROM writes remain disabled until a
+separate explicitly authorized activation step.

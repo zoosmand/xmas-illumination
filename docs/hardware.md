@@ -132,10 +132,10 @@ not assume either value. USART1 DMA TX/RX requests map to DMA1 channels 4 and 5,
 which do not conflict with the WS2812 DMA1 channel 2 assignment, but the driver
 architecture remains a separate issue.
 
-The pin assignment and unloaded electrical behavior are confirmed. End-to-end
-communication with a physically connected 3.3 V USB-UART adapter remains part
-of the future transport-driver target test; no production UART peripheral code
-is linked yet.
+The pin assignment and unloaded electrical behavior are confirmed. The bounded
+USART1 driver configures PA10 with the internal pull-up required for idle HIGH,
+but normal `main` does not initialize it yet. End-to-end communication with a
+physically connected 3.3 V USB-UART adapter remains part of transport integration.
 
 ## EEPROM bus
 

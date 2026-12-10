@@ -103,8 +103,8 @@ The command layer must require explicit operator intent before receiving an
 upload and again before continuing past `BACKUP_READY`. It may impose a host or
 operator timeout while paused and abandon the updater without cleanup: no write
 has occurred at `BACKUP_READY`, so the EEPROM and verified RAM backup remain
-unchanged. USART1 PA9/PA10 is the confirmed transport assignment; the UART
-driver and production lifecycle integration remain separate work.
+unchanged. USART1 PA9/PA10 and its bounded byte driver are available; protocol
+coordination and production lifecycle integration remain separate work.
 
 ## Tests
 

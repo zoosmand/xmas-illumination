@@ -34,8 +34,11 @@ retries the unaccepted suffix. `UploadUsart1_IsTxIdle()` becomes true only after
 the software queue is empty and the USART transmission-complete flag shows that
 the final stop bit left PA9.
 
-RX and TX each use a 128-byte static ring with 127 usable bytes. The queues are
-single-producer/single-consumer:
+RX uses a 1,024-byte static ring with 1,023 usable bytes; TX uses a 128-byte
+ring with 127 usable bytes. The RX capacity covers one maximum 533-byte XMUP
+frame plus 490 bytes of scheduling margin, approximately 89 ms at 115200 baud.
+The queues are single-producer/single-consumer and use C11 compiler fences when
+publishing indices between main and interrupt context:
 
 | Queue | Producer | Consumer |
 |---|---|---|
@@ -57,11 +60,12 @@ returns and clears them:
 - RX queue overflow;
 - TX queue overflow/short write.
 
-A byte accompanied by a hardware receive error is discarded. On RX queue
-fullness, the newly arrived byte is discarded and overflow is latched. Future
-XMUP integration must treat any transport error as stream corruption: release
-or reset incomplete parser state, drain to a quiet boundary, and require a
-fresh complete frame rather than authorizing from partial bytes.
+A byte accompanied by a hardware receive error is discarded, including the
+otherwise valid byte present in DR when overrun is reported; the stream is
+already incomplete and must resynchronize. On RX queue fullness, the newly
+arrived byte is discarded and overflow is latched. XMUP integration treats any
+transport error as stream corruption by resetting incomplete parser state and
+requiring a fresh complete frame rather than authorizing from partial bytes.
 
 ## Electrical and hot-plug rules
 
@@ -100,10 +104,16 @@ core resumed. No EEPROM operation occurred. Evidence is retained outside the
 repository under
 `issue-72-usart-connectivity-20261210-121401/`.
 
-## Deferred integration
+## Read-only XMUP integration
 
-Physical bidirectional byte connectivity is confirmed. A later issue must
-initialize this transport in normal firmware, feed bytes to
-`UploadProtocolParser`, serialize responses cooperatively across short writes,
-and coordinate player/loader ownership. EEPROM writes remain disabled until a
-separate explicitly authorized activation step.
+Normal firmware initializes this transport and cooperatively joins it to
+`UploadProtocolParser` and `UploadCommand`. Each main-loop call consumes at most
+64 RX bytes, performs at most one command storage operation, and sends response
+frames in at most 127-byte chunks after the preceding chunk reaches hardware
+transmission complete. Incomplete frames reset after 20 ms between bytes;
+transport errors also reset parser assembly.
+
+The production command processor advertises no update capability and rejects
+`STAGE_IMAGE` before backup or updater work. EEPROM access through XMUP is
+therefore read-only. Write-enabled player/loader ownership and activation remain
+a separate explicitly authorized step.

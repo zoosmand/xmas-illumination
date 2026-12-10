@@ -109,7 +109,7 @@ static void initCommand(UploadCommand_TypeDef *command,
 
     UploadCommand_Init(command, &storage, sourceFrame,
                        UPLOAD_COMMAND_FRAME_BUFFER_SIZE, backupFrame,
-                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U);
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U, true);
     assert(command->state == UPLOAD_COMMAND_STATE_IDLE);
 }
 
@@ -180,6 +180,32 @@ static void testInfoAndStatus(void)
     for (uint8_t index = 8U; index < 16U; ++index) {
         assert(response.payload[index] == 0U);
     }
+    assert(fake.operationCount == 0U);
+}
+
+static void testUpdatesDisabledCapabilityAndStageRejection(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+
+    UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
+                       backupFrame, sizeof(backupFrame), 16U, 2U, 0U, false);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 6U,
+                                NULL, 0U, &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_INFO);
+    assert(response.payload[1] == 0U);
+    makeStagePayload(stage);
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                7U, stage, sizeof(stage), &response));
+    assert(response.type == UPLOAD_PROTOCOL_TYPE_ERROR);
+    assert(response.payload[0] == UPLOAD_COMMAND_ERROR_UPDATE_DISABLED);
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+    assert(!command.sessionTokenIssued);
     assert(fake.operationCount == 0U);
 }
 
@@ -514,7 +540,7 @@ static void testSessionSeedChangesFirstDeviceToken(void)
 
     makeStagePayload(stage);
     UploadCommand_Init(&first, &storage, firstSource, sizeof(firstSource),
-                       firstBackup, sizeof(firstBackup), 16U, 2U, 0U);
+                       firstBackup, sizeof(firstBackup), 16U, 2U, 0U, true);
     assert(!UploadCommand_SetSessionSeed(&first, 0U));
     assert(UploadCommand_SetSessionSeed(&first, 0x0102030405060708ULL));
     assert(!UploadCommand_Handle(&first, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
@@ -529,7 +555,7 @@ static void testSessionSeedChangesFirstDeviceToken(void)
 
     UploadCommand_Init(&second, &storage, secondSource, sizeof(secondSource),
                        secondBackup, sizeof(secondBackup), 16U, 2U,
-                       0x1112131415161718ULL);
+                       0x1112131415161718ULL, true);
     assert(!UploadCommand_Handle(&second, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
                                  61U, stage, sizeof(stage), &response));
     assert(memcmp(firstSource, secondSource,
@@ -537,7 +563,7 @@ static void testSessionSeedChangesFirstDeviceToken(void)
 
     UploadCommand_Init(&wrapped, &storage, wrappedSource,
                        sizeof(wrappedSource), wrappedBackup,
-                       sizeof(wrappedBackup), 16U, 2U, UINT64_MAX);
+                       sizeof(wrappedBackup), 16U, 2U, UINT64_MAX, true);
     assert(!UploadCommand_Handle(&wrapped, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
                                  62U, stage, sizeof(stage), &response));
     assert(wrappedSource[0] == 1U);
@@ -557,7 +583,7 @@ static void testInvalidRequestsAndConfiguration(void)
     Storage_InterfaceTypeDef storage = initFake(&fake);
 
     UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
-                       sourceFrame, sizeof(sourceFrame), 16U, 2U, 0U);
+                       sourceFrame, sizeof(sourceFrame), 16U, 2U, 0U, true);
     assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
     assert(!UploadCommand_SetSessionSeed(&command, 0x1234000000000000ULL));
     assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 1U,
@@ -565,7 +591,7 @@ static void testInvalidRequestsAndConfiguration(void)
 
     UploadCommand_Init(&command, &storage, overlapping,
                        UPLOAD_COMMAND_FRAME_BUFFER_SIZE, &overlapping[100],
-                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U);
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U, true);
     assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
 
     initCommand(&command, &fake, sourceFrame, backupFrame);
@@ -582,6 +608,7 @@ static void testInvalidRequestsAndConfiguration(void)
 int main(void)
 {
     testInfoAndStatus();
+    testUpdatesDisabledCapabilityAndStageRejection();
     testCooperativeImageRead();
     testBackupGateRetransmissionAndCompleteUpdate();
     testAbortBeforeWrites();

@@ -3,11 +3,11 @@
 ## Status and safety boundary
 
 `tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.
-It is ready for protocol and fake-transport testing, but the normal firmware
-still contains no UART command integration or EEPROM-write path. The selected
-target interface is 3.3 V USART1 on PA9/PA10 as documented in `hardware.md`,
-and its bounded byte driver is implemented but inactive. Target use still
-requires protocol and lifecycle integration.
+Normal firmware serves read-only XMUP over the confirmed 3.3 V USART1 PA9/PA10
+interface. `info`, `status`, `abort`, and `read` operate on the target. EEPROM
+updates remain disabled: `INFO` capability bit 0 is clear, the device rejects
+`STAGE_IMAGE` before updater work, and the host checks the capability before
+sending a stage request or publishing a backup.
 
 The tool never bypasses the device's backup gate. Upload requires the explicit
 `--authorize-write` option, and target EEPROM access still requires separate

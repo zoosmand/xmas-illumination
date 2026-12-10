@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define UPLOAD_USART1_RX_BUFFER_SIZE 128U
+#define UPLOAD_USART1_RX_BUFFER_SIZE 1024U
 #define UPLOAD_USART1_TX_BUFFER_SIZE 128U
 
 typedef enum
@@ -26,7 +26,10 @@ typedef enum
 /** @brief Initialize PA9/PA10 and interrupt-driven USART1. */
 bool UploadUsart1_Init(void);
 
-/** @brief Disable USART1, its interrupt, and restore PA9/PA10 as floating inputs. */
+/**
+ * @brief Disable USART1, its interrupt, and restore PA9/PA10 as floating inputs.
+ * Call only after UploadUsart1_IsTxIdle() when final-byte completion matters.
+ */
 void UploadUsart1_Deinit(void);
 
 /** @brief Remove one received byte without waiting. */

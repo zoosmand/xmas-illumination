@@ -92,7 +92,7 @@ The version-1 `INFO` payload is eight bytes:
 | Offset | Size | Meaning |
 |---:|---:|---|
 | 0 | 1 | Protocol version (`1`) |
-| 1 | 1 | Capability flags; bit 0 means backup-gated update supported |
+| 1 | 1 | Capability flags; bit 0 means backup-gated update supported. Normal read-only firmware reports zero |
 | 2 | 2 | Maximum payload (`520`) |
 | 4 | 2 | EEPROM image size (`512`) |
 | 6 | 2 | Reserved, zero |
@@ -134,6 +134,7 @@ Command-layer state values are:
 | `7` | backup CRC mismatch |
 | `8` | storage failure |
 | `9` | command-processor configuration failure |
+| `10` | EEPROM updates disabled by the integration |
 
 ## Update session binding
 

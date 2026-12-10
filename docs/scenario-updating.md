@@ -1,9 +1,10 @@
 # Cooperative scenario image updating
 
 `ScenarioUpdater` is the portable, fixed-allocation core for safely installing a
-compiled 512-byte image into EEPROM. It implements the format's marker-last
-ordering but is not connected to the normal firmware or to a UART protocol yet.
-Normal production scenario loading remains structurally read-only.
+compiled 512-byte image into EEPROM. Normal firmware links it through a
+read-only XMUP command service, but an explicit capability gate rejects staging
+before updater work and no EEPROM write callback is reachable. Normal scenario
+loading and upload access remain structurally read-only.
 
 ## Ownership and memory
 
@@ -103,8 +104,8 @@ The command layer must require explicit operator intent before receiving an
 upload and again before continuing past `BACKUP_READY`. It may impose a host or
 operator timeout while paused and abandon the updater without cleanup: no write
 has occurred at `BACKUP_READY`, so the EEPROM and verified RAM backup remain
-unchanged. USART1 PA9/PA10 and its bounded byte driver are available; protocol
-coordination and production lifecycle integration remain separate work.
+unchanged. USART1 PA9/PA10 now provides read-only protocol coordination;
+production write lifecycle integration remains separate authorized work.
 
 ## Tests
 

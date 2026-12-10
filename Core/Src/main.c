@@ -18,6 +18,7 @@
 #include "scenario_vm.h"
 #include "scenario_ws2812.h"
 #include "system_clock.h"
+#include "upload_service.h"
 #include "watchdog.h"
 #include "ws2812.h"
 
@@ -45,6 +46,7 @@ int main(void)
     Heartbeat_Init(&heartbeat, nowMs);
     Eeprom_InitReadOnly(&scenarioStorage,
                         EepromI2C1_GetReadOnlyTransport());
+    (void)UploadService_Init();
     ScenarioLoader_Init(&scenarioLoader, &scenarioStorage, scenarioImageCache,
                         sizeof(scenarioImageCache), BOARD_WS2812_PIXEL_COUNT,
                         BOARD_SCENARIO_LOAD_MAX_ATTEMPTS);
@@ -73,6 +75,7 @@ int main(void)
             BOARD_HEARTBEAT_GPIO->BRR = bit;
         }
 
+        UploadService_Process(nowMs);
         WS2812_Process(nowMs);
         {
             ScenarioLoaderStatus_TypeDef loaderStatus

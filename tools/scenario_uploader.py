@@ -69,6 +69,7 @@ ERROR_NAMES = {
     7: "backup CRC mismatch",
     8: "storage failure",
     9: "configuration failure",
+    10: "EEPROM updates disabled",
 }
 
 
@@ -350,6 +351,9 @@ class UploadClient:
             )
         if backup_path.exists():
             raise UploadError(f"backup already exists: {backup_path}")
+        info = self.get_info()
+        if (info["flags"] & 1) == 0:
+            raise UploadError("device does not support EEPROM updates")
         host_nonce = b"\x00" * 8
         while host_nonce == b"\x00" * 8:
             host_nonce = secrets.token_bytes(8)

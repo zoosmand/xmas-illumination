@@ -129,7 +129,7 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
                         uint8_t *sourceFrame, uint16_t sourceFrameLength,
                         uint8_t *backupFrame, uint16_t backupFrameLength,
                         uint8_t requiredPixelCount, uint8_t maxAttempts,
-                        uint64_t sessionSeed)
+                        uint64_t sessionSeed, bool updatesEnabled)
 {
     if (command == NULL) {
         return;
@@ -157,6 +157,7 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
 
     command->storage = *storage;
     command->sessionCounter = sessionSeed;
+    command->updatesEnabled = updatesEnabled;
     command->sourceFrame = sourceFrame;
     command->backupFrame = backupFrame;
     command->requiredPixelCount = requiredPixelCount;
@@ -205,7 +206,7 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
         }
         memset(command->responsePayload, 0, 8U);
         command->responsePayload[0] = UPLOAD_PROTOCOL_VERSION;
-        command->responsePayload[1] = 1U;
+        command->responsePayload[1] = command->updatesEnabled ? 1U : 0U;
         command->responsePayload[2] = (uint8_t)UPLOAD_PROTOCOL_MAX_PAYLOAD;
         command->responsePayload[3]
             = (uint8_t)(UPLOAD_PROTOCOL_MAX_PAYLOAD >> 8U);
@@ -247,6 +248,10 @@ bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
         if (command->state != UPLOAD_COMMAND_STATE_IDLE) {
             return uploadCommand_SetError(command, response, sequence, type,
                                           UPLOAD_COMMAND_ERROR_INVALID_STATE);
+        }
+        if (!command->updatesEnabled) {
+            return uploadCommand_SetError(command, response, sequence, type,
+                                          UPLOAD_COMMAND_ERROR_UPDATE_DISABLED);
         }
         if (!uploadCommand_IsNonzeroNonce(payload)) {
             return uploadCommand_SetError(command, response, sequence, type,

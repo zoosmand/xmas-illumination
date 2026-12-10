@@ -608,9 +608,10 @@ and durable backup workflow are described in
 
 The upload UART pin assignment is confirmed as default-mapped USART1 on PA9
 (TX, Header 1 pin 15) and PA10 (RX, Header 1 pin 14), using 3.3 V logic. A
-bounded interrupt-driven byte transport is implemented but not initialized by
-normal firmware. Protocol coordination, player/loader activation, and
-production write integration remain separate work.
+bounded interrupt-driven byte transport and read-only XMUP service are active
+in normal firmware. The command capability gate rejects staging before updater
+work. Player/loader write activation and production EEPROM updates remain
+separate explicitly authorized work.
 
 ## 18. Host-side simulator
 

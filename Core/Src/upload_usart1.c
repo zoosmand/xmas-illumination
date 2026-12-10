@@ -64,11 +64,13 @@ bool UploadUsart1_Init(void)
     (void)RCC->APB2ENR;
     AFIO->MAPR &= ~AFIO_MAPR_USART1_REMAP;
 
-    BOARD_UPLOAD_USART_GPIO->BSRR = 1UL << BOARD_UPLOAD_USART_RX_PIN;
+    BOARD_UPLOAD_USART_GPIO->BSRR =
+        (1UL << BOARD_UPLOAD_USART_TX_PIN)
+        | (1UL << BOARD_UPLOAD_USART_RX_PIN);
     crh = BOARD_UPLOAD_USART_GPIO->CRH;
     crh &= ~((0xFUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
              | (0xFUL << ((BOARD_UPLOAD_USART_RX_PIN - 8U) * 4U)));
-    crh |= (0xAUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
+    crh |= (0x2UL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U))
         | (0x8UL << ((BOARD_UPLOAD_USART_RX_PIN - 8U) * 4U));
     BOARD_UPLOAD_USART_GPIO->CRH = crh;
 
@@ -83,9 +85,12 @@ bool UploadUsart1_Init(void)
 
     NVIC_ClearPendingIRQ(USART1_IRQn);
     NVIC_SetPriority(USART1_IRQn, 3U);
-    NVIC_EnableIRQ(USART1_IRQn);
     BOARD_UPLOAD_USART->CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE
         | USART_CR1_RXNEIE | USART_CR1_PEIE;
+    crh &= ~(0xFUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U));
+    crh |= 0xAUL << ((BOARD_UPLOAD_USART_TX_PIN - 8U) * 4U);
+    BOARD_UPLOAD_USART_GPIO->CRH = crh;
+    NVIC_EnableIRQ(USART1_IRQn);
     return true;
 }
 

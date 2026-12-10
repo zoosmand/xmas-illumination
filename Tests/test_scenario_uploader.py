@@ -27,13 +27,15 @@ class FakeTransport:
                  mismatch_readback: bool = False,
                  fail_update: bool = False,
                  drop_confirm_ack: bool = False,
-                 fail_stage: bool = False) -> None:
+                 fail_stage: bool = False,
+                 update_supported: bool = True) -> None:
         self.eeprom = bytearray(eeprom)
         self.drop_initial_backup = drop_initial_backup
         self.mismatch_readback = mismatch_readback
         self.fail_update = fail_update
         self.drop_confirm_ack = drop_confirm_ack
         self.fail_stage = fail_stage
+        self.update_supported = update_supported
         self.request_parser = uploader.FrameParser()
         self.output = bytearray()
         self.token_counter = 0
@@ -58,7 +60,9 @@ class FakeTransport:
         self.requests.append(frame.type)
         if frame.type == uploader.GET_INFO:
             self._queue(uploader.INFO, frame.sequence,
-                        struct.pack("<BBHHH", 1, 1, 520, 512, 0))
+                        struct.pack("<BBHHH", 1,
+                                    1 if self.update_supported else 0,
+                                    520, 512, 0))
         elif frame.type == uploader.READ_IMAGE:
             image = bytes(self.eeprom)
             if self.mismatch_readback:
@@ -176,6 +180,19 @@ class ScenarioUploaderTests(unittest.TestCase):
         self.assertEqual(client.get_info()["max_payload"], 520)
         with self.assertRaisesRegex(uploader.UploadError, "unsupported type"):
             client.request(0x55, {uploader.ACK})
+
+    def test_upload_rejects_device_without_update_capability(self) -> None:
+        image = valid_image()
+        fake = FakeTransport(bytes(512), update_supported=False)
+        client = uploader.UploadClient(fake, timeout=0.01)
+        with tempfile.TemporaryDirectory() as directory:
+            backup_path = Path(directory) / "backup.bin"
+            with self.assertRaisesRegex(
+                uploader.UploadError, "does not support EEPROM updates"
+            ):
+                client.upload(image, backup_path)
+            self.assertFalse(backup_path.exists())
+        self.assertEqual(fake.requests, [uploader.GET_INFO])
 
     def test_upload_retransmits_backup_and_publishes_before_confirm(self) -> None:
         image = valid_image()

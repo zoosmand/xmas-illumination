@@ -38,7 +38,8 @@ typedef enum
     UPLOAD_COMMAND_ERROR_SESSION_MISMATCH,
     UPLOAD_COMMAND_ERROR_BACKUP_CRC_MISMATCH,
     UPLOAD_COMMAND_ERROR_STORAGE,
-    UPLOAD_COMMAND_ERROR_CONFIGURATION
+    UPLOAD_COMMAND_ERROR_CONFIGURATION,
+    UPLOAD_COMMAND_ERROR_UPDATE_DISABLED
 } UploadCommandError_TypeDef;
 
 /**
@@ -95,6 +96,8 @@ typedef struct
     uint8_t responsePayload[UPLOAD_COMMAND_STATUS_SIZE];
     /** @brief Monotonic device-issued session token counter. */
     uint64_t sessionCounter;
+    /** @brief Whether backup-gated EEPROM updates are enabled. */
+    bool updatesEnabled;
     /** @brief Whether any device session token has been issued. */
     bool sessionTokenIssued;
     /** @brief Whether updater fields describe the active/terminal session. */
@@ -116,13 +119,15 @@ typedef struct
  * @param sessionSeed (uint64_t) Initial device token counter value. Production
  *        integration uses a nonzero epoch-varying high-bit seed; zero is for
  *        deterministic tests and simulators only.
+ * @param updatesEnabled (bool) true only when EEPROM update activation has
+ *        been explicitly authorized by the integration.
  */
 void UploadCommand_Init(UploadCommand_TypeDef *command,
                         const Storage_InterfaceTypeDef *storage,
                         uint8_t *sourceFrame, uint16_t sourceFrameLength,
                         uint8_t *backupFrame, uint16_t backupFrameLength,
                         uint8_t requiredPixelCount, uint8_t maxAttempts,
-                        uint64_t sessionSeed);
+                        uint64_t sessionSeed, bool updatesEnabled);
 
 /**
  * @brief Install a nonzero production seed before the first session token.

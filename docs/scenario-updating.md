@@ -1,10 +1,11 @@
 # Cooperative scenario image updating
 
 `ScenarioUpdater` is the portable, fixed-allocation core for safely installing a
-compiled 512-byte image into EEPROM. Normal firmware links it through a
-read-only XMUP command service, but an explicit capability gate rejects staging
-before updater work and no EEPROM write callback is reachable. Normal scenario
-loading and upload access remain structurally read-only.
+compiled 512-byte image into EEPROM. Production XMUP now enables this core only
+through the explicit host authorization, exact durable backup, device session
+token, backup CRC, stopped-black maintenance, and marker-last gates described
+below. The scenario loader still receives a read-only storage descriptor; only
+the upload service owns the EEPROM write callback.
 
 ## Ownership and memory
 
@@ -82,10 +83,10 @@ The authorized diagnostics used 100 polling attempts; the integration must
 measure its selected bound rather than use the EEPROM driver's much larger
 general default. Watchdog servicing cannot occur inside a blocking callback.
 
-## Future UART uploader
+## Production UART integration
 
-A UART command layer can drive this module without duplicating EEPROM safety
-logic:
+The production UART command layer drives this module without duplicating EEPROM
+safety logic:
 
 1. receive exactly 512 bytes into a dedicated upload buffer;
 2. validate transport framing and checksum;
@@ -100,12 +101,14 @@ logic:
 8. after `COMPLETE`, call `ScenarioLoader_Restart()` and wait for `VALID`;
 9. only then pass the new image view to `ScenarioPlayer_SetImage()`.
 
-The command layer must require explicit operator intent before receiving an
-upload and again before continuing past `BACKUP_READY`. It may impose a host or
+The command layer requires explicit operator intent before receiving an upload
+and again before continuing past `BACKUP_READY`. It may impose a host or
 operator timeout while paused and abandon the updater without cleanup: no write
 has occurred at `BACKUP_READY`, so the EEPROM and verified RAM backup remain
-unchanged. USART1 PA9/PA10 now provides read-only protocol coordination;
-production write lifecycle integration remains separate authorized work.
+unchanged. After confirmation, the service still withholds updater processing
+until `ScenarioPlayer_StopAfterBlack()` completes its transmitted black frame
+and 100 ms hold. On `COMPLETE` or terminal `ERROR`, main restarts the loader;
+normal image validation selects the committed image or the flash fallback.
 
 ## Tests
 

@@ -1,5 +1,5 @@
 /*
- * Cooperative read-only XMUP service over USART1.
+ * Cooperative backup-gated XMUP service over USART1.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -29,6 +29,7 @@ static uint16_t uploadServiceTxLength;
 static uint16_t uploadServiceTxOffset;
 static uint32_t uploadServiceLastByteMs;
 static uint32_t uploadServiceTransportErrors;
+static bool uploadServiceMaintenanceReady;
 static bool uploadServiceInitialized;
 
 static StorageStatus_TypeDef uploadService_WriteProtected(
@@ -131,20 +132,22 @@ static bool uploadService_HandleFrame(uint32_t nowMs)
     return !responseReady || uploadService_QueueResponse(&response);
 }
 
-bool UploadService_Init(void)
+bool UploadService_Init(bool updatesEnabled)
 {
     if (uploadServiceInitialized) {
         return true;
     }
     uploadServiceStorage.read = Eeprom_Read;
-    uploadServiceStorage.write = uploadService_WriteProtected;
+    uploadServiceStorage.write = updatesEnabled
+        ? Eeprom_Write : uploadService_WriteProtected;
     uploadServiceStorage.capacity = EEPROM_FT24C04_CAPACITY;
     UploadProtocolParser_Init(&uploadServiceParser);
     UploadCommand_Init(
         &uploadServiceCommand, &uploadServiceStorage,
         uploadServiceSourceFrame, sizeof(uploadServiceSourceFrame),
         uploadServiceBackupFrame, sizeof(uploadServiceBackupFrame),
-        BOARD_WS2812_PIXEL_COUNT, BOARD_SCENARIO_LOAD_MAX_ATTEMPTS, 0U, false);
+        BOARD_WS2812_PIXEL_COUNT, BOARD_SCENARIO_LOAD_MAX_ATTEMPTS, 0U,
+        updatesEnabled);
     if (uploadServiceCommand.state != UPLOAD_COMMAND_STATE_IDLE) {
         return false;
     }
@@ -155,6 +158,7 @@ bool UploadService_Init(void)
         return false;
     }
     uploadServiceTransportErrors = 0U;
+    uploadServiceMaintenanceReady = false;
     uploadServiceTxLength = 0U;
     uploadServiceTxOffset = 0U;
     uploadServiceInitialized = true;
@@ -200,9 +204,54 @@ void UploadService_Process(uint32_t nowMs)
         UploadProtocolParser_Init(&uploadServiceParser);
     }
 
+    if (uploadServiceCommand.state == UPLOAD_COMMAND_STATE_IDLE) {
+        uploadServiceMaintenanceReady = false;
+    }
+    if (uploadServiceCommand.state == UPLOAD_COMMAND_STATE_UPDATING
+        && !uploadServiceMaintenanceReady) {
+        return;
+    }
     if (UploadCommand_Process(&uploadServiceCommand, &response)) {
         (void)uploadService_QueueResponse(&response);
     }
+}
+
+bool UploadService_RequiresMaintenance(void)
+{
+    return uploadServiceInitialized
+        && uploadServiceCommand.state == UPLOAD_COMMAND_STATE_UPDATING
+        && !uploadServiceMaintenanceReady;
+}
+
+bool UploadService_SetMaintenanceReady(void)
+{
+    if (!uploadServiceInitialized
+        || uploadServiceCommand.state != UPLOAD_COMMAND_STATE_UPDATING
+        || uploadServiceMaintenanceReady) {
+        return false;
+    }
+    uploadServiceMaintenanceReady = true;
+    return true;
+}
+
+bool UploadService_CancelMaintenance(void)
+{
+    if (!uploadServiceInitialized
+        || uploadServiceCommand.state != UPLOAD_COMMAND_STATE_UPDATING
+        || uploadServiceMaintenanceReady) {
+        return false;
+    }
+    uploadServiceCommand.storageStatus = STORAGE_STATUS_IO_ERROR;
+    uploadServiceCommand.updaterActive = false;
+    uploadServiceCommand.state = UPLOAD_COMMAND_STATE_ERROR;
+    return true;
+}
+
+bool UploadService_IsTerminal(void)
+{
+    return uploadServiceInitialized
+        && (uploadServiceCommand.state == UPLOAD_COMMAND_STATE_COMPLETE
+            || uploadServiceCommand.state == UPLOAD_COMMAND_STATE_ERROR);
 }
 
 uint32_t UploadService_GetTransportErrors(void)

@@ -115,9 +115,11 @@ transmission complete. An incomplete frame resets after 20 ms only on a pass
 that consumes no already-buffered RX byte, so a delayed main loop cannot expire
 bytes that arrived on time. Transport errors also reset parser assembly.
 
-The production command processor advertises no update capability and rejects
-`STAGE_IMAGE` before backup or updater work. If a stage arrives while another
-command is active, it receives the normal `INVALID_STATE` response even though
-first-stage reseeding is not currently allowed. EEPROM access through XMUP is
-therefore read-only. Write-enabled player/loader ownership and activation remain
-a separate explicitly authorized step.
+The production command processor advertises backup-gated update capability. If
+a stage arrives while another command is active, it receives the normal
+`INVALID_STATE` response. A valid idle stage performs diversified backup reads
+but cannot write. After `CONFIRM_BACKUP`, command processing remains paused
+until main stops the VM, transmits black, waits for transport completion, and
+holds black for 100 ms. Only then is one bounded updater storage operation
+allowed per main-loop pass. Terminal completion or failure restarts normal
+loader validation before playback resumes.

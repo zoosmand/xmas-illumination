@@ -76,6 +76,15 @@ StorageStatus_TypeDef Eeprom_Read(uint16_t address, uint8_t *data,
     return STORAGE_STATUS_OK;
 }
 
+StorageStatus_TypeDef Eeprom_Write(uint16_t address, const uint8_t *data,
+                                   uint16_t length)
+{
+    (void)address;
+    (void)data;
+    (void)length;
+    return STORAGE_STATUS_WRITE_PROTECTED;
+}
+
 static void enqueueFrame(uint8_t type, uint8_t sequence,
                          const uint8_t *payload, uint16_t payloadLength)
 {
@@ -174,7 +183,7 @@ static void testStageDuringReadGetsInvalidStateThenIdleStageGetsDisabled(void)
 
 int main(void)
 {
-    assert(UploadService_Init());
+    assert(UploadService_Init(false));
     testBufferedFrameSurvivesDelayedMainLoop();
     testStageDuringReadGetsInvalidStateThenIdleStageGetsDisabled();
     return 0;

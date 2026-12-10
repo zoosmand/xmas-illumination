@@ -111,12 +111,14 @@ typedef struct
  * @param backupFrameLength (uint16_t) Accessible backup buffer size.
  * @param requiredPixelCount (uint8_t) Exact target strip pixel count.
  * @param maxAttempts (uint8_t) Storage attempt bound, at least one.
+ * @param sessionSeed (uint64_t) Initial device token counter value.
  */
 void UploadCommand_Init(UploadCommand_TypeDef *command,
                         const Storage_InterfaceTypeDef *storage,
                         uint8_t *sourceFrame, uint16_t sourceFrameLength,
                         uint8_t *backupFrame, uint16_t backupFrameLength,
-                        uint8_t requiredPixelCount, uint8_t maxAttempts);
+                        uint8_t requiredPixelCount, uint8_t maxAttempts,
+                        uint64_t sessionSeed);
 
 /**
  * @brief Handle one complete decoded request without a storage operation.

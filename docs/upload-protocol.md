@@ -139,17 +139,19 @@ The host generates a fresh unpredictable eight-byte attempt nonce for every
 `STAGE_IMAGE`; the standard host tool shall use `secrets.token_bytes(8)`. The
 device rejects an all-zero value, but host nonce history is not the write gate.
 
-After validating the staged image, the device increments a 64-bit counter and
-replaces the retained prefix with that nonzero little-endian device session
-token. It echoes the token in `BACKUP_READY` and `UPDATE_STATUS`, and accepts
+After validating the staged image, the device increments a caller-seeded 64-bit
+counter and replaces the retained prefix with that nonzero little-endian device
+session token. It echoes the token in `BACKUP_READY` and `UPDATE_STATUS`, and accepts
 `CONFIRM_BACKUP` only when it echoes the current token. A delayed duplicate
 `STAGE_IMAGE` receives a new token, so a delayed confirmation from the earlier
 session cannot authorize it even when the EEPROM backup CRC is unchanged.
 
-The counter is monotonic for one command-processor lifetime. Reset discards the
-session and resets the counter; the transport integration must flush RX state on
-reset and require a new host handshake before accepting commands. The token is
-a stale-frame binding value, not an authentication credential. `GET_STATUS`
+The counter is monotonic for one command-processor lifetime. Initialization
+accepts a seed; production integration must vary it for each boot or transport
+epoch. Reset discards the session, and the transport integration must also flush
+RX state and require a new host handshake before accepting commands. A zero seed
+is reserved for deterministic tests. The token is a stale-frame binding value,
+not an authentication credential. `GET_STATUS`
 intentionally exposes it; physical access and explicit operator authorization
 remain separate requirements.
 

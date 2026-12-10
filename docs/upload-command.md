@@ -24,17 +24,20 @@ command-processor lifetime:
 A valid `STAGE_IMAGE` is copied into retained storage before the protocol parser
 frame can be released. Its incoming eight-byte host attempt nonce must be
 nonzero, but it is not the write authorization value. After image validation,
-the processor increments its 64-bit session counter and replaces the source
-prefix with that device-issued little-endian token. The same token is copied to
+the processor increments its caller-seeded 64-bit session counter and replaces
+the source prefix with that device-issued little-endian token. The same token is copied to
 the backup frame and must be echoed by `CONFIRM_BACKUP`. A duplicated old stage
 request therefore receives a new token, and its old confirmation cannot pass
 the current gate. The updater receives only the 512-byte image portions.
 
 The token prevents stale-frame authorization; it is deliberately not an
 authentication mechanism. `GET_STATUS` exposes it so a reconnecting host can
-identify the current session. A processor reset also resets the counter, so a
-production integration must flush transport RX state on reset and require a new
-host handshake before accepting commands.
+identify the current session. `UploadCommand_Init()` accepts the initial counter
+seed. A production integration must provide a value that varies for each boot or
+transport epoch, flush transport RX state on reset, and require a new host
+handshake before accepting commands. Unit tests and deterministic simulators may
+use seed zero. The seed need not be cryptographically secret; it prevents stale
+frames from a prior processor lifetime from reproducing the same early tokens.
 
 Responses contain a pointer into one of these retained buffers or into a fixed
 16-byte response buffer. The pointer remains valid until the next
@@ -93,6 +96,8 @@ The device session counter is not reset by this transition.
 
 A production command layer must additionally:
 
+- derive a boot/transport-epoch-varying 64-bit session seed without treating it
+  as an authentication secret;
 - retain RX bytes while a decoded frame is latched;
 - copy a staged request before `UploadProtocolParser_Release()`;
 - encode each response before the next command call;

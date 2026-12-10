@@ -232,7 +232,7 @@ int main(int argc, char **argv)
     (void)signal(SIGINT, stopSimulator);
     UploadProtocolParser_Init(&parser);
     UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
-                       backupFrame, sizeof(backupFrame), 16U, 3U);
+                       backupFrame, sizeof(backupFrame), 16U, 3U, 0U);
     if (command.state != UPLOAD_COMMAND_STATE_IDLE) {
         fprintf(stderr, "command initialization failed\n");
         return 2;

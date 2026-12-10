@@ -109,7 +109,7 @@ static void initCommand(UploadCommand_TypeDef *command,
 
     UploadCommand_Init(command, &storage, sourceFrame,
                        UPLOAD_COMMAND_FRAME_BUFFER_SIZE, backupFrame,
-                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U);
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U);
     assert(command->state == UPLOAD_COMMAND_STATE_IDLE);
 }
 
@@ -495,6 +495,50 @@ static void testBackupErrorMappingAndTerminalReset(void)
     assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
 }
 
+static void testSessionSeedChangesFirstDeviceToken(void)
+{
+    UploadCommand_TypeDef first;
+    UploadCommand_TypeDef second;
+    UploadCommand_TypeDef wrapped;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    Storage_InterfaceTypeDef storage = initFake(&fake);
+    uint8_t firstSource[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t firstBackup[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t secondSource[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t secondBackup[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t wrappedSource[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t wrappedBackup[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+
+    makeStagePayload(stage);
+    UploadCommand_Init(&first, &storage, firstSource, sizeof(firstSource),
+                       firstBackup, sizeof(firstBackup), 16U, 2U,
+                       0x0102030405060708ULL);
+    assert(!UploadCommand_Handle(&first, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 60U, stage, sizeof(stage), &response));
+    assert(memcmp(firstSource, "\x09\x07\x06\x05\x04\x03\x02\x01",
+                  UPLOAD_COMMAND_NONCE_SIZE) == 0);
+
+    UploadCommand_Init(&second, &storage, secondSource, sizeof(secondSource),
+                       secondBackup, sizeof(secondBackup), 16U, 2U,
+                       0x1112131415161718ULL);
+    assert(!UploadCommand_Handle(&second, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 61U, stage, sizeof(stage), &response));
+    assert(memcmp(firstSource, secondSource,
+                  UPLOAD_COMMAND_NONCE_SIZE) != 0);
+
+    UploadCommand_Init(&wrapped, &storage, wrappedSource,
+                       sizeof(wrappedSource), wrappedBackup,
+                       sizeof(wrappedBackup), 16U, 2U, UINT64_MAX);
+    assert(!UploadCommand_Handle(&wrapped, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 62U, stage, sizeof(stage), &response));
+    assert(wrappedSource[0] == 1U);
+    for (uint8_t index = 1U; index < UPLOAD_COMMAND_NONCE_SIZE; ++index) {
+        assert(wrappedSource[index] == 0U);
+    }
+}
+
 static void testInvalidRequestsAndConfiguration(void)
 {
     UploadCommand_TypeDef command;
@@ -506,14 +550,14 @@ static void testInvalidRequestsAndConfiguration(void)
     Storage_InterfaceTypeDef storage = initFake(&fake);
 
     UploadCommand_Init(&command, &storage, sourceFrame, sizeof(sourceFrame),
-                       sourceFrame, sizeof(sourceFrame), 16U, 2U);
+                       sourceFrame, sizeof(sourceFrame), 16U, 2U, 0U);
     assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
     assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_GET_INFO, 1U,
                                  NULL, 0U, &response));
 
     UploadCommand_Init(&command, &storage, overlapping,
                        UPLOAD_COMMAND_FRAME_BUFFER_SIZE, &overlapping[100],
-                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U);
+                       UPLOAD_COMMAND_FRAME_BUFFER_SIZE, 16U, 2U, 0U);
     assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
 
     initCommand(&command, &fake, sourceFrame, backupFrame);
@@ -536,6 +580,7 @@ int main(void)
     testDeviceIssuedTokenPreventsReplay();
     testInvalidImageAndStorageFailure();
     testBackupErrorMappingAndTerminalReset();
+    testSessionSeedChangesFirstDeviceToken();
     testInvalidRequestsAndConfiguration();
     return 0;
 }

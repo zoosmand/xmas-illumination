@@ -127,7 +127,8 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
                         const Storage_InterfaceTypeDef *storage,
                         uint8_t *sourceFrame, uint16_t sourceFrameLength,
                         uint8_t *backupFrame, uint16_t backupFrameLength,
-                        uint8_t requiredPixelCount, uint8_t maxAttempts)
+                        uint8_t requiredPixelCount, uint8_t maxAttempts,
+                        uint64_t sessionSeed)
 {
     if (command == NULL) {
         return;
@@ -154,6 +155,7 @@ void UploadCommand_Init(UploadCommand_TypeDef *command,
     }
 
     command->storage = *storage;
+    command->sessionCounter = sessionSeed;
     command->sourceFrame = sourceFrame;
     command->backupFrame = backupFrame;
     command->requiredPixelCount = requiredPixelCount;

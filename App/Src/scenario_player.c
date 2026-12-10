@@ -83,6 +83,16 @@ void ScenarioPlayer_UseFallback(ScenarioPlayer_TypeDef *player)
     scenarioPlayer_RequestTransition(player);
 }
 
+void ScenarioPlayer_StopAfterBlack(ScenarioPlayer_TypeDef *player)
+{
+    if (player == NULL || player->state == SCENARIO_PLAYER_STATE_UNINITIALIZED) {
+        return;
+    }
+
+    player->startAfterBlack = false;
+    scenarioPlayer_RequestTransition(player);
+}
+
 ScenarioPlayerState_TypeDef ScenarioPlayer_Process(
     ScenarioPlayer_TypeDef *player, bool pressEvent, uint32_t nowMs)
 {

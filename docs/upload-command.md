@@ -4,15 +4,16 @@
 
 `App/Inc/upload_command.h` and `App/Src/upload_command.c` connect decoded
 version-1 upload frames to bounded EEPROM reads and `ScenarioUpdater`. The module
-contains no STM32 or UART dependency. Normal firmware now uses it through the
-read-only USART1 upload service.
+contains no STM32 or UART dependency. Normal firmware uses it through the
+backup-gated USART1 upload service.
 
-Initialization includes an explicit `updatesEnabled` capability. The production
-service passes `false`: `INFO` clears capability bit 0 and `STAGE_IMAGE` is
-rejected with `UPDATE_DISABLED` before image copying, updater initialization,
-backup reads, or any write boundary. This layer still does not stop or restart
-`ScenarioPlayer` or authorize target EEPROM writes. Write-enabled activation
-must implement the ordering in [`scenario-updating.md`](scenario-updating.md).
+Initialization includes an explicit `updatesEnabled` capability. Activated
+production passes `true`, so `INFO` sets capability bit 0 and a valid
+`STAGE_IMAGE` may begin the exact backup phase. This portable layer still does
+not stop or restart `ScenarioPlayer`; the Core integration pauses updater write
+processing until stopped-black maintenance is ready and restarts the loader at
+a terminal state. The complete ordering is documented in
+[`scenario-updating.md`](scenario-updating.md).
 
 ## Retained buffers
 

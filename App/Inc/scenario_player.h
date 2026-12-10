@@ -82,6 +82,15 @@ void ScenarioPlayer_SetImage(ScenarioPlayer_TypeDef *player,
 void ScenarioPlayer_UseFallback(ScenarioPlayer_TypeDef *player);
 
 /**
+ * @brief Stop execution through a completed 100 ms black transition.
+ *
+ * The selected image/fallback metadata is retained, but the VM remains stopped
+ * after black until SetImage() or UseFallback() requests a new start.
+ * @param player (ScenarioPlayer_TypeDef*) Initialized player.
+ */
+void ScenarioPlayer_StopAfterBlack(ScenarioPlayer_TypeDef *player);
+
+/**
   * @brief Advance one bounded transition or VM service step.
   *
   * For EEPROM images, a press selects the next scenario. For the fallback, a

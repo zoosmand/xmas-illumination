@@ -245,7 +245,9 @@ reads with no mismatch or transfer failure. Issue #38 extended the same
 PRIMASK-preserving EV6_3 protection to one-byte and longer-read tails. A
 read-only matrix of 16,000 reads of lengths 1, 3, 4, and 16 across both EEPROM
 blocks completed with zero status failures, byte mismatches, or interrupt-mask
-preservation failures. Normal production access remains structurally read-only.
+preservation failures. The normal scenario loader remains structurally
+read-only; only the separately gated XMUP maintenance service can reach the
+bounded EEPROM page-write transport.
 
 ## WS2812 strip
 

@@ -70,7 +70,7 @@ host must query status after a lost response before deciding what to send next.
 |---:|---|---|---|
 | `0x01` | `GET_INFO` | empty | Query protocol and device capabilities |
 | `0x02` | `READ_IMAGE` | empty | Request the current raw 512-byte EEPROM image |
-| `0x03` | `STAGE_IMAGE` | 8-byte host nonce + 512-byte image | Validate a proposed image, issue a device session token, then start read-only backup |
+| `0x03` | `STAGE_IMAGE` | 8-byte host nonce + 512-byte image | Validate a proposed image, issue a device session token, then start the no-write backup phase |
 | `0x04` | `CONFIRM_BACKUP` | device token + backup CRC, 12 bytes | Confirm the host durably saved the delivered backup and authorize `ScenarioUpdater_Continue()` |
 | `0x05` | `GET_STATUS` | empty | Query upload/update progress |
 | `0x06` | `ABORT` | empty | Abandon a pre-write operation or acknowledge/reset a terminal state |
@@ -92,7 +92,7 @@ The version-1 `INFO` payload is eight bytes:
 | Offset | Size | Meaning |
 |---:|---:|---|
 | 0 | 1 | Protocol version (`1`) |
-| 1 | 1 | Capability flags; bit 0 means backup-gated update supported. Normal read-only firmware reports zero |
+| 1 | 1 | Capability flags; bit 0 means backup-gated update supported. Activated production reports bit 0 set |
 | 2 | 2 | Maximum payload (`520`) |
 | 4 | 2 | EEPROM image size (`512`) |
 | 6 | 2 | Reserved, zero |

@@ -169,6 +169,33 @@ static void testFallbackPressTogglesOffAndOn(void)
            == SCENARIO_PLAYER_STATE_STARTING_SCENARIO);
 }
 
+static void testStopAfterCompletedBlackHold(void)
+{
+    ScenarioPlayer_TypeDef player;
+    ScenarioVm_TypeDef vm;
+    RgbFramebuffer_TypeDef framebuffer;
+    FakeTransport_TypeDef fake;
+
+    initPlayer(&player, &vm, &framebuffer, &fake);
+    ScenarioPlayer_UseFallback(&player);
+    completeBlackTransition(&player, &fake);
+    ScenarioPlayer_StopAfterBlack(&player);
+    assert(vm.state == SCENARIO_VM_STATE_STOPPED);
+    assert(ScenarioPlayer_Process(&player, false, 500U)
+           == SCENARIO_PLAYER_STATE_STARTING_BLACK);
+    assert(ScenarioPlayer_Process(&player, false, 500U)
+           == SCENARIO_PLAYER_STATE_WAITING_BLACK);
+    fake.busy = false;
+    assert(ScenarioPlayer_Process(&player, false, 500U)
+           == SCENARIO_PLAYER_STATE_HOLDING_BLACK);
+    assert(ScenarioPlayer_Process(&player, false, 599U)
+           == SCENARIO_PLAYER_STATE_HOLDING_BLACK);
+    assert(ScenarioPlayer_Process(&player, false, 600U)
+           == SCENARIO_PLAYER_STATE_STOPPED);
+    assert(player.image == NULL);
+    assert(player.usingFallback);
+}
+
 static void testTransportErrors(void)
 {
     ScenarioPlayer_TypeDef player;
@@ -199,6 +226,7 @@ int main(void)
     testBootBlankSelectionAndWrap();
     testPressDuringActiveFrameWaitsSafely();
     testFallbackPressTogglesOffAndOn();
+    testStopAfterCompletedBlackHold();
     testTransportErrors();
     return 0;
 }

@@ -63,10 +63,11 @@ backup-gated command processor is described in
 host client is documented in
 [`docs/scenario-uploader.md`](docs/scenario-uploader.md). The upload transport
 uses confirmed 3.3 V USART1 pins PA9/PA10 on Header 1. The bounded interrupt
-transport and read-only production XMUP service are documented in
-[`docs/uart-transport.md`](docs/uart-transport.md). EEPROM update capability is
-explicitly disabled; player/loader write ownership and activation remain future
-work requiring separate authorization.
+transport and backup-gated production XMUP service are documented in
+[`docs/uart-transport.md`](docs/uart-transport.md). Explicitly authorized EEPROM
+updates stop playback through a completed 100 ms black transition, preserve an
+exact durable host backup, commit the completion marker last, verify all bytes,
+and reload the validated image before playback resumes.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

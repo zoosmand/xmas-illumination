@@ -35,8 +35,23 @@ static ScenarioLoaderStatus_TypeDef previousLoaderStatus;
 static uint32_t storageErrorStartMs;
 static bool scenarioSourceSelected;
 
+typedef enum
+{
+    UPLOAD_LIFECYCLE_NORMAL = 0,
+    UPLOAD_LIFECYCLE_STOPPING_PLAYER,
+    UPLOAD_LIFECYCLE_UPDATING,
+    UPLOAD_LIFECYCLE_RELOADING
+} UploadLifecycleState_TypeDef;
+
+static UploadLifecycleState_TypeDef uploadLifecycleState;
+
 int main(void)
 {
+    Eeprom_ConfigTypeDef eepromConfig = {
+        BOARD_EEPROM_DEVICE_ADDRESS,
+        BOARD_EEPROM_WRITE_POLL_ATTEMPTS,
+        true
+    };
     uint32_t nowMs;
 
     Board_Init();
@@ -44,10 +59,12 @@ int main(void)
     Button_Init(&button, ButtonGpio_IsPressed(), nowMs,
                 BOARD_BUTTON_DEBOUNCE_MS);
     Heartbeat_Init(&heartbeat, nowMs);
-    Eeprom_InitReadOnly(&scenarioStorage,
-                        EepromI2C1_GetReadOnlyTransport());
-    /* UploadService shares the global read transport installed above. */
-    (void)UploadService_Init();
+    Eeprom_Init(NULL, EepromI2C1_GetTransport(), &eepromConfig);
+    scenarioStorage.read = Eeprom_Read;
+    scenarioStorage.write = NULL;
+    scenarioStorage.capacity = EEPROM_FT24C04_CAPACITY;
+    /* UploadService shares the global transport configured above. */
+    (void)UploadService_Init(true);
     ScenarioLoader_Init(&scenarioLoader, &scenarioStorage, scenarioImageCache,
                         sizeof(scenarioImageCache), BOARD_WS2812_PIXEL_COUNT,
                         BOARD_SCENARIO_LOAD_MAX_ATTEMPTS);
@@ -77,8 +94,21 @@ int main(void)
         }
 
         UploadService_Process(nowMs);
+        if (uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
+            && UploadService_RequiresMaintenance()) {
+            ScenarioPlayer_StopAfterBlack(&scenarioPlayer);
+            uploadLifecycleState = UPLOAD_LIFECYCLE_STOPPING_PLAYER;
+        } else if (uploadLifecycleState == UPLOAD_LIFECYCLE_UPDATING
+                   && UploadService_IsTerminal()) {
+            ScenarioLoader_Restart(&scenarioLoader);
+            previousLoaderStatus = SCENARIO_LOADER_STATUS_UNINITIALIZED;
+            scenarioSourceSelected = false;
+            uploadLifecycleState = UPLOAD_LIFECYCLE_RELOADING;
+        }
+
         WS2812_Process(nowMs);
-        {
+        if (uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
+            || uploadLifecycleState == UPLOAD_LIFECYCLE_RELOADING) {
             ScenarioLoaderStatus_TypeDef loaderStatus
                 = ScenarioLoader_Process(&scenarioLoader);
 
@@ -91,11 +121,13 @@ int main(void)
                     if (image != NULL) {
                         ScenarioPlayer_SetImage(&scenarioPlayer, image);
                         scenarioSourceSelected = true;
+                        uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
                     }
                 } else if (loaderStatus
                            == SCENARIO_LOADER_STATUS_INVALID_IMAGE) {
                     ScenarioPlayer_UseFallback(&scenarioPlayer);
                     scenarioSourceSelected = true;
+                    uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
                 } else if (loaderStatus
                            == SCENARIO_LOADER_STATUS_STORAGE_ERROR) {
                     storageErrorStartMs = nowMs;
@@ -104,6 +136,7 @@ int main(void)
                         ScenarioPlayer_UseFallback(&scenarioPlayer);
                         scenarioSourceSelected = true;
                     }
+                    uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
                 }
             }
 
@@ -115,8 +148,30 @@ int main(void)
             }
         }
 
-        if (scenarioSourceSelected) {
-            (void)ScenarioPlayer_Process(&scenarioPlayer, pressEvent, nowMs);
+        if (scenarioSourceSelected
+            || uploadLifecycleState == UPLOAD_LIFECYCLE_STOPPING_PLAYER
+            || uploadLifecycleState == UPLOAD_LIFECYCLE_UPDATING) {
+            ScenarioPlayerState_TypeDef playerState = ScenarioPlayer_Process(
+                &scenarioPlayer,
+                uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
+                    ? pressEvent : false,
+                nowMs);
+
+            if (uploadLifecycleState == UPLOAD_LIFECYCLE_STOPPING_PLAYER
+                && playerState == SCENARIO_PLAYER_STATE_STOPPED
+                && UploadService_SetMaintenanceReady()) {
+                uploadLifecycleState = UPLOAD_LIFECYCLE_UPDATING;
+            } else if (uploadLifecycleState
+                       == UPLOAD_LIFECYCLE_STOPPING_PLAYER
+                       && (playerState
+                           == SCENARIO_PLAYER_STATE_OUTPUT_UNAVAILABLE
+                           || playerState == SCENARIO_PLAYER_STATE_ERROR)
+                       && UploadService_CancelMaintenance()) {
+                ScenarioLoader_Restart(&scenarioLoader);
+                previousLoaderStatus = SCENARIO_LOADER_STATUS_UNINITIALIZED;
+                scenarioSourceSelected = false;
+                uploadLifecycleState = UPLOAD_LIFECYCLE_RELOADING;
+            }
         }
         Watchdog_Refresh();
         __WFI();

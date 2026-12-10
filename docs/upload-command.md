@@ -33,11 +33,60 @@ the current gate. The updater receives only the 512-byte image portions.
 The token prevents stale-frame authorization; it is deliberately not an
 authentication mechanism. `GET_STATUS` exposes it so a reconnecting host can
 identify the current session. `UploadCommand_Init()` accepts the initial counter
-seed. A production integration must provide a value that varies for each boot or
-transport epoch, flush transport RX state on reset, and require a new host
-handshake before accepting commands. Unit tests and deterministic simulators may
-use seed zero. The seed need not be cryptographically secret; it prevents stale
-frames from a prior processor lifetime from reproducing the same early tokens.
+seed. A production integration must follow the seed policy below, flush
+transport RX state on reset, and require a new host handshake before accepting
+commands. Unit tests and deterministic simulators may use seed zero.
+
+## Production session-seed policy
+
+A seed that merely differs from the previous boot is insufficient. Tokens are
+formed by incrementing the seed, so nearby seeds create overlapping ranges. For
+example, boots seeded with 48 and 51 both issue many of the same tokens during
+their first ten sessions.
+
+Production integration shall reserve the low 32 bits for the within-epoch
+session counter:
+
+```text
+sessionSeed = (uint64_t)epochTag << 32
+```
+
+If `epochTag` differs and the device accepts fewer than 2^32 stage sessions in
+one boot/transport epoch, those epochs have disjoint token ranges. In practice,
+an operator-driven EEPROM uploader is many orders of magnitude below that
+limit. Production must reject or remap a zero `sessionSeed`; seed zero remains
+reserved for deterministic tests and simulators.
+
+`epochTag` should be produced by non-cryptographically mixing inputs with these
+distinct roles:
+
+- **Epoch variation:** timing sampled at the first valid host frame, such as a
+  free-running cycle counter combined with the millisecond tick. Human/host
+  connection timing is preferable to a counter sampled at a nearly constant
+  point during early boot.
+- **Device diversity:** the MCU's fixed unique-device identifier may be folded
+  into the value so two boards receiving similar timing do not normally choose
+  the same tag. The identifier does not vary across boots and is not epoch
+  entropy by itself.
+- **Optional measured jitter:** a separately reviewed clock-jitter measurement
+  may add diversity if it is bounded and does not block startup.
+
+A small avalanche mixer or hash should spread low-bit timing differences across
+the 32-bit tag before it is placed in the seed's high half. This is collision
+reduction, not cryptographic randomness. The integration must not describe the
+token as secret, unpredictable, or authenticating.
+
+Unsafe constructions include:
+
+- a fixed device identifier alone;
+- SysTick or a cycle count sampled at the same early-boot instruction;
+- placing a small timing value only in the seed's low bits;
+- passing zero in production.
+
+If no genuinely varying epoch input is available, the integration must say so
+and rely on RX flushing plus a new host handshake rather than claiming
+cross-reset token separation. The exact STM32 input collection remains deferred
+until UART pin assignment and the command-lifecycle integration are confirmed.
 
 Responses contain a pointer into one of these retained buffers or into a fixed
 16-byte response buffer. The pointer remains valid until the next

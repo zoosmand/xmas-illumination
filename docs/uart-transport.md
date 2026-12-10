@@ -80,9 +80,30 @@ explicitly requested recovery-flashing workflow, but that is not part of XMUP.
 When repeating debugger GPIO procedures, keep each halt below the watchdog
 window unless `DBGMCU_CR.DBG_IWDG_STOP` has deliberately been configured.
 
+## Physical connectivity verification
+
+A temporary target echo diagnostic initialized the real driver and communicated
+with the attached adapter exposed as both `/dev/cu.usbserial-0001` and
+`/dev/tty.usbserial-0001` at 115200 8N1. The target emitted the exact banner
+`XMUP-UART1-READY\r\n` and echoed deterministic binary payloads.
+
+The `cu` test verified exact 4-, 256-, 1024-, and 4096-byte cases, totaling 5,380
+received and echoed payload bytes. Target counters reported RX 5,380 and TX
+5,398 including the 18-byte banner, with zero sticky transport errors. A
+separate test through the requested `tty` path verified an exact 512-byte binary
+payload; target counters reported RX 512, TX 530 including the banner, and zero
+errors. Payloads included NUL, high-bit, and every possible byte value.
+
+After both tests, normal firmware was restored. USART1's APB2 clock was disabled,
+`USART1_CR1` was zero, GPIOA configuration returned to `0x88844442`, and the
+core resumed. No EEPROM operation occurred. Evidence is retained outside the
+repository under
+`issue-72-usart-connectivity-20261210-121401/`.
+
 ## Deferred integration
 
-A later issue must initialize this transport, feed bytes to
+Physical bidirectional byte connectivity is confirmed. A later issue must
+initialize this transport in normal firmware, feed bytes to
 `UploadProtocolParser`, serialize responses cooperatively across short writes,
 and coordinate player/loader ownership. EEPROM writes remain disabled until a
 separate explicitly authorized activation step.

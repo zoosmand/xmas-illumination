@@ -251,6 +251,27 @@ preservation failures. The normal scenario loader remains structurally
 read-only; only the separately gated XMUP maintenance service can reach the
 bounded EEPROM page-write transport.
 
+The recorded compiler-generated image sequence is:
+
+1. The red-green-blue image above was installed with SHA-256
+   `e1915b91b2245dbe1edce00b1e705523655ec8fc7e37f54ff80362dee994bca0`.
+2. By the issue #74 read-only XMUP verification, EEPROM contained the valid
+   one-scenario rainbow-flow image with SHA-256
+   `79176fc5252676983bd3605d1f8473888cf9a60ab22399402cb735efdba5b1b9`.
+   It matched a fresh compilation of the preserved local source exactly; the
+   available evidence does not assign its original installation to a tracked
+   issue.
+3. Issue #78 activated the production backup-gated write path using that same
+   rainbow-flow image. A normal authorized upload first produced an exact
+   durable backup and exact committed read-back. A controlled reset after
+   marker invalidation then left only completion-marker address `0x0B` changed
+   to `0x00`, yielding SHA-256
+   `bdcb9d1dc86e43d93d5575f6d81dbfa18bc8f3529b3d90f6339644230aa20349`.
+   Normal validation rejected that state. A second authorized upload durably
+   backed up the exact marker-zero bytes, restored rainbow-flow marker-last,
+   and verified the original `79176fc...` image byte-for-byte.
+4. The current mist image described below was uploaded later by the maintainer.
+
 The currently installed image was confirmed by the maintainer as an intended
 XMUP upload of the local mist scenario with `SHIFT 1`. It is a valid 512-byte,
 16-pixel image containing one 100-byte scenario, with 120 bytes used and

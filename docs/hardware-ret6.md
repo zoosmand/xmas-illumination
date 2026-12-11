@@ -9,6 +9,8 @@ port. It is separate from the STM32F103C8T6 board described in
 | Function | Connection |
 |---|---|
 | MCU | STM32F103RET6 |
+| Flash | 512 KiB documented |
+| SRAM | 64 KiB documented |
 | HSE | 8 MHz crystal |
 | WS2812 data | PA8 / TIM1_CH1 |
 | LED count | 20 pixels |
@@ -21,7 +23,7 @@ port. It is separate from the STM32F103C8T6 board described in
 | W25Q64 WP# | Tied to 3.3 V |
 | W25Q64 HOLD#/RESET# | Tied to 3.3 V |
 | Status LED | PB11, active low |
-| Push button | Not fitted; emulation method not yet defined |
+| Push button | Not fitted; scenario selection will use an XMUP/USART1 command |
 
 The W25Q64 contains no data that the maintainer requires preserving. This does
 not authorize erase or programming; write testing still requires an explicit
@@ -40,8 +42,10 @@ resumed afterward.
 | Core | Cortex-M3 r1p1 |
 | DBGMCU IDCODE | `0x10016414` |
 | Device ID | `0x414`, STM32F1 high-density family |
-| Revision ID | `0x1001` |
+| Revision ID | `0x1001`, revision Z |
 | Flash-size register | `0x0200`, 512 KiB |
+| FLASH_OBR | `0x03FFFFFC` |
+| FLASH_WRPR | `0xFFFFFFFF` |
 | UID words | `0x2407FF36 0x33355831 0x43226942` |
 | RCC_CR | `0x03035E83` |
 | RCC_CFGR | `0x001D040A` |
@@ -59,6 +63,10 @@ pre-existing firmware was therefore running the familiar 72 MHz SYSCLK / 36 MHz
 PCLK1 / 72 MHz PCLK2 arrangement at the read point. These observations describe
 the firmware already on the board; the port must still initialize and verify
 its own clock tree.
+
+The option-register read shows readout protection disabled, software-controlled
+IWDG (`IWDG_SW` set), no option-byte error, and no Flash page write protection
+(`FLASH_WRPR` is all ones). No option byte was modified.
 
 The complete documented 512 KiB MCU Flash range was backed up before any future
 port programming. The backup has SHA-256:
@@ -78,18 +86,22 @@ J-Link logs are stored outside the repository in:
 
 ## Porting implications
 
-- Select the STM32F103xE CMSIS device variant and a high-density startup vector
-  table.
-- Use only the documented 512 KiB Flash and documented SRAM for STM32F103RET6.
+- Import the unmodified vendor `stm32f103xe.h`, select the STM32F103xE CMSIS
+  device variant, and use a high-density startup vector table.
+- Use only the documented 512 KiB Flash and 64 KiB SRAM for STM32F103RET6.
 - Keep PA8 TIM1/DMA WS2812 output and PA9/PA10 default USART1 mapping.
 - Change the configured strip length from 16 to 20 pixels.
 - Configure PA4 as GPIO chip select held high before SPI1 is enabled.
 - Configure PA5 as SPI1 clock, PA6 as MISO input, and PA7 as MOSI output.
 - Use PB11 as an active-low heartbeat LED: setting output HIGH turns it off and
   resetting output LOW turns it on. Drive PB11 HIGH before configuring it as an
-  output to avoid a startup flash. PB11 is the default I2C2 SDA pin, so the port
-  must keep I2C2 disabled or remap it.
-- Define how scenario selection is emulated when no physical button is fitted.
+  output to avoid a startup flash. PB11 is shared with I2C2_SDA (with no remap
+  available), USART3_RX on its default mapping, and TIM2_CH4 under TIM2
+  partial-remap 2 or full remap. Keep PB11 in general-purpose push-pull output
+  mode, do not use I2C2, do not use USART3 on its default pins, and do not select
+  a TIM2 remap that routes CH4 to PB11.
+- Add an XMUP/USART1 command for scenario selection because no physical button
+  is fitted.
 
 The W25Q64 is NOR Flash, not a byte-writable EEPROM. Its storage integration
 must account for 256-byte programming pages, 4 KiB erase sectors, one-to-zero
@@ -97,15 +109,14 @@ programming, and bounded BUSY polling. Production scenario updates should use
 separate active/inactive slots with commit metadata rather than adapting the
 in-place EEPROM updater directly.
 
-## Next authorized hardware step
+## Read-only W25Q64 follow-up
 
-After explicit permission to overwrite MCU Flash, use a temporary diagnostic to
-perform only read-only W25Q64 operations:
+Issue #94 used an authorized temporary diagnostic containing read commands only.
+It identified a Winbond W25Q64-family 64-Mbit device with repeated JEDEC ID
+`EF 40 17`, read valid SFDP data, and completed reads across 256-byte page and
+4 KiB sector boundaries. No NOR write or erase occurred. The exact 512 KiB
+pre-port MCU Flash backup was restored and verified byte-for-byte afterward.
 
-1. initialize SPI1 and hold CS# high while idle;
-2. read JEDEC ID and status registers;
-3. read bytes across page and sector boundaries;
-4. leave all program, erase, status-register write, and protection commands
-   unreachable;
-5. restore or replace the pre-existing MCU firmware as directed by the
-   maintainer.
+Production NOR erase or programming remains unauthorized until a separate
+operation-specific approval is given after the inactive-slot and commit-metadata
+design is reviewed.

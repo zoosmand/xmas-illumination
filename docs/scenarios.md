@@ -29,6 +29,29 @@ toward higher pixel indices every 150 ms. After 16 shifts the outer loop clears
 and recreates the points, producing a repeating snowfall/chase. Global
 brightness is 64/255.
 
+### `mist.asm`
+
+Injects broad, asymmetric cool white/blue-grey intensity peaks at pixel zero
+and shifts the retained image toward higher indices every 180 ms. The resulting
+wisps overlap and float continuously across the strip while global brightness
+rises gradually from 12/255 to 64/255 and falls again over 32 frames, roughly
+six seconds. The logical peak is deliberately modest, keeping the transmitted
+output dim and fog-like rather than producing full-white flashes.
+
+Mist is a 420-byte standalone scenario. Its single-scenario image uses 440 of
+512 bytes and has SHA-256
+`8942c331d7119a4f848f5f2bd2ecf64b1f2a5c20834550119320931fba72f713`.
+It does not fit alongside the existing four-scenario show.
+
+Compile it independently:
+
+```sh
+python3 tools/scenario_compiler.py \
+    --pixels 16 \
+    --output build/mist.bin \
+    scenarios/mist.asm
+```
+
 ## Compile the complete show
 
 The following order defines S2 selection order:

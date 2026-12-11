@@ -288,9 +288,10 @@ complete SHA-256:
 ```
 
 Issue #82 observed this image through two identical read-only XMUP reads and did
-not write or replace it. The untracked local `scenarios/mist.asm` subsequently
-contained `SHIFT 3`, which is not valid version-1 source and does not compile;
-the installed bytes correspond exactly to the earlier `SHIFT 1` revision.
+not write or replace it. The installed bytes correspond to the earlier local
+mist revision with `SHIFT 1`. Issue #90 later replaced the invalid local draft
+with a substantially redesigned slow floating-mist scenario; that new source
+has a different image hash and has not been installed on the target.
 
 ## WS2812 strip
 

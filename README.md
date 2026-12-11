@@ -83,8 +83,10 @@ are recorded in `docs/hardware.md`.
 
 ## Provisional board configuration
 
-Confirmed target details and measured limitations are recorded in
-[`docs/hardware.md`](docs/hardware.md).
+The v0.0.1 STM32F103C8T6 target is recorded in
+[`docs/hardware.md`](docs/hardware.md). The read-only baseline and confirmed
+pinout for the planned STM32F103RET6/W25Q64 port are recorded separately in
+[`docs/hardware-ret6.md`](docs/hardware-ret6.md).
 
 The current board configuration is centralized in `Core/Inc/board_config.h`:
 

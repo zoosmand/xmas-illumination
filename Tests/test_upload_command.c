@@ -420,6 +420,57 @@ static void testDeviceIssuedTokenPreventsReplay(void)
     assert(fake.operationCount == operationsBefore);
 }
 
+static void testCancelConfirmedUpdateBeforeFirstOperation(void)
+{
+    UploadCommand_TypeDef command;
+    UploadCommandResponse_TypeDef response;
+    FakeStorage_TypeDef fake;
+    uint8_t sourceFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t backupFrame[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t stage[UPLOAD_COMMAND_FRAME_BUFFER_SIZE];
+    uint8_t confirmation[12];
+    uint16_t operationsBefore;
+
+    initCommand(&command, &fake, sourceFrame, backupFrame);
+    assert(!UploadCommand_CancelUpdate(&command, STORAGE_STATUS_IO_ERROR));
+    makeStagePayload(stage);
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 70U, stage, sizeof(stage), &response));
+    assert(!UploadCommand_CancelUpdate(&command, STORAGE_STATUS_IO_ERROR));
+    advanceToBackup(&command, &response, &fake);
+    assert(command.state == UPLOAD_COMMAND_STATE_BACKUP_READY);
+    assert(!UploadCommand_CancelUpdate(&command, STORAGE_STATUS_IO_ERROR));
+
+    makeConfirmation(confirmation, backupFrame);
+    assert(UploadCommand_Handle(&command,
+                                UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP, 71U,
+                                confirmation, sizeof(confirmation), &response));
+    operationsBefore = fake.operationCount;
+    assert(UploadCommand_CancelUpdate(&command, STORAGE_STATUS_IO_ERROR));
+    assert(command.state == UPLOAD_COMMAND_STATE_ERROR);
+    assert(command.storageStatus == STORAGE_STATUS_IO_ERROR);
+    assert(command.updater.storageStatus == STORAGE_STATUS_IO_ERROR);
+    assert(!command.updaterActive);
+    assert(fake.operationCount == operationsBefore);
+    assert(!UploadCommand_CancelUpdate(&command, STORAGE_STATUS_TIMEOUT));
+    assert(UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_ABORT, 72U,
+                                NULL, 0U, &response));
+    assert(command.state == UPLOAD_COMMAND_STATE_IDLE);
+
+    makeStagePayload(stage);
+    assert(!UploadCommand_Handle(&command, UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE,
+                                 73U, stage, sizeof(stage), &response));
+    advanceToBackup(&command, &response, &fake);
+    makeConfirmation(confirmation, backupFrame);
+    assert(UploadCommand_Handle(&command,
+                                UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP, 74U,
+                                confirmation, sizeof(confirmation), &response));
+    operationsBefore = fake.operationCount;
+    assert(!UploadCommand_Process(&command, &response));
+    assert(fake.operationCount == (uint16_t)(operationsBefore + 1U));
+    assert(!UploadCommand_CancelUpdate(&command, STORAGE_STATUS_IO_ERROR));
+}
+
 static void testInvalidImageAndStorageFailure(void)
 {
     UploadCommand_TypeDef command;
@@ -613,6 +664,7 @@ int main(void)
     testBackupGateRetransmissionAndCompleteUpdate();
     testAbortBeforeWrites();
     testDeviceIssuedTokenPreventsReplay();
+    testCancelConfirmedUpdateBeforeFirstOperation();
     testInvalidImageAndStorageFailure();
     testBackupErrorMappingAndTerminalReset();
     testSessionSeedChangesFirstDeviceToken();

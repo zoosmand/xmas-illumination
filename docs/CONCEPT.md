@@ -611,9 +611,10 @@ The upload UART pin assignment is confirmed as default-mapped USART1 on PA9
 bounded interrupt-driven byte transport and backup-gated XMUP service are
 active in normal firmware. Explicitly authorized updates remain paused after
 confirmation until playback has stopped through a completed black frame and
-100 ms hold. The loader keeps a read-only storage descriptor, while the upload
-service alone owns the bounded EEPROM write callback and restarts validation at
-a terminal state.
+100 ms hold. Portable lifecycle logic bounds that transition to five seconds
+and cancels only before the first write if output cannot stop safely. The loader
+keeps a read-only storage descriptor, while the upload service alone owns the
+bounded EEPROM write callback and restarts validation at a terminal state.
 
 ## 18. Host-side simulator
 

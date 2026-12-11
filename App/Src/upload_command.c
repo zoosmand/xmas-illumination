@@ -180,6 +180,23 @@ bool UploadCommand_SetSessionSeed(UploadCommand_TypeDef *command,
     return true;
 }
 
+bool UploadCommand_CancelUpdate(UploadCommand_TypeDef *command,
+                                StorageStatus_TypeDef storageStatus)
+{
+    if (command == NULL || command->state != UPLOAD_COMMAND_STATE_UPDATING
+        || !command->updaterActive || !command->updateStarted
+        || command->updater.status != SCENARIO_UPDATER_STATUS_INVALIDATING
+        || command->updater.failedAttempts != 0U) {
+        return false;
+    }
+
+    command->storageStatus = storageStatus;
+    command->updater.storageStatus = storageStatus;
+    command->updaterActive = false;
+    command->state = UPLOAD_COMMAND_STATE_ERROR;
+    return true;
+}
+
 bool UploadCommand_Handle(UploadCommand_TypeDef *command, uint8_t type,
                           uint8_t sequence, const uint8_t *payload,
                           uint16_t payloadLength,

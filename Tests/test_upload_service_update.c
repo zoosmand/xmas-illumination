@@ -161,11 +161,13 @@ int main(void)
     makeValidImage(&stagePayload[UPLOAD_COMMAND_NONCE_SIZE]);
 
     assert(UploadService_Init(true));
+    assert(!UploadService_SetMaintenanceReady());
     enqueueFrame(UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE, 1U, stagePayload,
                  sizeof(stagePayload));
     processUntilResponse(1U, &responseType, responsePayload, &responseLength);
     assert(responseType == UPLOAD_PROTOCOL_TYPE_BACKUP_READY);
     assert(responseLength == UPLOAD_COMMAND_FRAME_BUFFER_SIZE);
+    assert(!UploadService_SetMaintenanceReady());
     assert(fakeWriteOperations == 0U);
 
     memcpy(confirmation, responsePayload, UPLOAD_COMMAND_NONCE_SIZE);

@@ -174,8 +174,12 @@ or request in the wrong state produces `ERROR` and leaves the updater paused.
 `BACKUP_READY`. None of those states has crossed the update-write authorization
 boundary. It clears the current token and returns to `IDLE`.
 
-Once confirmation advances the updater to `UPDATING`, abort is rejected while
-the updater is nonterminal. The caller must continue processing until
+Once confirmation advances the updater to `UPDATING`, protocol `ABORT` is
+rejected while the updater is nonterminal. Before the first updater process
+call, Core may use `UploadCommand_CancelUpdate()` if stopped-black maintenance
+fails or times out. That API succeeds only in pristine `INVALIDATING` state with
+zero failed attempts, so it cannot abandon an operation after marker
+invalidation. After updater processing begins, the caller must continue until
 `COMPLETE` or `ERROR`; abandoning it could leave the completion marker invalid.
 Both terminal states accept `ABORT`, which acknowledges the terminal result,
 clears session state, and returns to `IDLE` so another read or update can begin.

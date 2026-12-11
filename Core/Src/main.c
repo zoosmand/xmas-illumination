@@ -18,6 +18,7 @@
 #include "scenario_vm.h"
 #include "scenario_ws2812.h"
 #include "system_clock.h"
+#include "upload_lifecycle.h"
 #include "upload_service.h"
 #include "watchdog.h"
 #include "ws2812.h"
@@ -31,19 +32,7 @@ static ScenarioVm_TypeDef scenarioVm;
 static Storage_InterfaceTypeDef scenarioStorage;
 static RgbFramebuffer_TypeDef scenarioFramebuffer;
 static uint8_t scenarioImageCache[SCENARIO_IMAGE_CAPACITY];
-static ScenarioLoaderStatus_TypeDef previousLoaderStatus;
-static uint32_t storageErrorStartMs;
-static bool scenarioSourceSelected;
-
-typedef enum
-{
-    UPLOAD_LIFECYCLE_NORMAL = 0,
-    UPLOAD_LIFECYCLE_STOPPING_PLAYER,
-    UPLOAD_LIFECYCLE_UPDATING,
-    UPLOAD_LIFECYCLE_RELOADING
-} UploadLifecycleState_TypeDef;
-
-static UploadLifecycleState_TypeDef uploadLifecycleState;
+static UploadLifecycle_TypeDef uploadLifecycle;
 
 int main(void)
 {
@@ -51,6 +40,12 @@ int main(void)
         BOARD_EEPROM_DEVICE_ADDRESS,
         BOARD_EEPROM_WRITE_POLL_ATTEMPTS,
         true
+    };
+    const UploadLifecycleService_TypeDef uploadService = {
+        UploadService_RequiresMaintenance,
+        UploadService_SetMaintenanceReady,
+        UploadService_CancelMaintenance,
+        UploadService_IsTerminal
     };
     uint32_t nowMs;
 
@@ -76,6 +71,8 @@ int main(void)
                         BOARD_WS2812_PIXEL_COUNT,
                         ScenarioFallback_GetBytecode(),
                         ScenarioFallback_GetLength());
+    UploadLifecycle_Init(&uploadLifecycle, &scenarioLoader, &scenarioPlayer,
+                         &uploadService, BOARD_SCENARIO_STORAGE_RETRY_MS);
     Watchdog_Init();
 
     for (;;) {
@@ -94,85 +91,8 @@ int main(void)
         }
 
         UploadService_Process(nowMs);
-        if (uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
-            && UploadService_RequiresMaintenance()) {
-            ScenarioPlayer_StopAfterBlack(&scenarioPlayer);
-            uploadLifecycleState = UPLOAD_LIFECYCLE_STOPPING_PLAYER;
-        } else if (uploadLifecycleState == UPLOAD_LIFECYCLE_UPDATING
-                   && UploadService_IsTerminal()) {
-            ScenarioLoader_Restart(&scenarioLoader);
-            previousLoaderStatus = SCENARIO_LOADER_STATUS_UNINITIALIZED;
-            scenarioSourceSelected = false;
-            uploadLifecycleState = UPLOAD_LIFECYCLE_RELOADING;
-        }
-
         WS2812_Process(nowMs);
-        if (uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
-            || uploadLifecycleState == UPLOAD_LIFECYCLE_RELOADING) {
-            ScenarioLoaderStatus_TypeDef loaderStatus
-                = ScenarioLoader_Process(&scenarioLoader);
-
-            if (loaderStatus != previousLoaderStatus) {
-                previousLoaderStatus = loaderStatus;
-                if (loaderStatus == SCENARIO_LOADER_STATUS_VALID) {
-                    const ScenarioImage_TypeDef *image
-                        = ScenarioLoader_GetImage(&scenarioLoader);
-
-                    if (image != NULL) {
-                        ScenarioPlayer_SetImage(&scenarioPlayer, image);
-                        scenarioSourceSelected = true;
-                        uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
-                    }
-                } else if (loaderStatus
-                           == SCENARIO_LOADER_STATUS_INVALID_IMAGE) {
-                    ScenarioPlayer_UseFallback(&scenarioPlayer);
-                    scenarioSourceSelected = true;
-                    uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
-                } else if (loaderStatus
-                           == SCENARIO_LOADER_STATUS_STORAGE_ERROR) {
-                    storageErrorStartMs = nowMs;
-                    if (!scenarioSourceSelected
-                        || !scenarioPlayer.usingFallback) {
-                        ScenarioPlayer_UseFallback(&scenarioPlayer);
-                        scenarioSourceSelected = true;
-                    }
-                    uploadLifecycleState = UPLOAD_LIFECYCLE_NORMAL;
-                }
-            }
-
-            if (loaderStatus == SCENARIO_LOADER_STATUS_STORAGE_ERROR
-                && (uint32_t)(nowMs - storageErrorStartMs)
-                   >= BOARD_SCENARIO_STORAGE_RETRY_MS) {
-                ScenarioLoader_Restart(&scenarioLoader);
-                storageErrorStartMs = nowMs;
-            }
-        }
-
-        if (scenarioSourceSelected
-            || uploadLifecycleState == UPLOAD_LIFECYCLE_STOPPING_PLAYER
-            || uploadLifecycleState == UPLOAD_LIFECYCLE_UPDATING) {
-            ScenarioPlayerState_TypeDef playerState = ScenarioPlayer_Process(
-                &scenarioPlayer,
-                uploadLifecycleState == UPLOAD_LIFECYCLE_NORMAL
-                    ? pressEvent : false,
-                nowMs);
-
-            if (uploadLifecycleState == UPLOAD_LIFECYCLE_STOPPING_PLAYER
-                && playerState == SCENARIO_PLAYER_STATE_STOPPED
-                && UploadService_SetMaintenanceReady()) {
-                uploadLifecycleState = UPLOAD_LIFECYCLE_UPDATING;
-            } else if (uploadLifecycleState
-                       == UPLOAD_LIFECYCLE_STOPPING_PLAYER
-                       && (playerState
-                           == SCENARIO_PLAYER_STATE_OUTPUT_UNAVAILABLE
-                           || playerState == SCENARIO_PLAYER_STATE_ERROR)
-                       && UploadService_CancelMaintenance()) {
-                ScenarioLoader_Restart(&scenarioLoader);
-                previousLoaderStatus = SCENARIO_LOADER_STATUS_UNINITIALIZED;
-                scenarioSourceSelected = false;
-                uploadLifecycleState = UPLOAD_LIFECYCLE_RELOADING;
-            }
-        }
+        (void)UploadLifecycle_Process(&uploadLifecycle, pressEvent, nowMs);
         Watchdog_Refresh();
         __WFI();
     }

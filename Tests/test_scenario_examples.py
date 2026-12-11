@@ -11,15 +11,19 @@ sys.path.insert(0, str(ROOT / "tools"))
 import scenario_compiler as compiler  # noqa: E402
 import scenario_disassembler as disassembler  # noqa: E402
 
-SCENARIOS = [
+SHOW_SCENARIOS = [
     ROOT / "scenarios" / "red-green-blue.asm",
     ROOT / "scenarios" / "christmas-lights.asm",
     ROOT / "scenarios" / "rainbow-breathe.asm",
     ROOT / "scenarios" / "snowfall.asm",
 ]
-EXPECTED_LENGTHS = [31, 174, 132, 35]
+SCENARIOS = SHOW_SCENARIOS + [ROOT / "scenarios" / "mist.asm"]
+EXPECTED_LENGTHS = [31, 174, 132, 35, 420]
 EXPECTED_BUNDLE_SHA256 = (
     "2cdaa9b7ee3c02c993ac3f38b2c663d3b600ed727b7f3541236c45546c7f331a"
+)
+EXPECTED_MIST_SHA256 = (
+    "8942c331d7119a4f848f5f2bd2ecf64b1f2a5c20834550119320931fba72f713"
 )
 
 
@@ -39,8 +43,8 @@ class ScenarioExampleTests(unittest.TestCase):
                 self.assertEqual(rebuilt, bytecode)
 
     def test_complete_show_fits_one_eeprom_image(self):
-        image, lengths = compiler.compile_files(SCENARIOS, 16)
-        self.assertEqual(lengths, EXPECTED_LENGTHS)
+        image, lengths = compiler.compile_files(SHOW_SCENARIOS, 16)
+        self.assertEqual(lengths, EXPECTED_LENGTHS[:-1])
         self.assertEqual(int.from_bytes(image[8:10], "little"), 404)
         self.assertEqual(
             hashlib.sha256(image).hexdigest(), EXPECTED_BUNDLE_SHA256
@@ -53,6 +57,16 @@ class ScenarioExampleTests(unittest.TestCase):
             for scenario in parsed.scenarios
         ], parsed.pixels)
         self.assertEqual(rebuilt, image)
+
+    def test_mist_standalone_image_is_pinned(self):
+        mist = SCENARIOS[-1]
+        bytecode = compiler.compile_scenario(
+            mist.read_text(encoding="utf-8"), 16, str(mist)
+        )
+        image = compiler.build_image([bytecode], 16)
+        self.assertEqual(len(bytecode), 420)
+        self.assertEqual(int.from_bytes(image[8:10], "little"), 440)
+        self.assertEqual(hashlib.sha256(image).hexdigest(), EXPECTED_MIST_SHA256)
 
     def test_examples_keep_bench_brightness_bounded(self):
         for path in SCENARIOS:

@@ -49,6 +49,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_eeprom \
 	$(HOST_TEST_DIR)/test_framebuffer \
 	$(HOST_TEST_DIR)/test_heartbeat \
+	$(HOST_TEST_DIR)/test_mist_scenario \
 	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_scenario_loader \
 	$(HOST_TEST_DIR)/test_scenario_player \
@@ -129,6 +130,20 @@ $(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.
 $(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
+
+$(HOST_TEST_DIR)/mist_bytecode.h: scenarios/mist.asm \
+		Tests/generate_scenario_header.py tools/scenario_compiler.py
+	@mkdir -p $(@D)
+	$(PYTHON) Tests/generate_scenario_header.py scenarios/mist.asm \
+		mistBytecode $@
+
+$(HOST_TEST_DIR)/test_mist_scenario: Tests/test_mist_scenario.c \
+		$(HOST_TEST_DIR)/mist_bytecode.h App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) -I$(HOST_TEST_DIR) $(HOST_TEST_CFLAGS) \
+		Tests/test_mist_scenario.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
 
 $(HOST_TEST_DIR)/test_scenario_image: Tests/test_scenario_image.c \
 		App/Src/scenario_image.c App/Inc/scenario_image.h

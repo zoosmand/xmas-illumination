@@ -113,7 +113,12 @@ cancels the command while the updater is still in pristine pre-write
 `INVALIDATING` state and restarts the loader. On `COMPLETE` or terminal `ERROR`,
 the same coordinator restarts the loader; normal image validation selects the
 committed image or the flash fallback. Button events are suppressed outside the
-normal lifecycle state.
+normal lifecycle state. Loader processing is completely excluded during
+`STOPPING_PLAYER` and `UPDATING`, including elapsed storage-retry deadlines, so
+it cannot read EEPROM or republish a cache while the updater owns storage. If
+required maintenance callbacks are absent because of a future wiring error, the
+coordinator reports `UNINITIALIZED` and continues bounded read/playback service
+without ever releasing update maintenance.
 
 ## Tests
 

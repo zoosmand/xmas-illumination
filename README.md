@@ -68,8 +68,10 @@ transport and backup-gated production XMUP service are documented in
 updates stop playback through a completed 100 ms black transition, preserve an
 exact durable host backup, commit the completion marker last, verify all bytes,
 and reload the validated image before playback resumes. Portable lifecycle
-logic bounds black-maintenance entry to five seconds and cancels safely before
-the first write if output cannot stop cleanly.
+logic bounds black-maintenance entry to five seconds, excludes loader/cache
+access while the updater owns EEPROM, and cancels safely before the first write
+if output cannot stop cleanly. Missing maintenance callbacks degrade to normal
+read/playback service without enabling updates.
 
 The confirmed 8 MHz HSE crystal feeds the PLL for a 72 MHz system and timer
 clock. APB1 runs at 36 MHz, while APB2 runs at 72 MHz. Clock startup waits are

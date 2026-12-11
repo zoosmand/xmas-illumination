@@ -6,11 +6,17 @@
 #include "upload_lifecycle.h"
 #include <stddef.h>
 
-static bool uploadLifecycle_IsConfigValid(
+static bool uploadLifecycle_HasPlayerAndLoader(
     const UploadLifecycle_TypeDef *lifecycle)
 {
     return lifecycle != NULL && lifecycle->loader != NULL
-        && lifecycle->player != NULL
+        && lifecycle->player != NULL;
+}
+
+static bool uploadLifecycle_IsConfigValid(
+    const UploadLifecycle_TypeDef *lifecycle)
+{
+    return uploadLifecycle_HasPlayerAndLoader(lifecycle)
         && lifecycle->service.requiresMaintenance != NULL
         && lifecycle->service.setMaintenanceReady != NULL
         && lifecycle->service.cancelMaintenance != NULL
@@ -104,9 +110,16 @@ UploadLifecycleState_TypeDef UploadLifecycle_Process(
     ScenarioPlayerState_TypeDef playerState;
     bool acceptPress;
 
-    if (!uploadLifecycle_IsConfigValid(lifecycle)
-        || lifecycle->state == UPLOAD_LIFECYCLE_STATE_UNINITIALIZED) {
+    if (!uploadLifecycle_HasPlayerAndLoader(lifecycle)) {
         return UPLOAD_LIFECYCLE_STATE_UNINITIALIZED;
+    }
+    if (!uploadLifecycle_IsConfigValid(lifecycle)) {
+        uploadLifecycle_ProcessLoader(lifecycle, nowMs);
+        lifecycle->state = UPLOAD_LIFECYCLE_STATE_UNINITIALIZED;
+        if (lifecycle->sourceSelected) {
+            (void)ScenarioPlayer_Process(lifecycle->player, pressEvent, nowMs);
+        }
+        return lifecycle->state;
     }
 
     acceptPress = lifecycle->state == UPLOAD_LIFECYCLE_STATE_NORMAL;

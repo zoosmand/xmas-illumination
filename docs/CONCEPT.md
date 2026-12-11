@@ -613,8 +613,10 @@ active in normal firmware. Explicitly authorized updates remain paused after
 confirmation until playback has stopped through a completed black frame and
 100 ms hold. Portable lifecycle logic bounds that transition to five seconds
 and cancels only before the first write if output cannot stop safely. The loader
-keeps a read-only storage descriptor, while the upload service alone owns the
-bounded EEPROM write callback and restarts validation at a terminal state.
+keeps a read-only storage descriptor and is not serviced while maintenance owns
+EEPROM, while the upload service alone owns the bounded write callback and
+restarts validation at a terminal state. Missing lifecycle callbacks preserve
+read/playback operation but cannot release update maintenance.
 
 ## 18. Host-side simulator
 

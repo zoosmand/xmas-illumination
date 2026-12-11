@@ -22,7 +22,11 @@ typedef struct
     bool (*isTerminal)(void);
 } UploadLifecycleService_TypeDef;
 
-/** @brief Cooperative update/playback ownership state. */
+/**
+ * @brief Cooperative update/playback ownership state.
+ * UNINITIALIZED still permits bounded loader/player service, but never update
+ * maintenance, when required service callbacks are absent.
+ */
 typedef enum
 {
     UPLOAD_LIFECYCLE_STATE_UNINITIALIZED = 0,
@@ -51,7 +55,8 @@ typedef struct
  * @param lifecycle (UploadLifecycle_TypeDef*) Caller-owned state.
  * @param loader (ScenarioLoader_TypeDef*) Initialized loader retained by caller.
  * @param player (ScenarioPlayer_TypeDef*) Initialized player retained by caller.
- * @param service (const UploadLifecycleService_TypeDef*) Callbacks copied.
+ * @param service (const UploadLifecycleService_TypeDef*) Callbacks copied;
+ *        incomplete tables select read/playback-only degraded operation.
  * @param storageRetryMs (uint32_t) Delay before retrying terminal read errors.
  */
 void UploadLifecycle_Init(UploadLifecycle_TypeDef *lifecycle,

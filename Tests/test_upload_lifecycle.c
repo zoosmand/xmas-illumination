@@ -4,6 +4,8 @@
 #include "upload_lifecycle.h"
 
 static uint8_t fakeStorageBytes[SCENARIO_IMAGE_CAPACITY];
+static StorageStatus_TypeDef fakeReadStatus;
+static uint32_t fakeReadOperations;
 
 typedef struct
 {
@@ -29,6 +31,10 @@ static StorageStatus_TypeDef fakeRead(uint16_t address, uint8_t *data,
 {
     if (data == NULL || (uint32_t)address + length > sizeof(fakeStorageBytes)) {
         return STORAGE_STATUS_INVALID_ARGUMENT;
+    }
+    ++fakeReadOperations;
+    if (fakeReadStatus != STORAGE_STATUS_OK) {
+        return fakeReadStatus;
     }
     memcpy(data, &fakeStorageBytes[address], length);
     return STORAGE_STATUS_OK;
@@ -121,6 +127,8 @@ static void initFixture(UploadLifecycle_TypeDef *lifecycle,
         fakeStorageBytes[11U] = 0U;
     }
     memset(&fakeService, 0, sizeof(fakeService));
+    fakeReadStatus = STORAGE_STATUS_OK;
+    fakeReadOperations = 0U;
     fakeService.readyResult = true;
     fakeService.cancelResult = true;
     memset(transport, 0, sizeof(*transport));
@@ -275,6 +283,71 @@ static void testMaintenanceTimeoutIsWrapSafeAndSuppressesPress(void)
     assert(fakeService.readyCalls == 0U);
 }
 
+static void testLoaderIsExcludedThroughoutUpdating(void)
+{
+    UploadLifecycle_TypeDef lifecycle;
+    ScenarioLoader_TypeDef loader;
+    ScenarioPlayer_TypeDef player;
+    ScenarioVm_TypeDef vm;
+    RgbFramebuffer_TypeDef framebuffer;
+    FakeTransport_TypeDef transport;
+    uint8_t cache[SCENARIO_IMAGE_CAPACITY];
+    uint32_t nowMs;
+    uint32_t readsBefore;
+
+    initFixture(&lifecycle, &loader, &player, &vm, &framebuffer, cache,
+                &transport, true);
+    nowMs = runUntilPlayerRunning(&lifecycle, &player, &transport, 0U);
+    fakeReadStatus = STORAGE_STATUS_TIMEOUT;
+    ScenarioLoader_Restart(&loader);
+    (void)UploadLifecycle_Process(&lifecycle, false, nowMs + 1U);
+    (void)UploadLifecycle_Process(&lifecycle, false, nowMs + 2U);
+    assert(loader.status == SCENARIO_LOADER_STATUS_STORAGE_ERROR);
+
+    nowMs += 3U;
+    runUntilUpdating(&lifecycle, &transport, &nowMs);
+    readsBefore = fakeReadOperations;
+    for (uint32_t pass = 0U; pass < 4U; ++pass) {
+        assert(UploadLifecycle_Process(
+                   &lifecycle, false,
+                   nowMs + 5000U + pass * 5000U)
+               == UPLOAD_LIFECYCLE_STATE_UPDATING);
+        assert(fakeReadOperations == readsBefore);
+        assert(loader.status == SCENARIO_LOADER_STATUS_STORAGE_ERROR);
+    }
+}
+
+static void testInvalidServiceConfigurationKeepsPlaybackAvailable(void)
+{
+    UploadLifecycle_TypeDef lifecycle;
+    ScenarioLoader_TypeDef loader;
+    ScenarioPlayer_TypeDef player;
+    ScenarioVm_TypeDef vm;
+    RgbFramebuffer_TypeDef framebuffer;
+    FakeTransport_TypeDef transport;
+    uint8_t cache[SCENARIO_IMAGE_CAPACITY];
+    UploadLifecycleService_TypeDef incompleteService = {
+        serviceRequiresMaintenance, NULL,
+        serviceCancelMaintenance, serviceIsTerminal
+    };
+    uint32_t nowMs;
+
+    initFixture(&lifecycle, &loader, &player, &vm, &framebuffer, cache,
+                &transport, true);
+    UploadLifecycle_Init(&lifecycle, &loader, &player, &incompleteService,
+                         5000U);
+    assert(lifecycle.state == UPLOAD_LIFECYCLE_STATE_UNINITIALIZED);
+    nowMs = runUntilPlayerRunning(&lifecycle, &player, &transport, 0U);
+    assert(nowMs != 0U);
+    assert(lifecycle.state == UPLOAD_LIFECYCLE_STATE_UNINITIALIZED);
+    assert(UploadLifecycle_IsSourceSelected(&lifecycle));
+    fakeService.requiresMaintenance = true;
+    assert(UploadLifecycle_Process(&lifecycle, false, nowMs + 1U)
+           == UPLOAD_LIFECYCLE_STATE_UNINITIALIZED);
+    assert(fakeService.readyCalls == 0U);
+    assert(fakeService.cancelCalls == 0U);
+}
+
 static void testBlackOutputFailureCancelsBeforeReady(void)
 {
     UploadLifecycle_TypeDef lifecycle;
@@ -303,6 +376,8 @@ int main(void)
     testSuccessfulStopAndTerminalInvalidReload();
     testConfirmedUpdateWaitsUntilReloadFinishes();
     testMaintenanceTimeoutIsWrapSafeAndSuppressesPress();
+    testLoaderIsExcludedThroughoutUpdating();
+    testInvalidServiceConfigurationKeepsPlaybackAvailable();
     testBlackOutputFailureCancelsBeforeReady();
     return 0;
 }

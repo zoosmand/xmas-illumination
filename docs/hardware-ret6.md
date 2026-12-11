@@ -86,7 +86,8 @@ J-Link logs are stored outside the repository in:
 - Configure PA4 as GPIO chip select held high before SPI1 is enabled.
 - Configure PA5 as SPI1 clock, PA6 as MISO input, and PA7 as MOSI output.
 - Use PB11 for the heartbeat LED only after its active polarity is verified;
-  do not assume the PC13 mapping or polarity from the v0.0.1 board.
+  do not assume the PC13 mapping or polarity from the v0.0.1 board. PB11 is the
+  default I2C2 SDA pin, so the port must keep I2C2 disabled or remap it.
 - Define how scenario selection is emulated when no physical button is fitted.
 
 The W25Q64 is NOR Flash, not a byte-writable EEPROM. Its storage integration

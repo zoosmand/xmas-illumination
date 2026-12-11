@@ -255,12 +255,18 @@ The recorded compiler-generated image sequence is:
 
 1. The red-green-blue image above was installed with SHA-256
    `e1915b91b2245dbe1edce00b1e705523655ec8fc7e37f54ff80362dee994bca0`.
-2. By the issue #74 read-only XMUP verification, EEPROM contained the valid
-   one-scenario rainbow-flow image with SHA-256
+2. On 2026-12-09, rainbow-flow was installed by a maintainer-authorized
+   temporary J-Link diagnostic. The operation first backed up the exact
+   red-green-blue image, programmed data with marker `0x00`, committed `0xA5`
+   last, reported zero verification mismatches, read back the exact compiled
+   image, and restored production firmware. It is documented in the
+   [PR #43 follow-up comment](https://github.com/zoosmand/xmas-illumination/pull/43#issuecomment-7545228673)
+   and the external `eeprom-rainbow-flow-20261209-102940` evidence directory,
+   but did not have a dedicated issue. The installed one-scenario image had
+   SHA-256
    `79176fc5252676983bd3605d1f8473888cf9a60ab22399402cb735efdba5b1b9`.
-   It matched a fresh compilation of the preserved local source exactly; the
-   available evidence does not assign its original installation to a tracked
-   issue.
+   Issue #74 later confirmed it through read-only XMUP and matched it to a fresh
+   compilation of the preserved local source exactly.
 3. Issue #78 activated the production backup-gated write path using that same
    rainbow-flow image. A normal authorized upload first produced an exact
    durable backup and exact committed read-back. A controlled reset after

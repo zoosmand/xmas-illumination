@@ -47,6 +47,9 @@ Do not relax resource constraints without explicit approval.
 | MCU | STM32F103C8T6 |
 | CPU architecture | ARM Cortex-M3 |
 | Maximum CPU frequency | 72 MHz |
+| HSE oscillator | 8 MHz crystal, confirmed operational on target |
+| LSE oscillator | 32.768 kHz crystal shown by the reference schematic |
+| Configured system clock | 72 MHz from HSE × 9 PLL |
 | Flash | 64 KiB |
 | SRAM | 20 KiB |
 | DMA | 7 channels |
@@ -64,16 +67,11 @@ Do not rely on undocumented additional flash capacity sometimes available on STM
 
 The following hardware details remain to be established:
 
-- Actual oscillator configuration.
-- System clock configuration.
-- PCB pin assignments.
+- Remaining PCB pin assignments.
 - Available timer channels.
 - DMA channel mapping.
 - EEPROM I²C address.
 - EEPROM write-protection configuration.
-- Button GPIO and polarity.
-- Available UART interface.
-- Number of WS2812 pixels.
 - Exact WS2812 revision.
 - Actual AMS1117 output voltage.
 
@@ -108,10 +106,10 @@ A dedicated logic-level shifter may be introduced if testing demonstrates insuff
 Preferred development tools:
 
 - Visual Studio Code.
-- Codex.
+- Automated coding assistants.
 - C programming language.
 - ARM GNU Toolchain (`arm-none-eabi-gcc`).
-- CMake.
+- GNU Make (the repository `Makefile`).
 - CMSIS.
 - STM32CubeF1 HAL or LL drivers.
 - Python 3 for host-side utilities.
@@ -171,22 +169,22 @@ The main loop may follow this conceptual structure:
 ```c
 int main(void)
 {
-    system_init();
-    board_init();
+    System_TickInit();
+    Board_Init();
 
-    button_init();
-    eeprom_init();
-    ws2812_init();
-    scenario_init();
+    Button_Init();
+    Eeprom_Init();
+    WS2812_Init();
+    Scenario_Init();
 
     while (1)
     {
-        uint32_t now = system_get_tick();
+        uint32_t nowMs = System_GetTick();
 
-        button_process(now);
-        scenario_process(now);
-        effects_process(now);
-        ws2812_process(now);
+        Button_Process(nowMs);
+        Scenario_Process(nowMs);
+        Effects_Process(nowMs);
+        WS2812_Process(nowMs);
     }
 }
 ```
@@ -231,7 +229,7 @@ Verify timing requirements against the datasheet of the actual WS2812 revision w
 
 Use hardware timer PWM with DMA.
 
-Assuming a timer input clock of 72 MHz, the preliminary configuration is:
+With the confirmed 72 MHz TIM1 input clock, the implemented configuration is:
 
 ```c
 #define WS2812_TIM_PSC  0
@@ -247,17 +245,22 @@ Resulting nominal timings:
 - Logical zero HIGH duration: approximately 403 ns.
 - Logical one HIGH duration: approximately 806 ns.
 
-Derive these parameters from the actual timer input clock.
-
-Account for STM32F1 APB prescalers and timer clock multiplication.
-
-Do not assume that the timer clock always equals the CPU clock.
+The driver verifies the active APB2 timer clock before transmission and refuses
+a frame in the 8 MHz HSI fallback mode. Any future support for another timer
+clock shall derive valid parameters from that active clock rather than assuming
+that the timer clock equals the CPU clock.
 
 ### DMA strategy
 
-Prefer a small reusable circular DMA buffer with half-transfer and transfer-complete interrupts.
+Use the implemented 48-entry circular DMA buffer with half-transfer and
+transfer-complete interrupts. Its two 24-slot halves occupy 96 bytes and are
+independent of the configured strip length.
 
-Encode RGB framebuffer data into PWM compare values incrementally.
+Encode RGB framebuffer data into PWM compare values incrementally. Fetch each
+GRB byte once and encode a complete 24-slot half without per-slot division so
+the 30 microsecond half-buffer deadline is met at 800 kHz. After refilling an
+inactive half, verify through the DMA remaining-count register that DMA has not
+already entered it.
 
 Requirements:
 
@@ -279,14 +282,17 @@ Avoid software bit-banging unless explicitly approved for a temporary hardware d
 Provide operations for:
 
 - Driver initialization.
-- Setting individual pixels.
-- Filling the framebuffer.
-- Clearing the framebuffer.
-- Applying global brightness.
+- Setting individual pixels through the portable framebuffer.
+- Filling and clearing the portable framebuffer.
+- Applying global brightness through the portable framebuffer.
 - Starting frame transmission.
+- Cooperative timeout and reset-low processing.
 - Checking transmission state.
 - Obtaining the configured LED count.
-- Configuring RGB channel order.
+
+The confirmed strip uses GRB channel order. If runtime-configurable channel
+order is required by a later hardware variant, add it to the portable encoder
+without coupling the framebuffer to STM32 peripherals.
 
 ## 9. RGB framebuffer
 
@@ -300,7 +306,7 @@ typedef struct
     uint8_t r;
     uint8_t g;
     uint8_t b;
-} rgb_t;
+} RgbColor_TypeDef;
 ```
 
 The maximum supported LED count shall be configurable at build time.
@@ -348,49 +354,18 @@ Do not store complete RGB animation frames in EEPROM.
 
 Store compact instructions describing how to generate illumination effects.
 
-The initial proposed EEPROM layout is:
+Storage format version 1 is finalized in
+[`eeprom-image-format.md`](eeprom-image-format.md). It uses a 16-byte header, a
+variable-length directory of four-byte offset/length entries, and packed
+scenario bytecode. The directory supports 1 through 16 scenarios without
+reserving space for unused entries. The header records the storage and
+instruction-set versions, pixel and scenario counts, total image length, a
+completion marker, and CRC-32/ISO-HDLC.
 
-| Address range | Size | Purpose |
-|---|---:|---|
-| 0x000–0x00F | 16 bytes | Image header |
-| 0x010–0x03F | 48 bytes | Scenario directory |
-| 0x040–0x1FF | 448 bytes | Scenario bytecode |
-| Total | 512 bytes | |
-
-### Image header
-
-The header should contain:
-
-- Magic number.
-- Storage format version.
-- Scenario count.
-- LED count.
-- Integrity checksum or CRC.
-- Reserved fields.
-
-Define exact field widths, byte order and checksum coverage.
-
-### Scenario directory
-
-Each directory entry may initially contain:
-
-```c
-typedef struct
-{
-    uint16_t offset;
-    uint16_t length;
-} scenario_entry_t;
-```
-
-The proposed layout allows up to 12 directory entries.
-
-However, this fixed-size directory may waste EEPROM space when fewer scenarios are present.
-
-Evaluate a variable-length scenario directory as a potentially more efficient alternative.
-
-Do not finalize the EEPROM format before evaluating storage efficiency.
-
-Serialize and deserialize fields explicitly. Do not rely on compiler-specific structure padding or alignment.
+All multi-byte values are explicitly serialized little-endian. The CRC covers
+the header outside its CRC field plus the complete directory and bytecode.
+Implementations must not rely on compiler-specific structure padding or
+alignment and need not buffer the complete image in SRAM.
 
 ### Validation
 
@@ -430,42 +405,20 @@ The virtual machine should maintain:
 
 The VM execution context shall have a fixed, bounded memory footprint.
 
-### Preliminary instruction set
+### Instruction set version 1
 
-| Opcode | Instruction | Arguments |
-|---|---|---|
-| 0x00 | END | None |
-| 0x01 | CLEAR | None |
-| 0x02 | FILL | R, G, B |
-| 0x03 | SET_PIXEL | Index, R, G, B |
-| 0x04 | SHOW | None |
-| 0x05 | WAIT | Milliseconds |
-| 0x06 | SHIFT | Direction |
-| 0x07 | FADE | R, G, B, Duration |
-| 0x08 | RAINBOW | Speed, Duration |
-| 0x09 | RANDOM | Count |
-| 0x0A | LOOP | Repetitions |
-| 0x0B | END_LOOP | None |
-| 0x0C | BRIGHTNESS | Level |
+Instruction-set version 1 is finalized in
+[`instruction-set.md`](instruction-set.md). It defines exact encodings and
+semantics for `END`, `CLEAR`, `FILL`, `SET_PIXEL`, `SHOW`, `WAIT`, `SHIFT`,
+`LOOP`, `END_LOOP`, and `BRIGHTNESS`. Multi-byte arguments are little-endian,
+loop nesting is limited to four levels, and each interpreter process call may
+execute at most 16 instructions.
 
-This instruction set is preliminary.
-
-Before implementation, define:
-
-- Exact opcode values.
-- Argument widths.
-- Byte order.
-- Instruction lengths.
-- Valid argument ranges.
-- Execution semantics.
-- Error conditions.
-- Maximum loop nesting.
-- Scenario termination behaviour.
-- Frame synchronization semantics.
-
-LOOP with zero repetitions shall represent infinite repetition.
-
-Complex illumination effects shall be implemented as native firmware functions invoked through compact bytecode instructions.
+`LOOP` with zero repetitions represents infinite repetition. `SHOW` and `WAIT`
+yield cooperatively; neither may block peripheral servicing. The submitted
+framebuffer remains immutable until WS2812 transport completion. Complex native
+effects are deferred to a later instruction-set version so version 1 remains
+small, deterministic, and fully specified.
 
 ### Execution safety
 
@@ -528,7 +481,10 @@ The physical button shall switch to the next available scenario.
 
 After the last scenario, selection shall return to the first one.
 
-Implement button debouncing using the system timebase.
+The confirmed S2 button uses active-low PA0 with the internal pull-up. Poll it
+from the cooperative main loop and debounce transitions using the system
+timebase. The initial implementation requires 20 milliseconds of stable input,
+emits one event per press, and requires a stable release before rearming.
 
 When switching scenarios:
 
@@ -563,16 +519,21 @@ LOOP 0
     SHOW
     WAIT 1000
 END_LOOP
+END
 ```
 
-Another example:
+Another version-1 example:
 
 ```asm
+CLEAR
+SET_PIXEL 0 0 0 255
+BRIGHTNESS 128
 LOOP 0
-    FADE 255 0 0 2000
-    FADE 0 255 0 2000
-    FADE 0 0 255 2000
+    SHOW
+    WAIT 100
+    SHIFT 1
 END_LOOP
+END
 ```
 
 The source language shall prioritize:
@@ -596,6 +557,7 @@ The compiler shall:
 - Validate instruction arguments.
 - Validate loop structures.
 - Generate compact bytecode.
+- Require an explicit target pixel count and use 16 for the confirmed board.
 - Generate the EEPROM image header.
 - Generate the scenario directory.
 - Calculate the integrity checksum.
@@ -633,9 +595,28 @@ During EEPROM updates, prevent execution of partially written scenario data.
 
 Consider power-loss recovery during image programming.
 
-Given the limited EEPROM capacity, a complete redundant image may not be practical. A validity marker, integrity verification and built-in fallback scenario may provide sufficient recovery for this proof of concept.
+Given the limited EEPROM capacity, version 1 uses a completion marker written
+last, CRC verification, and a built-in fallback scenario instead of a complete
+redundant image. The exact storage ordering is defined in
+[`scenario-updating.md`](scenario-updating.md). Version-1 byte-stream framing
+and its backup-confirmation barrier are defined in
+[`upload-protocol.md`](upload-protocol.md). The portable command processor that
+connects those commands to bounded reads and `ScenarioUpdater` is described in
+[`upload-command.md`](upload-command.md). The dependency-free POSIX host client
+and durable backup workflow are described in
+[`scenario-uploader.md`](scenario-uploader.md).
 
-The uploading mechanism is not part of the initial hardware bring-up.
+The upload UART pin assignment is confirmed as default-mapped USART1 on PA9
+(TX, Header 1 pin 15) and PA10 (RX, Header 1 pin 14), using 3.3 V logic. A
+bounded interrupt-driven byte transport and backup-gated XMUP service are
+active in normal firmware. Explicitly authorized updates remain paused after
+confirmation until playback has stopped through a completed black frame and
+100 ms hold. Portable lifecycle logic bounds that transition to five seconds
+and cancels only before the first write if output cannot stop safely. The loader
+keeps a read-only storage descriptor and is not serviced while maintenance owns
+EEPROM, while the upload service alone owns the bounded write callback and
+restarts validation at a terminal state. Missing lifecycle callbacks preserve
+read/playback operation but cannot release update maintenance.
 
 ## 18. Host-side simulator
 
@@ -682,11 +663,14 @@ Reserve sufficient memory for:
 - Peripheral driver state.
 - RGB framebuffer.
 - DMA buffer.
-- EEPROM image cache, if used.
+- Fixed 512-byte EEPROM image cache.
 - VM execution context.
 - Effect execution context.
 
-Evaluate whether caching the entire EEPROM image in SRAM is preferable to repeated I²C reads.
+The embedded version-1 VM shall execute from a fixed 512-byte SRAM image cache,
+not from repeated I²C instruction reads. Load the cache cooperatively in bounded
+chunks, then validate and execute the same immutable bytes. Include the cache in
+static SRAM reporting.
 
 ### Resource verification
 
@@ -710,56 +694,58 @@ During hardware testing:
 
 Document measured results separately from theoretical estimates.
 
-## 20. Proposed repository structure
+## 20. Repository structure
+
+The established layout is shown below. Directories marked *planned* do not
+exist yet.
 
 ```text
-xmas-led/
+xmas-illumination/
 ├── AGENTS.md
 ├── README.md
-├── CMakeLists.txt
+├── LICENSE
+├── Makefile
 ├── .gitignore
-├── .vscode/
-├── cmake/
-│   └── arm-none-eabi.cmake
-├── firmware/
-│   ├── board/
-│   ├── startup/
-│   ├── linker/
-│   ├── drivers/
-│   │   ├── ws2812/
-│   │   ├── ft24c04/
-│   │   └── button/
-│   ├── application/
-│   ├── effects/
-│   └── main.c
-├── common/
-│   ├── vm/
-│   ├── framebuffer/
-│   └── image/
+├── .vscode/                  maintainer-owned editor configuration
+├── startup_stm32f103xb.s
+├── stm32f103c8tx_flash.ld
+├── Drivers/CMSIS/            imported CMSIS headers (upstream style)
+├── Core/                     hardware-dependent code
+│   ├── Inc/                  board_config.h, main.h, drivers
+│   └── Src/                  main.c, system, interrupts, drivers
+├── App/                      portable application logic
+│   ├── Inc/                  framebuffer, effects, VM, image
+│   └── Src/
+├── Tests/                    host-side unit tests
 ├── tools/
-│   ├── compiler.py
-│   ├── disassembler.py
-│   ├── uploader.py
-│   └── simulator/
+│   ├── scenario_compiler.py
+│   ├── scenario_disassembler.py
+│   ├── scenario_uploader.py  XMUP serial backup/upload client
+│   └── simulator/            planned
 ├── scenarios/
-│   ├── christmas.asm
-│   ├── rainbow.asm
+│   ├── red-green-blue.asm
+│   ├── christmas-lights.asm
+│   ├── rainbow-breathe.asm
 │   └── snowfall.asm
-├── tests/
-│   ├── vm/
-│   ├── compiler/
-│   └── image/
 └── docs/
+    ├── CONCEPT.md
+    ├── DEVELOPMENT_RULES.md
+    ├── NAMING_CONVENTIONS.md
     ├── hardware.md
-    ├── architecture.md
+    ├── architecture.md       planned
     ├── instruction-set.md
-    ├── eeprom-layout.md
-    ├── memory-budget.md
-    ├── development.md
-    └── testing.md
+    ├── eeprom-image-format.md
+    ├── scenario-compiler.md
+    ├── scenario-disassembler.md
+    ├── scenario-updating.md
+    ├── scenarios.md
+    ├── memory-budget.md      planned
+    └── testing.md            planned
 ```
 
-This repository structure is a proposal.
+Hardware-dependent drivers (WS2812, FT24C04, button) belong in `Core`. The
+portable VM, framebuffer, effects and image validation belong in `App` and must
+not include STM32 or CMSIS headers.
 
 Inspect the existing workspace before creating or reorganizing files.
 
@@ -814,7 +800,7 @@ Do not proceed to complex application functionality before establishing reliable
 - Identify EEPROM I²C connections.
 - Identify the WS2812 DATA connection.
 - Identify the button GPIO.
-- Identify available UART pins.
+- Identify available UART pins. Confirmed: USART1 PA9/PA10 on Header 1.
 - Confirm supply voltages.
 - Establish debugger communication.
 - Back up original firmware where readout protection permits.
@@ -826,7 +812,7 @@ Do not disable MCU readout protection without explicit approval. Doing so may er
 
 - Establish repository structure.
 - Configure the ARM toolchain.
-- Configure CMake.
+- Configure the Makefile build.
 - Integrate CMSIS and STM32CubeF1 drivers as appropriate.
 - Configure startup code and linker script.
 - Establish a minimal buildable firmware.
@@ -904,7 +890,10 @@ Clearly distinguish confirmed facts, assumptions, proposed designs and measured 
 
 Use Markdown for project documentation.
 
-## 24. Development rules for Codex
+## 24. Development rules for coding assistants
+
+See also [`AGENTS.md`](../AGENTS.md) and
+[`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md).
 
 - Inspect the existing workspace before modifying files.
 - Preserve existing user changes.

@@ -61,8 +61,7 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 /* Specify the memory areas */
 MEMORY
 {
-  CRON (xrw)      : ORIGIN = 0x20000000, LENGTH = 256
-  RAM (xrw)       : ORIGIN = 0x20000100, LENGTH = 20K - 256
+  RAM (xrw)       : ORIGIN = 0x20000000, LENGTH = 20K
   FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 64K
 }
 
@@ -154,19 +153,6 @@ SECTIONS
     _edata = .;        /* define a global symbol at data end */
   } >RAM AT> FLASH
 
-  /* CRON region specification */
-  _sicron = LOADADDR(.cron);
-  .cron (NOLOAD) :
-  {
-    _scron = .;
-    . = ALIGN(4);
-    KEEP(*(.cron))
-    KEEP(*(.cron*))
-    . = ALIGN(4);
-    _ecron = .;
-  } >CRON
-  
- 
   /* Uninitialized data section */
   . = ALIGN(4);
   .bss :
@@ -183,7 +169,7 @@ SECTIONS
     __bss_end__ = _ebss;
   } >RAM
 
-  /* User_heap_stack section, used to check that there is enough RAM left */
+  /* Reserve the statically sized heap and stack budget. */
   ._user_heap_stack :
   {
     . = ALIGN(8);

@@ -12,8 +12,8 @@
             "${workspaceRoot}/Drivers/CMSIS/Include",
             "${workspaceRoot}/Drivers/CMSIS/Device/ST/STM32F1xx/Include",
             "${workspaceRoot}/Core/Inc",
-            "${workspaceRoot}/Periph/Inc",
-            "${workspaceRoot}/Tasks/Inc"
+            "${workspaceRoot}/App/Inc",
+            "${workspaceRoot}/Core/Inc"
          ],
          "defines": [
             "DEBUG",
@@ -28,15 +28,7 @@
             "LSI_VALUE=40000",
             "VDD_VALUE=3300",
             "PREFETCH_ENABLE=1",
-            "STM32F103xB",
-            "USART_OUT=USART1",
-            "DSPL_OUT=putc_dspl_ssd",
-            // "SWO_ITM=0",
-            // "DSPL_OUT=putc_dspl_wh",
-            // "WH_DSPL_MODEL=2004",
-            "SSD_DSPL_MODEL=1315",
-            "SSD_DSPL_FONT=1014",
-            "PRINTF_DSPL_RF=SSD_DSPL_RF"
+            "STM32F103xB"
          ],
          "intelliSenseMode": "macos-clang-arm64",
          "cStandard": "c23",

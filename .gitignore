@@ -57,6 +57,10 @@ dkms.conf
 *.ioc
 .mxproject
 
+# Python cache
+__pycache__/
+*.pyc
+
 # Builds
 build/
 Core/.DS_Store

@@ -1,0 +1,247 @@
+# Xmas Illumination firmware build
+# Copyright (C) 2026 Dmitry Slobodchikov
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+TARGET := xmas_illumination
+BUILD_DIR := build
+
+PREFIX ?= arm-none-eabi-
+CC := $(PREFIX)gcc
+AS := $(PREFIX)gcc -x assembler-with-cpp
+OBJCOPY := $(PREFIX)objcopy
+SIZE := $(PREFIX)size
+HOST_CC ?= cc
+PYTHON ?= python3
+
+CPUFLAGS := -mcpu=cortex-m3 -mthumb
+CFLAGS := $(CPUFLAGS) \
+	-DSTM32F103xB \
+	-DHSE_VALUE=8000000U \
+	-ICore/Inc \
+	-IApp/Inc \
+	-IDrivers/CMSIS/Include \
+	-IDrivers/CMSIS/Device/ST/STM32F1xx/Include \
+	-std=c11 -Og -g3 -Wall -Wextra -Wpedantic \
+	-ffunction-sections -fdata-sections -MMD -MP
+ASFLAGS := $(CPUFLAGS) -x assembler-with-cpp \
+	-DSTM32F103xB \
+	-I Core/Inc \
+	-I Drivers/CMSIS/Include \
+	-I Drivers/CMSIS/Device/ST/STM32F1xx/Include
+LDFLAGS := $(CPUFLAGS) -Tstm32f103c8tx_flash.ld \
+	-specs=nano.specs -specs=nosys.specs \
+	-Wl,--gc-sections -Wl,--no-warn-rwx-segments \
+	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map
+
+C_SOURCES := $(wildcard Core/Src/*.c) $(wildcard App/Src/*.c)
+ASM_SOURCES := startup_stm32f103xb.s
+C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
+ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
+OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
+DEPFILES := $(C_OBJECTS:.o=.d)
+
+HOST_TEST_DIR := $(BUILD_DIR)/Tests
+HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
+UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
+HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_button \
+	$(HOST_TEST_DIR)/test_byte_queue_uart_baud \
+	$(HOST_TEST_DIR)/test_eeprom \
+	$(HOST_TEST_DIR)/test_framebuffer \
+	$(HOST_TEST_DIR)/test_heartbeat \
+	$(HOST_TEST_DIR)/test_mist_scenario \
+	$(HOST_TEST_DIR)/test_scenario_image \
+	$(HOST_TEST_DIR)/test_scenario_loader \
+	$(HOST_TEST_DIR)/test_scenario_player \
+	$(HOST_TEST_DIR)/test_scenario_updater \
+	$(HOST_TEST_DIR)/test_scenario_vm \
+	$(HOST_TEST_DIR)/test_upload_command \
+	$(HOST_TEST_DIR)/test_upload_lifecycle \
+	$(HOST_TEST_DIR)/test_upload_protocol \
+	$(HOST_TEST_DIR)/test_upload_service \
+	$(HOST_TEST_DIR)/test_upload_service_update \
+	$(HOST_TEST_DIR)/test_ws2812_encoder
+
+.PHONY: all clean size test
+
+all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
+
+$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) stm32f103c8tx_flash.ld
+	@mkdir -p $(@D)
+	$(CC) $(OBJECTS) $(LDFLAGS) -o $@
+	$(SIZE) $@
+
+$(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
+	$(OBJCOPY) -O ihex $< $@
+
+$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
+	$(OBJCOPY) -O binary $< $@
+
+$(BUILD_DIR)/Core/Src/%.o: Core/Src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/App/Src/%.o: App/Src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/%.o: %.s
+	@mkdir -p $(@D)
+	$(AS) $(ASFLAGS) -c $< -o $@
+
+size: $(BUILD_DIR)/$(TARGET).elf
+	$(SIZE) $<
+
+test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
+	@set -e; for test_binary in $(HOST_TESTS); do \
+		echo "Running $$test_binary"; \
+		$$test_binary; \
+	done
+	@echo "Running Tests/test_scenario_compiler.py"
+	$(PYTHON) Tests/test_scenario_compiler.py
+	@echo "Running Tests/test_scenario_disassembler.py"
+	$(PYTHON) Tests/test_scenario_disassembler.py
+	@echo "Running Tests/test_scenario_examples.py"
+	$(PYTHON) Tests/test_scenario_examples.py
+	@echo "Running Tests/test_scenario_uploader.py"
+	$(PYTHON) Tests/test_scenario_uploader.py
+	@echo "Running Tests/test_scenario_uploader_pty.py"
+	$(PYTHON) Tests/test_scenario_uploader_pty.py
+
+$(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_button.c App/Src/button.c -o $@
+
+$(HOST_TEST_DIR)/test_byte_queue_uart_baud: \
+		Tests/test_byte_queue_uart_baud.c App/Src/byte_queue.c \
+		App/Src/uart_baud.c App/Inc/byte_queue.h App/Inc/uart_baud.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_byte_queue_uart_baud.c \
+		App/Src/byte_queue.c App/Src/uart_baud.c -o $@
+
+$(HOST_TEST_DIR)/test_eeprom: Tests/test_eeprom.c App/Src/eeprom.c App/Inc/eeprom.h App/Inc/storage.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_eeprom.c App/Src/eeprom.c -o $@
+
+$(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.c App/Src/effects.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_framebuffer.c App/Src/framebuffer.c App/Src/effects.c -o $@
+
+$(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
+
+$(HOST_TEST_DIR)/mist_bytecode.h: scenarios/mist.asm \
+		Tests/generate_scenario_header.py tools/scenario_compiler.py
+	@mkdir -p $(@D)
+	$(PYTHON) Tests/generate_scenario_header.py scenarios/mist.asm \
+		mistBytecode $@
+
+$(HOST_TEST_DIR)/test_mist_scenario: Tests/test_mist_scenario.c \
+		$(HOST_TEST_DIR)/mist_bytecode.h App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) -I$(HOST_TEST_DIR) $(HOST_TEST_CFLAGS) \
+		Tests/test_mist_scenario.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_image: Tests/test_scenario_image.c \
+		App/Src/scenario_image.c App/Inc/scenario_image.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_image.c \
+		App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_loader: Tests/test_scenario_loader.c \
+		App/Src/scenario_loader.c App/Src/scenario_image.c \
+		App/Inc/scenario_loader.h App/Inc/scenario_image.h App/Inc/storage.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_loader.c \
+		App/Src/scenario_loader.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_player: Tests/test_scenario_player.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_player.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_updater: Tests/test_scenario_updater.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c \
+		App/Inc/scenario_updater.h App/Inc/scenario_image.h App/Inc/storage.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_updater.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_vm: Tests/test_scenario_vm.c \
+		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_scenario_vm.c \
+		App/Src/scenario_vm.c App/Src/scenario_fallback.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_command: Tests/test_upload_command.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c App/Inc/upload_command.h \
+		App/Inc/upload_protocol.h App/Inc/scenario_updater.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_command.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c -o $@
+
+$(UPLOAD_SIMULATOR): Tests/upload_device_sim.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) -D_DEFAULT_SOURCE \
+		Tests/upload_device_sim.c App/Src/upload_protocol.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_lifecycle: Tests/test_upload_lifecycle.c \
+		App/Src/upload_lifecycle.c App/Src/scenario_loader.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_lifecycle.c \
+		App/Src/upload_lifecycle.c App/Src/scenario_loader.c \
+		App/Src/scenario_player.c App/Src/scenario_vm.c \
+		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_protocol: Tests/test_upload_protocol.c \
+		App/Src/upload_protocol.c App/Inc/upload_protocol.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_upload_protocol.c \
+		App/Src/upload_protocol.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_service: Tests/test_upload_service.c \
+		Core/Src/upload_service.c App/Src/upload_protocol.c \
+		App/Src/upload_command.c App/Src/scenario_updater.c \
+		App/Src/scenario_image.c
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes -ICore/Inc $(HOST_TEST_CFLAGS) \
+		Tests/test_upload_service.c Core/Src/upload_service.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_upload_service_update: \
+		Tests/test_upload_service_update.c Core/Src/upload_service.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes -ICore/Inc $(HOST_TEST_CFLAGS) \
+		Tests/test_upload_service_update.c Core/Src/upload_service.c \
+		App/Src/upload_protocol.c App/Src/upload_command.c \
+		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_ws2812_encoder: Tests/test_ws2812_encoder.c \
+		App/Src/ws2812_encoder.c App/Src/framebuffer.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_ws2812_encoder.c \
+		App/Src/ws2812_encoder.c App/Src/framebuffer.c -o $@
+
+clean:
+	rm -rf $(BUILD_DIR)
+
+-include $(DEPFILES)

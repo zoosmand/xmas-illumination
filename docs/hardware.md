@@ -201,8 +201,9 @@ Two independent 512-byte reads matched byte-for-byte. The backup SHA-256 is:
 The pre-write backup is stored outside the repository with the hardware-test
 logs. Its first 32 bytes contain values `0x00` through `0x1F`; the remaining
 bytes are `0xFF`. It was captured again and matched this SHA-256 before the
-maintainer-authorized issue #34 write. The image currently installed in EEPROM
-is the committed red-green-blue example, with complete 512-byte SHA-256:
+maintainer-authorized issue #34 write. The first compiler-generated image
+installed was the committed red-green-blue example, with complete 512-byte
+SHA-256:
 
 ```text
 e1915b91b2245dbe1edce00b1e705523655ec8fc7e37f54ff80362dee994bca0
@@ -211,7 +212,8 @@ e1915b91b2245dbe1edce00b1e705523655ec8fc7e37f54ff80362dee994bca0
 Normal firmware now services a cooperative scenario-image loader after button,
 heartbeat, and WS2812 processing. The loader performs at most one read of at
 most 16 bytes per main-loop pass and retains a fixed 512-byte SRAM cache. On the
-current EEPROM it read exactly the first 16 bytes (`0x00` through `0x0F`), then
+EEPROM contents at that stage it read exactly the first 16 bytes (`0x00`
+through `0x0F`), then
 stopped with `SCENARIO_IMAGE_STATUS_INVALID_MAGIC` without reading a body. The
 storage result remained `STORAGE_STATUS_OK`; SysTick advanced beyond 3 seconds,
 WS2812 remained idle with zero transfer errors, and the watchdog remained
@@ -248,6 +250,20 @@ blocks completed with zero status failures, byte mismatches, or interrupt-mask
 preservation failures. The normal scenario loader remains structurally
 read-only; only the separately gated XMUP maintenance service can reach the
 bounded EEPROM page-write transport.
+
+The currently installed image was confirmed by the maintainer as an intended
+XMUP upload of the local mist scenario with `SHIFT 1`. It is a valid 512-byte,
+16-pixel image containing one 100-byte scenario, with 120 bytes used and
+complete SHA-256:
+
+```text
+989389a17b16778863c08de3c86aae9ee69f641968433e31162103bdaf872c64
+```
+
+Issue #82 observed this image through two identical read-only XMUP reads and did
+not write or replace it. The untracked local `scenarios/mist.asm` subsequently
+contained `SHIFT 3`, which is not valid version-1 source and does not compile;
+the installed bytes correspond exactly to the earlier `SHIFT 1` revision.
 
 ## WS2812 strip
 

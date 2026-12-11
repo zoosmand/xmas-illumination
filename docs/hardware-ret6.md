@@ -20,7 +20,7 @@ port. It is separate from the STM32F103C8T6 board described in
 | W25Q64 SPI1 MOSI | PA7 |
 | W25Q64 WP# | Tied to 3.3 V |
 | W25Q64 HOLD#/RESET# | Tied to 3.3 V |
-| Status LED | Pin not yet confirmed; do not assume PC13 |
+| Status LED | PB11; active polarity not yet verified |
 | Push button | Not fitted; emulation method not yet defined |
 
 The W25Q64 contains no data that the maintainer requires preserving. This does
@@ -85,8 +85,8 @@ J-Link logs are stored outside the repository in:
 - Change the configured strip length from 16 to 20 pixels.
 - Configure PA4 as GPIO chip select held high before SPI1 is enabled.
 - Configure PA5 as SPI1 clock, PA6 as MISO input, and PA7 as MOSI output.
-- Leave heartbeat GPIO unassigned until the maintainer confirms the LED pin
-  and its active polarity from board evidence.
+- Use PB11 for the heartbeat LED only after its active polarity is verified;
+  do not assume the PC13 mapping or polarity from the v0.0.1 board.
 - Define how scenario selection is emulated when no physical button is fitted.
 
 The W25Q64 is NOR Flash, not a byte-writable EEPROM. Its storage integration

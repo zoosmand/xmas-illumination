@@ -283,6 +283,52 @@ static void testMaintenanceTimeoutIsWrapSafeAndSuppressesPress(void)
     assert(fakeService.readyCalls == 0U);
 }
 
+static void testLoaderIsExcludedThroughoutStoppingPlayer(void)
+{
+    UploadLifecycle_TypeDef lifecycle;
+    ScenarioLoader_TypeDef loader;
+    ScenarioPlayer_TypeDef player;
+    ScenarioVm_TypeDef vm;
+    RgbFramebuffer_TypeDef framebuffer;
+    FakeTransport_TypeDef transport;
+    uint8_t cache[SCENARIO_IMAGE_CAPACITY];
+    uint32_t nowMs;
+    uint32_t stopStartMs;
+    uint32_t readsBefore;
+
+    initFixture(&lifecycle, &loader, &player, &vm, &framebuffer, cache,
+                &transport, true);
+    nowMs = runUntilPlayerRunning(&lifecycle, &player, &transport, 0U);
+    fakeReadStatus = STORAGE_STATUS_TIMEOUT;
+    ScenarioLoader_Restart(&loader);
+    (void)UploadLifecycle_Process(&lifecycle, false, nowMs + 1U);
+    (void)UploadLifecycle_Process(&lifecycle, false, nowMs + 2U);
+    assert(loader.status == SCENARIO_LOADER_STATUS_STORAGE_ERROR);
+
+    stopStartMs = nowMs + 5003U;
+    transport.busy = true;
+    fakeService.requiresMaintenance = true;
+    readsBefore = fakeReadOperations;
+    assert(UploadLifecycle_Process(&lifecycle, false, stopStartMs)
+           == UPLOAD_LIFECYCLE_STATE_STOPPING_PLAYER);
+    assert(fakeReadOperations == readsBefore);
+    assert(loader.status == SCENARIO_LOADER_STATUS_STORAGE_ERROR);
+
+    for (uint32_t elapsed = 1000U; elapsed < 5000U; elapsed += 1000U) {
+        assert(UploadLifecycle_Process(&lifecycle, false,
+                                       stopStartMs + elapsed)
+               == UPLOAD_LIFECYCLE_STATE_STOPPING_PLAYER);
+        assert(fakeReadOperations == readsBefore);
+        assert(loader.status == SCENARIO_LOADER_STATUS_STORAGE_ERROR);
+    }
+    assert(UploadLifecycle_Process(&lifecycle, false, stopStartMs + 5000U)
+           == UPLOAD_LIFECYCLE_STATE_RELOADING);
+    assert(fakeReadOperations == readsBefore);
+    assert(loader.status == SCENARIO_LOADER_STATUS_LOADING_HEADER);
+    assert(fakeService.cancelCalls == 1U);
+    assert(fakeService.readyCalls == 0U);
+}
+
 static void testLoaderIsExcludedThroughoutUpdating(void)
 {
     UploadLifecycle_TypeDef lifecycle;
@@ -376,6 +422,7 @@ int main(void)
     testSuccessfulStopAndTerminalInvalidReload();
     testConfirmedUpdateWaitsUntilReloadFinishes();
     testMaintenanceTimeoutIsWrapSafeAndSuppressesPress();
+    testLoaderIsExcludedThroughoutStoppingPlayer();
     testLoaderIsExcludedThroughoutUpdating();
     testInvalidServiceConfigurationKeepsPlaybackAvailable();
     testBlackOutputFailureCancelsBeforeReady();

@@ -12,18 +12,23 @@ repository. Read these documents before making changes:
 
 ## Project summary
 
-Bare-metal firmware for an STM32F103C8T6 (Cortex-M3, 72 MHz maximum, 64 KiB
-Flash, 20 KiB SRAM) driving a WS2812 LED strip. Illumination scenarios are
-compact bytecode stored in a 512-byte FT24C04 I2C EEPROM and executed by a
-portable virtual machine. A single push button selects the scenario.
+Bare-metal firmware driving a WS2812 LED strip through a portable scenario
+virtual machine. The released v0.0.1 baseline targets STM32F103C8T6 (64 KiB
+Flash, 20 KiB SRAM) with a 512-byte FT24C04 I2C EEPROM and physical button. It
+is preserved as frozen release history. Active development targets the approved
+STM32F103RET6 port (512 KiB Flash, 64 KiB SRAM) with an 8 MiB W25Q64 SPI NOR,
+20 pixels, and XMUP/USART scenario selection instead of a physical button.
 
 ## Hard constraints
 
 - No RTOS. No dynamic memory allocation. Statically allocated buffers only.
 - Cooperative, non-blocking execution on a 1 ms SysTick timebase; bounded
   timeouts for all peripheral operations.
-- Do not migrate to a more capable MCU or rely on undocumented extra Flash.
-- Do not exceed or relax documented resource limits without approval.
+- Do not introduce another MCU migration. The STM32F103RET6 port is the
+  explicitly approved exception; use at most its documented 512 KiB Flash and
+  64 KiB SRAM and do not consume the larger capacity merely for convenience.
+- Do not exceed or relax either target's documented resource limits without
+  approval.
 - Do not invent hardware details. Pin assignments in
   `Core/Inc/board_config.h` are provisional until confirmed on the board.
 - WS2812 output uses timer PWM with DMA; no software bit-banging without
@@ -35,7 +40,8 @@ portable virtual machine. A single push button selects the scenario.
 - `App/` — portable application logic; must not include STM32 or CMSIS
   headers.
 - `Tests/` — host-side unit tests.
-- `Drivers/CMSIS/` — imported CMSIS headers; do not modify.
+- `Drivers/CMSIS/` — imported CMSIS headers; do not modify vendor files. Add
+  required device variants as unmodified vendor imports.
 - Build with `make`; output goes to `build/`.
 
 ## Workflow
@@ -52,5 +58,7 @@ portable virtual machine. A single push button selects the scenario.
 
 - Do not erase, overwrite, or disable readout protection of the MCU without
   explicit approval.
-- Back up EEPROM contents before any write; do not write without
-  authorization.
+- Back up external non-volatile storage before any write when its contents must
+  be preserved; do not write EEPROM or NOR Flash without authorization.
+- NOR erase, program, status-register write, and protection changes require
+  explicit operation-specific authorization.

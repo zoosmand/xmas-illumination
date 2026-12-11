@@ -14,13 +14,42 @@ New illumination scenarios shall be deployable without recompiling or reflashing
 
 The physical button shall allow the user to switch between stored scenarios.
 
+### 1.1 Target status after v0.0.1
+
+The STM32F103C8T6/FT24C04/button implementation above is complete and preserved
+as the frozen v0.0.1 release baseline. It is not required to remain an active
+build target during the approved port.
+
+Active development targets a second board with these hard limits and confirmed
+changes:
+
+- STM32F103RET6, using no more than its documented 512 KiB Flash and 64 KiB
+  SRAM;
+- W25Q64 8 MiB SPI NOR replacing the FT24C04 for scenario storage;
+- 20 WS2812 pixels on the existing timer-PWM-plus-DMA architecture;
+- no physical button, with scenario selection provided by an XMUP/USART1
+  command.
+
+The port retains the no-RTOS, no-heap, static-allocation, 1 ms cooperative
+execution model, bounded peripheral operations, portable `App` layer, validated
+read-only scenario loader, and immutable framebuffer while WS2812 transport is
+busy. The W25Q64 update design must use NOR-safe inactive-slot programming and
+commit metadata rather than adapting the EEPROM updater in place.
+
+Except where this subsection and [`hardware-ret6.md`](hardware-ret6.md)
+explicitly override a target detail, the remainder of this document records the
+v0.0.1 architecture and constraints that carry forward to the port.
+
 ## 2. Engineering philosophy
 
 The objective is to demonstrate how much functionality can be implemented within rigorous hardware constraints.
 
-Although more powerful microcontrollers are available, including the STM32F103RET6, do not migrate to a more capable MCU merely to simplify implementation.
+Do not migrate to a more capable MCU merely to simplify implementation. The
+STM32F103RET6 migration recorded above is an explicitly approved second-board
+port, not permission to relax resource discipline or introduce another target.
 
-Treat hardware limitations as fundamental architectural requirements.
+Treat each target's documented hardware limitations as fundamental
+architectural requirements.
 
 Development principles:
 

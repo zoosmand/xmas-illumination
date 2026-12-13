@@ -52,7 +52,11 @@ STM32CubeF1 v1.8.7 (CMSIS device Include and Source/Templates/gcc).
 
 The project uses the ARM GNU Toolchain, Make and Python 3.10+ (standard
 library only). The default build runs `make check-firmware` to validate the
-RET6 vectors, memory limits and absence of linked heap functions:
+RET6 vectors, memory limits and absence of linked heap functions. It also
+runs `make check-core` to compile every `Core/Src/*.c` against the RET6 board
+configuration. Only explicitly selected sources are linked. The C8-only
+startup, linker script, button GPIO and I2C1 EEPROM transport remain available
+at `v0.0.1`:
 
 ```sh
 make

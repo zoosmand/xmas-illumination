@@ -48,7 +48,9 @@ ASM_SOURCES := startup_stm32f103xe.s
 C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
 ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
-DEPFILES := $(C_OBJECTS:.o=.d)
+# Compile inactive drivers too, but never add them to the firmware link list.
+CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
+DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d))
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
@@ -73,9 +75,11 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_ret6_playback \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
-.PHONY: all clean size test check-firmware
+.PHONY: all clean size test check-firmware check-core
 
-all: $(BUILD_DIR)/$(TARGET).hex check-firmware
+all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core
+
+check-core: $(CORE_OBJECTS)
 
 check-firmware: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
 	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o
@@ -91,7 +95,7 @@ $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
-$(OBJECTS): Makefile
+$(sort $(OBJECTS) $(CORE_OBJECTS)): Makefile
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)

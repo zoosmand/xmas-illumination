@@ -66,9 +66,74 @@ static void expectFrame(uint32_t number, uint8_t red)
     }
 }
 
+/** @brief Exercise a retained two-scenario image, END, NEXT and fault recovery. */
+static void test_ImagePlayback(void)
+{
+    static const uint8_t bytes[] = {
+        0x58, 0x4D, 0x41, 0x53, 1, 1, 2, 20, 36, 0, 4, 0xA5, 0x81, 0x38, 0xC9, 0xE4,
+        24, 0, 6, 0, 30, 0, 6, 0, 2, 5, 0, 0, 4, 0, 2, 9, 0, 0, 4, 0
+    };
+    static ScenarioImage_TypeDef view;
+    assert(ScenarioImage_Validate(&view, bytes, sizeof(bytes), 20) == SCENARIO_IMAGE_STATUS_OK);
+    ScenarioWs2812_InitPlayback();
+    ScenarioWs2812_ProcessPlayback(0);
+    ScenarioWs2812_ProcessPlayback(1);
+    expectFrame(1, 0);
+    retained = NULL;
+    ++errors;
+    for (uint32_t t = 2; t < 500; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+        if (retained) {
+            expectFrame(2, 0);
+            retained = NULL;
+        }
+        assert(!ScenarioWs2812_RequestNext(t));
+    }
+    assert(starts == 2);
+    ScenarioWs2812_SelectSource(&view);
+    for (uint32_t t = 500; t < 610; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+        if (starts == 3 && retained) {
+            expectFrame(3, 0);
+            retained = NULL;
+        }
+    }
+    expectFrame(4, 5);
+    retained = NULL;
+    for (uint32_t t = 610; t < 620; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+    }
+    assert(ScenarioWs2812_RequestNext(620));
+    ScenarioWs2812_ProcessPlayback(621);
+    expectFrame(5, 0);
+    retained = NULL;
+    ++errors;
+    for (uint32_t t = 622; t < 735; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+        if (starts == 6 && retained) {
+            expectFrame(6, 0);
+            retained = NULL;
+        }
+    }
+    expectFrame(7, 9);
+    retained = NULL;
+    assert(ScenarioWs2812_RequestNext(735));
+    for (uint32_t t = 736; t < 850; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+        if (starts == 8 && retained) {
+            expectFrame(8, 0);
+            retained = NULL;
+        }
+    }
+    expectFrame(9, 5);
+    retained = NULL;
+}
+
 int main(void)
 {
+    test_ImagePlayback();
     ScenarioWs2812_InitPlayback();
+    ScenarioWs2812_SelectSource(NULL);
     ScenarioWs2812_ProcessPlayback(0U);
     ScenarioWs2812_ProcessPlayback(1U);
     expectFrame(1U, 0U);
@@ -98,6 +163,7 @@ int main(void)
         expectFrame(4U + cycle, cycle % 2U == 0U ? 0U : 32U);
     }
     ++errors; /* A failed colour frame also restarts through black. */
+    assert(!ScenarioWs2812_RequestNext(2117U));
     ScenarioWs2812_ProcessPlayback(2117U);
     retained = NULL;
     ScenarioWs2812_ProcessPlayback(2118U);

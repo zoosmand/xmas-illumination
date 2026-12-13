@@ -33,6 +33,11 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
     missing = required.difference(symbols)
     if missing:
         raise ValueError('missing scheduler symbols: ' + ', '.join(sorted(missing)))
+    loader = {'NorLoader_Init', 'NorLoader_Process', 'NorLoader_GetImage',
+              'NorSpi1_Transfer', 'ScenarioSlot_Open', 'ScenarioSlot_Select'}
+    if loader.difference(symbols):
+        raise ValueError('missing read-only loader symbols: '
+                         + ', '.join(sorted(loader.difference(symbols))))
     storage = {'Eeprom_Write', 'Eeprom_Read', 'UploadService_Init',
                'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
     storage.update(s for s in symbols if s.startswith(

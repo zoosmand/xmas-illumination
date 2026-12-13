@@ -82,6 +82,12 @@ void ScenarioPlayer_SetImage(ScenarioPlayer_TypeDef *player,
 void ScenarioPlayer_UseFallback(ScenarioPlayer_TypeDef *player);
 
 /**
+ * @brief Restart the current source and index through black after an output fault.
+ * @param player Initialized player; preserves stop intent.
+ */
+void ScenarioPlayer_Restart(ScenarioPlayer_TypeDef *player);
+
+/**
  * @brief Stop execution through a completed 100 ms black transition.
  *
  * The selected image/fallback metadata is retained, but the VM remains stopped

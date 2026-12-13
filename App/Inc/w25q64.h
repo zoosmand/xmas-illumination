@@ -3,8 +3,8 @@
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#ifndef W25Q64_H
-#define W25Q64_H
+#ifndef XMAS_W25Q64_H
+#define XMAS_W25Q64_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -12,23 +12,25 @@
 #define W25Q64_CAPACITY 0x800000UL
 #define W25Q64_CHUNK_SIZE 32U
 
-typedef enum {
+typedef enum
+{
     W25Q64_PENDING,
     W25Q64_DONE,
     W25Q64_IO_ERROR,
     W25Q64_TIMEOUT,
     W25Q64_WRONG_ID
-} W25Q64_ResultTypeDef;
+} W25Q64Result_TypeDef;
 
 /**
  * @brief One in-place SPI frame. Never modify while pending.
  * @param bytes Opcode, optional address and dummy bytes replaced by RX.
  * @param length Total number of bytes, including the command.
  */
-typedef struct {
+typedef struct
+{
     uint8_t bytes[4U + W25Q64_CHUNK_SIZE];
     uint8_t length;
-} W25Q64_FrameTypeDef;
+} W25Q64Frame_TypeDef;
 
 /**
  * @brief Advance one task-owned transaction without waiting.
@@ -36,7 +38,7 @@ typedef struct {
  * @retval W25Q64_PENDING, W25Q64_DONE or W25Q64_IO_ERROR. Release CS on
  *         all terminal results and abort, including a partially shifted byte.
  */
-typedef W25Q64_ResultTypeDef (*W25Q64_TransferTypeDef)(W25Q64_FrameTypeDef *frame);
+typedef W25Q64Result_TypeDef (*W25Q64Transfer_TypeDef)(W25Q64Frame_TypeDef *frame);
 
 /**
  * @brief Build a READ frame. After successful transfer data starts at byte 4.
@@ -45,7 +47,7 @@ typedef W25Q64_ResultTypeDef (*W25Q64_TransferTypeDef)(W25Q64_FrameTypeDef *fram
  * @param length Data length, 1..32 bytes, wholly within the device.
  * @retval true if the frame is ready.
  */
-bool W25Q64_PrepareRead(W25Q64_FrameTypeDef *frame, uint32_t address, uint32_t length);
+bool W25Q64_PrepareRead(W25Q64Frame_TypeDef *frame, uint32_t address, uint32_t length);
 
 /**
  * @brief Reset the single startup probe before its first transfer, task only.
@@ -59,6 +61,6 @@ void W25Q64_InitProbe(uint32_t nowMs);
  * @param transfer Required dedicated SPI adapter, unchanged for the probe.
  * @retval W25Q64_PENDING until success or a latched failure.
  */
-W25Q64_ResultTypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64_TransferTypeDef transfer);
+W25Q64Result_TypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64Transfer_TypeDef transfer);
 
 #endif

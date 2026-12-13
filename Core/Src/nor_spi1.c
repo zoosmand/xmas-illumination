@@ -14,28 +14,38 @@
 
 static uint8_t offset;
 static bool receiving;
-static bool active;
+static bool resetRequired;
 
 /**
- * @brief Deselect before disabling a faulty peripheral. No retry until reset.
- * @retval W25Q64_IO_ERROR for the probe.
+ * @brief Deselect before disabling SPI1. Reset the peripheral before reuse.
+ * @retval W25Q64_IO_ERROR for the loader.
  */
-static W25Q64_ResultTypeDef norSpi1_Abort(void)
+static W25Q64Result_TypeDef norSpi1_Abort(void)
 {
     BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
     SPI1->CR1 = 0U;
+    resetRequired = true;
     return W25Q64_IO_ERROR;
 }
 
-/**
- * @brief Advance one in-place SPI frame. Never spin on TXE, RXNE or BSY.
- * @param frame Current private probe frame, NULL to abandon on timeout.
- * @retval Pending, successful completion, or terminal bus failure.
- */
-static W25Q64_ResultTypeDef norSpi1_Transfer(W25Q64_FrameTypeDef *frame)
+W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
 {
+    if (frame == NULL) {
+        return norSpi1_Abort();
+    }
+    if (resetRequired) {
+        NorSpi1_Init();
+    }
+    /* RX overwrites the command byte, so check only before asserting CS. */
+    if (!receiving && offset == 0U
+        && (frame->length > sizeof(frame->bytes)
+            || !((frame->bytes[0] == 0x05U && frame->length == 2U)
+                 || (frame->bytes[0] == 0x9FU && frame->length == 4U)
+                 || (frame->bytes[0] == 0x03U && frame->length >= 5U)))) {
+        return norSpi1_Abort();
+    }
     const uint32_t status = SPI1->SR;
-    if (frame == NULL || (status & (SPI_SR_MODF | SPI_SR_OVR | SPI_SR_CRCERR)) != 0U) {
+    if ((status & (SPI_SR_MODF | SPI_SR_OVR | SPI_SR_CRCERR)) != 0U) {
         return norSpi1_Abort();
     }
     if (receiving) {
@@ -64,7 +74,7 @@ static W25Q64_ResultTypeDef norSpi1_Transfer(W25Q64_FrameTypeDef *frame)
     return W25Q64_PENDING;
 }
 
-void NorSpi1_Init(uint32_t nowMs)
+void NorSpi1_Init(void)
 {
     /* Board_Init has already driven PA4 HIGH. Do not disturb PA0..PA4. */
     BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
@@ -78,13 +88,5 @@ void NorSpi1_Init(uint32_t nowMs)
     SPI1->CR1 |= SPI_CR1_SPE;
     offset = 0U;
     receiving = false;
-    W25Q64_InitProbe(nowMs);
-    active = true;
-}
-
-void NorSpi1_Process(uint32_t nowMs)
-{
-    if (active && W25Q64_ProcessProbe(nowMs, norSpi1_Transfer) != W25Q64_PENDING) {
-        active = false;
-    }
+    resetRequired = false;
 }

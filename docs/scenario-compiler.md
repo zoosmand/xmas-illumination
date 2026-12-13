@@ -6,12 +6,15 @@ uses only the standard library, and does not access hardware.
 
 ## Usage
 
-Pass one source file per scenario in the desired button-selection order. The
-physical pixel count is mandatory; use 16 for the confirmed board.
+Pass one source file per scenario in selection order. The physical pixel
+count is mandatory: use `--pixels 20` for RET6 or `--pixels 16` for v0.0.1.
+Recompile older sources for RET6; review fixed indices and shift counts
+because compilation does not stretch an effect to fill extra pixels.
+The output is the inner image, not a complete NOR slot.
 
 ```sh
 python3 tools/scenario_compiler.py \
-    --pixels 16 \
+    --pixels 20 \
     --output build/scenarios.bin \
     scenarios/red.asm scenarios/green.asm
 ```

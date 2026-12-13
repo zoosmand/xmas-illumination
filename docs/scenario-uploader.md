@@ -4,8 +4,9 @@
 
 `tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.
 The RET6 control-only firmware supports `info`, `status` and `next`. Run
-`python3 tools/scenario_uploader.py --port /dev/ttyUSB0 next` to toggle
-the fallback through a black transition. The client checks INFO bit 1 and
+`python3 tools/scenario_uploader.py --port /dev/ttyUSB0 next` to cycle
+stored scenarios or toggle the fallback through black after boot discovery.
+The client checks INFO bit 1 and
 sends the command once. A lost ACK is ambiguous: verify the strip before
 repeating the request. Status describes the updater, not playback.
 

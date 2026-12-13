@@ -10,27 +10,22 @@
 
 #define W25Q64_PROBE_TIMEOUT_MS 500U
 
-typedef enum {
+typedef enum
+{
     W25Q64_STATUS,
-    W25Q64_IDENTIFY,
-    W25Q64_PAGE,
-    W25Q64_SECTOR,
-    W25Q64_LAST
-} W25Q64_StepTypeDef;
+    W25Q64_IDENTIFY
+} W25Q64Step_TypeDef;
 
-static W25Q64_FrameTypeDef frame;
-static W25Q64_StepTypeDef step;
+static W25Q64Frame_TypeDef frame;
+static W25Q64Step_TypeDef step;
 static uint32_t startedMs;
 static uint32_t busyMs;
 static bool waiting;
-static volatile W25Q64_ResultTypeDef probeResult;
+static volatile W25Q64Result_TypeDef probeResult;
 static volatile uint8_t statusRegister;
 static volatile uint8_t jedecId[3];
-static volatile uint8_t pageSample[W25Q64_CHUNK_SIZE];
-static volatile uint8_t sectorSample[W25Q64_CHUNK_SIZE];
-static volatile uint8_t lastByte;
 
-bool W25Q64_PrepareRead(W25Q64_FrameTypeDef *request, uint32_t address, uint32_t length)
+bool W25Q64_PrepareRead(W25Q64Frame_TypeDef *request, uint32_t address, uint32_t length)
 {
     if (request == NULL || length == 0U || length > W25Q64_CHUNK_SIZE
         || address >= W25Q64_CAPACITY || length > W25Q64_CAPACITY - address) {
@@ -66,7 +61,7 @@ void W25Q64_InitProbe(uint32_t nowMs)
     w25q64_StartCommand(0x05U, 2U);
 }
 
-W25Q64_ResultTypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64_TransferTypeDef transfer)
+W25Q64Result_TypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64Transfer_TypeDef transfer)
 {
     if (probeResult != W25Q64_PENDING) {
         return probeResult;
@@ -80,7 +75,7 @@ W25Q64_ResultTypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64_TransferTypeDef 
         return W25Q64_PENDING;
     }
     waiting = false;
-    W25Q64_ResultTypeDef result = transfer(&frame);
+    W25Q64Result_TypeDef result = transfer(&frame);
     if (result != W25Q64_DONE) {
         probeResult = result;
         return result;
@@ -106,26 +101,6 @@ W25Q64_ResultTypeDef W25Q64_ProcessProbe(uint32_t nowMs, W25Q64_TransferTypeDef 
             probeResult = W25Q64_WRONG_ID;
             break;
         }
-        step = W25Q64_PAGE;
-        (void)W25Q64_PrepareRead(&frame, 0xF0U, W25Q64_CHUNK_SIZE);
-        break;
-    case W25Q64_PAGE:
-    case W25Q64_SECTOR: {
-        volatile uint8_t *sample = step == W25Q64_PAGE ? pageSample : sectorSample;
-        for (size_t i = 0U; i < W25Q64_CHUNK_SIZE; ++i) {
-            sample[i] = frame.bytes[i + 4U];
-        }
-        if (step == W25Q64_PAGE) {
-            step = W25Q64_SECTOR;
-            (void)W25Q64_PrepareRead(&frame, 0xFF0U, W25Q64_CHUNK_SIZE);
-        } else {
-            step = W25Q64_LAST;
-            (void)W25Q64_PrepareRead(&frame, W25Q64_CAPACITY - 1U, 1U);
-        }
-        break;
-    }
-    case W25Q64_LAST:
-        lastByte = frame.bytes[4];
         probeResult = W25Q64_DONE;
         break;
     }

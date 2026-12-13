@@ -141,6 +141,9 @@ SECTIONS
     *(.system*)          /* .system* sections */
   } >RAM AT> FLASH
 
+  /* Reset_Handler copies .data only; never silently skip initialized RAM. */
+  ASSERT(SIZEOF(.system) == 0, "Startup does not initialize .system")
+
   /* used by the startup to initialize data */
   _sidata = LOADADDR(.data);
 

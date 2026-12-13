@@ -126,11 +126,17 @@ design is reviewed.
 The UID matched the baseline. Two 512 KiB reads before installation agreed
 (SHA-256 `63b9fab58d76703450c34c5c54c1afad7d4be13456dc35099d936ed1876197ae`).
 This was **not** the #92 image: its first 15,828 bytes matched v0.0.1.
+The intervening programming between #94 and #97 is not documented. The
+operator and authorization are unconfirmed. In the #97 backup, offsets
+`0x3DD4–0x3FFF` were erased and bytes from `0x4000` onward matched #92.
+
 J-Link programmed and verified the 5,160-byte heartbeat-only binary
 (SHA-256 `bcc85733f4b90677092b9ed735f31a64c3f7f55bd1608b59ccee982fb4fcafd0`).
 Running-core reads were inconsistent. Eight halted 64 KiB reads with a resume
 between chunks confirmed the binary, 984 erased bytes to offset `0x1800`,
-and an unchanged remainder. Only pages 0–2 changed. No NOR or option-byte
+and an unchanged remainder. Only pages 0–2 changed. The #97 readback
+therefore retained v0.0.1 bytes at `0x1800–0x3DD3` and original firmware
+at `0x4000–0x9297`, outside the heartbeat binary. No NOR or option-byte
 writes were issued.
 
 | Observation | Result |

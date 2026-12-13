@@ -43,6 +43,7 @@ LDFLAGS := $(CPUFLAGS) -T$(LINKER_SCRIPT) \
 C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
              Core/Src/system_stm32f1xx.c Core/Src/watchdog.c App/Src/heartbeat.c \
              $(PLAYBACK_SOURCES) Core/Src/ws2812.c App/Src/ws2812_encoder.c \
+             Core/Src/nor_spi1.c App/Src/w25q64.c \
              Core/Src/upload_usart1.c Core/Src/xmup_control.c \
              App/Src/byte_queue.c App/Src/uart_baud.c App/Src/upload_protocol.c \
              $(KERNEL)/tasks.c $(KERNEL)/list.c $(KERNEL_PORT)/port.c
@@ -58,6 +59,8 @@ HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_nor_spi1 \
+	$(HOST_TEST_DIR)/test_w25q64 \
 	$(HOST_TEST_DIR)/test_button \
 	$(HOST_TEST_DIR)/test_byte_queue_uart_baud \
 	$(HOST_TEST_DIR)/test_eeprom \
@@ -126,6 +129,15 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
 	$(PYTHON) Tests/test_scenario_uploader.py
 	@echo "Running Tests/test_scenario_uploader_pty.py"
 	$(PYTHON) Tests/test_scenario_uploader_pty.py
+
+$(HOST_TEST_DIR)/test_nor_spi1: Tests/test_nor_spi1.c Core/Src/nor_spi1.c App/Src/w25q64.c \
+        Tests/Fakes/Spi1/board_config.h Core/Inc/nor_spi1.h App/Inc/w25q64.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_w25q64: Tests/test_w25q64.c App/Src/w25q64.c App/Inc/w25q64.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_button: Tests/test_button.c App/Src/button.c App/Inc/button.h
 	@mkdir -p $(@D)

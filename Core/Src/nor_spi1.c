@@ -1,0 +1,90 @@
+/*
+ * W25Q64 read-only SPI1 transport for STM32F103RET6.
+ * Copyright (C) 2026 Dmitry Slobodchikov
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "nor_spi1.h"
+
+#include <stddef.h>
+
+#include "board_config.h"
+#include "w25q64.h"
+
+#define NOR_CS_BIT (1UL << BOARD_NOR_CS_PIN)
+
+static uint8_t offset;
+static bool receiving;
+static bool active;
+
+/**
+ * @brief Deselect before disabling a faulty peripheral. No retry until reset.
+ * @retval W25Q64_IO_ERROR for the probe.
+ */
+static W25Q64_ResultTypeDef norSpi1_Abort(void)
+{
+    BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
+    SPI1->CR1 = 0U;
+    return W25Q64_IO_ERROR;
+}
+
+/**
+ * @brief Advance one in-place SPI frame. Never spin on TXE, RXNE or BSY.
+ * @param frame Current private probe frame, NULL to abandon on timeout.
+ * @retval Pending, successful completion, or terminal bus failure.
+ */
+static W25Q64_ResultTypeDef norSpi1_Transfer(W25Q64_FrameTypeDef *frame)
+{
+    const uint32_t status = SPI1->SR;
+    if (frame == NULL || (status & (SPI_SR_MODF | SPI_SR_OVR | SPI_SR_CRCERR)) != 0U) {
+        return norSpi1_Abort();
+    }
+    if (receiving) {
+        if ((status & SPI_SR_RXNE) == 0U) {
+            return W25Q64_PENDING;
+        }
+        frame->bytes[offset++] = (uint8_t)SPI1->DR;
+        receiving = false;
+    }
+    if ((status & SPI_SR_TXE) == 0U) {
+        return W25Q64_PENDING;
+    }
+    if (offset == frame->length) {
+        if ((status & SPI_SR_BSY) != 0U) {
+            return W25Q64_PENDING;
+        }
+        BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
+        offset = 0U;
+        return W25Q64_DONE;
+    }
+    if (offset == 0U) {
+        BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT << 16U;
+    }
+    SPI1->DR = frame->bytes[offset];
+    receiving = true;
+    return W25Q64_PENDING;
+}
+
+void NorSpi1_Init(uint32_t nowMs)
+{
+    /* Board_Init has already driven PA4 HIGH. Do not disturb PA0..PA4. */
+    BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
+    RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
+    RCC->APB2RSTR |= RCC_APB2RSTR_SPI1RST;
+    RCC->APB2RSTR &= ~RCC_APB2RSTR_SPI1RST;
+    /* PA5/PA7 alternate push-pull 10 MHz, PA6 floating input. */
+    GPIOA->CRL = (GPIOA->CRL & 0x000FFFFFUL) | 0x94900000UL;
+    /* Software NSS high, master, mode 0, MSB first, PCLK2 / 64. */
+    SPI1->CR1 = SPI_CR1_SSM | SPI_CR1_SSI | SPI_CR1_MSTR | SPI_CR1_BR_2 | SPI_CR1_BR_0;
+    SPI1->CR1 |= SPI_CR1_SPE;
+    offset = 0U;
+    receiving = false;
+    W25Q64_InitProbe(nowMs);
+    active = true;
+}
+
+void NorSpi1_Process(uint32_t nowMs)
+{
+    if (active && W25Q64_ProcessProbe(nowMs, norSpi1_Transfer) != W25Q64_PENDING) {
+        active = false;
+    }
+}

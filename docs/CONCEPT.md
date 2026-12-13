@@ -784,8 +784,9 @@ xmas-illumination/
 ├── Makefile
 ├── .gitignore
 ├── .vscode/                  maintainer-owned editor configuration
-├── startup_stm32f103xb.s
-├── stm32f103c8tx_flash.ld
+├── startup_stm32f103xe.s
+├── stm32f103retx_flash.ld
+├── Drivers/FreeRTOS-Kernel/  pinned upstream kernel and Cortex-M3 port
 ├── Drivers/CMSIS/            imported CMSIS headers (upstream style)
 ├── Core/                     hardware-dependent code
 │   ├── Inc/                  board_config.h, main.h, drivers

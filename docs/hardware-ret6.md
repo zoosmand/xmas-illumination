@@ -226,3 +226,50 @@ timestamps, not visually. No waveform measurements were taken.
 Evidence: `issue-104-xmup-20261213-103832/` under the
 external backup root above. The decision on accepting 16-pixel images is
 deferred to the NOR loader issue.
+
+## Phase 5: read-only NOR probe (issue #106)
+
+PA4 remains HIGH while SPI1 is configured.
+PA5/PA6/PA7 carry SCK/MISO/MOSI, mode 0, MSB first, PCLK2/64 (1.125 MHz
+at 72 MHz, 125 kHz on 8 MHz HSI). This is the bit clock, not the throughput:
+each application pass receives at most one byte and starts at most one.
+CS stays LOW across gaps in a frame until TXE and not BSY. A fault or the
+500 ms whole-probe deadline releases CS and disables SPI1 without retry.
+No interrupts are masked and no SPI interrupt or DMA channel is required.
+
+Inspect these symbols in the ELF for the installed build:
+
+- `probeResult`: 0 pending, 1 complete, 2 SPI error, 3 timeout, 4 wrong ID.
+  Treat samples as valid only after completion.
+- `statusRegister`: SR1 (05); BUSY causes a retry no sooner than the next tick.
+- `jedecId`: require EF 40 17 (9F) before issuing any data read (03).
+- `pageSample`: 32 bytes from 0x0000F0; `sectorSample`: 32 from 0x000FF0.
+  Compare both with #94. `lastByte` is read at 0x7FFFFF without wrapping.
+
+The probe does not supply playback data or implement XMUP storage commands.
+
+### Phase 5 hardware verification (2026-12-13)
+
+The full pre-installation backup matched #104. J-Link verification and an
+independent 512 KiB readback passed. Only pages 0–6 changed: 13,176 firmware
+bytes followed by 1,160 erased bytes to offset `0x3800`. SHA-256:
+
+- Firmware: `dc28061592e32688053abfb5fe3949e4bfc8002ee0c82912a48f361946c29c70`
+- Full Flash: `28728519df12014d933cd58944407a858763d8309a549948e5c1c1f8b46d1191`
+
+On initial startup and again under USART traffic, SR1 was `00`, JEDEC ID
+was `EF 40 17`, both 32-byte samples matched #94 byte for byte and the final
+byte was `FF`. SPI1 CR1/CR2/SR were `036C`/`0000`/`0002` at rest, PA4 HIGH.
+No NOR mutation commands were issued.
+
+During a deliberate reset and 80 ms halt, the continuous INFO test recorded
+405 valid replies and eight unanswered requests across the reset window.
+Live post-reset samples showed RX activity and a first strip transfer while
+the probe was pending, then completion by the sample at about 29 ms. The
+separate steady-state run validated all 2,000 INFO/STATUS replies in 8.998 s.
+RX peak was 3 bytes. No USART or DMA errors or TX timeouts were recorded.
+Frame starts were 503 ms apart after load. Minimum unused application/idle
+stack: 200/116 words. The maintainer visually confirmed that the PB11
+heartbeat and red strip continued blinking. No waveform measurements were taken.
+
+Evidence: `issue-106-readonly-20261213-191214/` under the external backup root.

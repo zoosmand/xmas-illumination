@@ -6,6 +6,7 @@
 #include "scheduler.h"
 #include "main.h"
 #include "heartbeat.h"
+#include "nor_spi1.h"
 #include "scenario_ws2812.h"
 #include "xmup_control.h"
 #include "watchdog.h"
@@ -96,6 +97,7 @@ static void scheduler_RunApplication(void *context)
     configASSERT(NVIC_GetPriority(PendSV_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     Heartbeat_Init(&heartbeat, lastMs);
     ScenarioWs2812_InitPlayback();
+    NorSpi1_Init(lastMs);
     /* Keep local illumination running even if the serial adapter cannot start. */
     bool serialReady = XmupControl_Init();
     if (serialReady) {
@@ -110,6 +112,7 @@ static void scheduler_RunApplication(void *context)
 
         ScenarioWs2812_ProcessPlayback(nowMs);
         bool moreWork = serialReady && XmupControl_Process(nowMs);
+        NorSpi1_Process(nowMs);
 
         if ((uint32_t)(nowMs - sampleMs) >= 1000U) {
             applicationStackFreeWords = uxTaskGetStackHighWaterMark(NULL);

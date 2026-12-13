@@ -35,8 +35,10 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
         raise ValueError('missing scheduler symbols: ' + ', '.join(sorted(missing)))
     storage = {'Eeprom_Write', 'Eeprom_Read', 'UploadService_Init',
                'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
+    storage.update(s for s in symbols if s.startswith(
+        ('W25Q64_Write', 'W25Q64_Erase', 'W25Q64_Program', 'W25Q64_SetProtection')))
     if storage:
-        raise ValueError('storage linked in control-only build: ' + ', '.join(sorted(storage)))
+        raise ValueError('forbidden storage path in read-only build: ' + ', '.join(sorted(storage)))
     heap = FORBIDDEN.intersection(symbols)
     if heap:
         raise ValueError('linked heap functions: ' + ', '.join(sorted(heap)))

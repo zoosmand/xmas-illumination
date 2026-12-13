@@ -9,7 +9,9 @@ The bring-up image preloads PA4 HIGH (NOR deselected), PA8 LOW (strip idle)
 and PB11 HIGH (heartbeat off) before enabling outputs. It requests 72 MHz
 with 8 MHz HSI fallback. FreeRTOS owns SysTick (1 kHz), PendSV and SVC.
 The application task services the heartbeat, 20-pixel playback and XMUP
-control on USART1. Storage access and physical button handling are disabled.
+control on USART1. A one-shot [read-only NOR probe](docs/hardware-ret6.md#phase-5-read-only-nor-probe-issue-106)
+runs alongside playback. No external scenarios are loaded, XMUP storage
+commands remain disabled, and the board has no physical button.
 
 ## RET6 serial control
 

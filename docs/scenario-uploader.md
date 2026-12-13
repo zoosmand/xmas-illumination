@@ -3,7 +3,13 @@
 ## Status and safety boundary
 
 `tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.
-Production firmware serves backup-gated XMUP over the confirmed 3.3 V USART1
+The RET6 control-only firmware supports `info`, `status` and `next`. Run
+`python3 tools/scenario_uploader.py --port /dev/ttyUSB0 next` to toggle
+the fallback through a black transition. The client checks INFO bit 1 and
+sends the command once. A lost ACK is ambiguous: verify the strip before
+repeating the request. Status describes the updater, not playback.
+
+The original v0.0.1 firmware serves backup-gated XMUP over the confirmed 3.3 V USART1
 PA9/PA10 interface. `info`, `status`, `abort`, `read`, and explicitly authorized
 `upload` operate on the target. `INFO` capability bit 0 is set only when the
 service has a writable EEPROM transport and the stopped-black maintenance gate.
@@ -20,7 +26,7 @@ required.
 
 ## Commands
 
-Global serial options precede the subcommand:
+Global serial options precede the subcommand. These examples target v0.0.1:
 
 ```text
 python3 tools/scenario_uploader.py --port /dev/ttyUSB0 --baud 115200 info

@@ -20,4 +20,12 @@ void ScenarioWs2812_InitPlayback(void);
  */
 void ScenarioWs2812_ProcessPlayback(uint32_t nowMs);
 
+/**
+ * @brief Deliver one button-equivalent event from the application task.
+ * @param nowMs (uint32_t) Current monotonic millisecond tick.
+ * @retval true A transition was requested, not necessarily completed.
+ * @retval false Output unavailable, recovering or already transitioning.
+ */
+bool ScenarioWs2812_RequestNext(uint32_t nowMs);
+
 #endif

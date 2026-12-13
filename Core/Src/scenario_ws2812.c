@@ -74,7 +74,22 @@ void ScenarioWs2812_ProcessPlayback(uint32_t nowMs)
     /* A failed black frame must not count as a completed transition. */
     if (errors != observedErrors) {
         observedErrors = errors;
-        ScenarioPlayer_UseFallback(&player);
+        if (player.fallbackPaused) {
+            ScenarioPlayer_StopAfterBlack(&player);
+        } else {
+            ScenarioPlayer_UseFallback(&player);
+        }
     }
     (void)ScenarioPlayer_Process(&player, false, nowMs);
+}
+
+bool ScenarioWs2812_RequestNext(uint32_t nowMs)
+{
+    if (observedErrors != WS2812_GetTransferErrorCount()
+        || (player.state != SCENARIO_PLAYER_STATE_RUNNING
+            && !(player.state == SCENARIO_PLAYER_STATE_STOPPED && player.fallbackPaused))) {
+        return false;
+    }
+    (void)ScenarioPlayer_Process(&player, true, nowMs);
+    return true;
 }

@@ -11,4 +11,7 @@
  */
 _Noreturn void Scheduler_Start(void);
 
+/** @brief Wake the application from an IRQ at a kernel-safe priority only. */
+void Scheduler_NotifyFromIsr(void);
+
 #endif

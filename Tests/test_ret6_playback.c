@@ -104,11 +104,46 @@ int main(void)
     ScenarioWs2812_ProcessPlayback(2119U);
     expectFrame(8U, 0U);
 
+    /* Reject requests during black, then pause while red is still retained. */
+    assert(!ScenarioWs2812_RequestNext(2119U));
+    retained = NULL;
+    for (uint32_t t = 2120U; t <= 2222U; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+    }
+    expectFrame(9U, 32U);
+    assert(ScenarioWs2812_RequestNext(2222U));
+    assert(!ScenarioWs2812_RequestNext(2222U));
+    expectFrame(9U, 32U);
+    retained = NULL;
+    ScenarioWs2812_ProcessPlayback(2223U);
+    ScenarioWs2812_ProcessPlayback(2224U);
+    expectFrame(10U, 0U);
+    ++errors; /* Failed pause frame must retry black, not resume playback. */
+    retained = NULL;
+    ScenarioWs2812_ProcessPlayback(2225U);
+    ScenarioWs2812_ProcessPlayback(2226U);
+    expectFrame(11U, 0U);
+    retained = NULL;
+    for (uint32_t t = 2227U; t < 3000U; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+    }
+    assert(starts == 11U);
+    assert(ScenarioWs2812_RequestNext(3000U));
+    assert(!ScenarioWs2812_RequestNext(3000U));
+    ScenarioWs2812_ProcessPlayback(3001U);
+    expectFrame(12U, 0U);
+    retained = NULL;
+    for (uint32_t t = 3002U; t <= 3104U; ++t) {
+        ScenarioWs2812_ProcessPlayback(t);
+    }
+    expectFrame(13U, 32U);
+
     clockFault = true;
     ScenarioWs2812_InitPlayback();
     for (uint32_t t = 0U; t < 1000U; ++t) {
         ScenarioWs2812_ProcessPlayback(t);
     }
     assert(starts == 1U && retained == NULL);
+    assert(!ScenarioWs2812_RequestNext(1000U));
     return 0;
 }

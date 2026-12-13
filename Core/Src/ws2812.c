@@ -31,7 +31,7 @@ static bool ws2812HalfTerminates[2];
 _Static_assert(BOARD_WS2812_PIN >= 8U && BOARD_WS2812_PIN < 16U,
                "WS2812 DATA must use GPIO CRH");
 _Static_assert(BOARD_WS2812_PIXEL_COUNT == FRAMEBUFFER_MAX_PIXELS,
-               "WS2812 strip must fit the portable framebuffer");
+               "Framebuffer must be sized exactly for the WS2812 strip");
 _Static_assert(WS2812_DMA_HALF_SLOTS == WS2812_ENCODER_BITS_PER_PIXEL,
                "Each DMA half must hold one complete pixel");
 _Static_assert(BOARD_APB2_TIMER_CLOCK_HZ == 72000000U,

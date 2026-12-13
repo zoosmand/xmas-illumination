@@ -43,6 +43,8 @@ LDFLAGS := $(CPUFLAGS) -T$(LINKER_SCRIPT) \
 C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
              Core/Src/system_stm32f1xx.c Core/Src/watchdog.c App/Src/heartbeat.c \
              $(PLAYBACK_SOURCES) Core/Src/ws2812.c App/Src/ws2812_encoder.c \
+             Core/Src/upload_usart1.c Core/Src/xmup_control.c \
+             App/Src/byte_queue.c App/Src/uart_baud.c App/Src/upload_protocol.c \
              $(KERNEL)/tasks.c $(KERNEL)/list.c $(KERNEL_PORT)/port.c
 ASM_SOURCES := startup_stm32f103xe.s
 C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
@@ -73,6 +75,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_upload_service \
 	$(HOST_TEST_DIR)/test_upload_service_update \
 	$(HOST_TEST_DIR)/test_ret6_playback \
+	$(HOST_TEST_DIR)/test_xmup_control \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
 .PHONY: all clean size test check-firmware check-core
@@ -250,6 +253,12 @@ $(HOST_TEST_DIR)/test_upload_service_update: \
 		Tests/test_upload_service_update.c Core/Src/upload_service.c \
 		App/Src/upload_protocol.c App/Src/upload_command.c \
 		App/Src/scenario_updater.c App/Src/scenario_image.c -o $@
+
+$(HOST_TEST_DIR)/test_xmup_control: Tests/test_xmup_control.c Core/Src/xmup_control.c \
+        App/Src/upload_protocol.c $(wildcard App/Inc/*.h) Core/Inc/xmup_control.h \
+        Core/Inc/upload_usart1.h Core/Inc/scenario_ws2812.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) -ICore/Inc $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_ret6_playback: Tests/test_ret6_playback.c $(PLAYBACK_SOURCES) \
         $(wildcard App/Inc/*.h) Core/Inc/scenario_ws2812.h Core/Inc/ws2812.h

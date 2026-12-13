@@ -33,6 +33,10 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
     missing = required.difference(symbols)
     if missing:
         raise ValueError('missing scheduler symbols: ' + ', '.join(sorted(missing)))
+    storage = {'Eeprom_Write', 'Eeprom_Read', 'UploadService_Init',
+               'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
+    if storage:
+        raise ValueError('storage linked in control-only build: ' + ', '.join(sorted(storage)))
     heap = FORBIDDEN.intersection(symbols)
     if heap:
         raise ValueError('linked heap functions: ' + ', '.join(sorted(heap)))
@@ -45,7 +49,7 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
         address = vectors[index]
         if address != (symbols[name] | 1) or not 0x080001E4 <= address < 0x08000000 + len(image):
             raise ValueError(f'incorrect vector for {name}')
-        if index in (1, 11, 14, 15, 28) and symbols[name] == symbols['Default_Handler']:
+        if name != 'DMA2_Channel4_5_IRQHandler' and symbols[name] == symbols['Default_Handler']:
             raise ValueError(f'unhandled exception: {name}')
     if not (0x20000000 <= symbols['_sdata'] <= symbols['_edata'] <= symbols['_sbss']
             <= symbols['_ebss'] <= 0x20010000 - symbols['_Min_Stack_Size']):

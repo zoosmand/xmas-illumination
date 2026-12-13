@@ -12,7 +12,7 @@ repository. Read these documents before making changes:
 
 ## Project summary
 
-Bare-metal firmware driving a WS2812 LED strip through a portable scenario
+Firmware driving a WS2812 LED strip through a portable scenario
 virtual machine. The released v0.0.1 baseline targets STM32F103C8T6 (64 KiB
 Flash, 20 KiB SRAM) with a 512-byte FT24C04 I2C EEPROM and physical button. It
 is preserved as frozen release history. Active development targets the approved
@@ -21,9 +21,12 @@ STM32F103RET6 port (512 KiB Flash, 64 KiB SRAM) with an 8 MiB W25Q64 SPI NOR,
 
 ## Hard constraints
 
-- No RTOS. No dynamic memory allocation. Statically allocated buffers only.
-- Cooperative, non-blocking execution on a 1 ms SysTick timebase; bounded
-  timeouts for all peripheral operations.
+- Keep v0.0.1 bare-metal. Only the RET6 port may use FreeRTOS, initially
+  with one application task and the idle task. See docs/CONCEPT.md §7.
+- No dynamic allocation. Statically allocate all buffers, kernel objects and
+  task stacks. Do not link a heap implementation.
+- Keep application services cooperative and non-blocking on a 1 ms timebase.
+  Bound all peripheral operations and keep the scenario loader read-only.
 - Do not introduce another MCU migration. The STM32F103RET6 port is the
   explicitly approved exception; use at most its documented 512 KiB Flash and
   64 KiB SRAM and do not consume the larger capacity merely for convenience.
@@ -37,8 +40,8 @@ STM32F103RET6 port (512 KiB Flash, 64 KiB SRAM) with an 8 MiB W25Q64 SPI NOR,
 ## Repository layout
 
 - `Core/` — startup support, board configuration, hardware-dependent drivers.
-- `App/` — portable application logic; must not include STM32 or CMSIS
-  headers.
+- `App/` — portable application logic; must not depend on STM32, CMSIS or
+  FreeRTOS. Keep scheduler integration in `Core/`.
 - `Tests/` — host-side unit tests.
 - `Drivers/CMSIS/` — imported CMSIS headers; do not modify vendor files. Add
   required device variants as unmodified vendor imports.

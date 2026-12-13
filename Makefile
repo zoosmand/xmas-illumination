@@ -53,12 +53,14 @@ ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
 # Compile inactive drivers too, but never add them to the firmware link list.
 CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
-DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d))
+WRITER_OBJECT := $(BUILD_DIR)/App/Src/nor_writer.o
+DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d))
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_nor_writer \
 	$(HOST_TEST_DIR)/test_nor_loader \
 	$(HOST_TEST_DIR)/test_nor_spi1 \
 	$(HOST_TEST_DIR)/test_w25q64 \
@@ -83,9 +85,12 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_xmup_control \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
-.PHONY: all clean size test check-firmware check-core
+.PHONY: all clean size test check-firmware check-core check-writer
 
-all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core
+all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer
+
+# Compile the portable mutation driver for ARM, never link it into the read-only ELF.
+check-writer: $(WRITER_OBJECT)
 
 check-core: $(CORE_OBJECTS)
 
@@ -103,7 +108,7 @@ $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
-$(sort $(OBJECTS) $(CORE_OBJECTS)): Makefile
+$(sort $(OBJECTS) $(CORE_OBJECTS) $(WRITER_OBJECT)): Makefile
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
@@ -131,6 +136,11 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
 	$(PYTHON) Tests/test_scenario_uploader.py
 	@echo "Running Tests/test_scenario_uploader_pty.py"
 	$(PYTHON) Tests/test_scenario_uploader_pty.py
+
+$(HOST_TEST_DIR)/test_nor_writer: Tests/test_nor_writer.c App/Src/nor_writer.c App/Src/w25q64.c \
+        App/Inc/nor_writer.h App/Inc/scenario_slot.h App/Inc/scenario_image.h App/Inc/w25q64.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Src/w25q64.c App/Src/scenario_slot.c App/Src/scenario_image.c \

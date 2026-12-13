@@ -9,8 +9,6 @@
 
 #define NOR_LOADER_FRAME_MS 100U
 #define NOR_LOADER_BOOT_MS 4000U
-#define NOR_LOADER_SLOT_A 0x7FE000UL
-#define NOR_LOADER_SLOT_B 0x7FF000UL
 
 _Static_assert(SCENARIO_IMAGE_CAPACITY % W25Q64_CHUNK_SIZE == 0U,
                "Boot reads require complete chunks");
@@ -179,7 +177,7 @@ bool NorLoader_Process(uint32_t nowMs, W25Q64Transfer_TypeDef transfer)
     }
 
     NorLoaderRecord_TypeDef *record = &records[slotIndex];
-    uint32_t address = slotIndex == 0U ? NOR_LOADER_SLOT_A : NOR_LOADER_SLOT_B;
+    uint32_t address = slotIndex == 0U ? SCENARIO_SLOT_A_BASE : SCENARIO_SLOT_B_BASE;
     uint8_t length;
     if (state == NOR_LOADER_COMMIT) {
         address += SCENARIO_SLOT_COMMIT_OFFSET;

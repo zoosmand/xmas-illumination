@@ -153,3 +153,43 @@ root above. Use `verified-flash.bin`, `inspect.log` and `bounded.log`, not the
 running-core captures. The heartbeat image was left installed. HSI fallback,
 forced watchdog recovery, overflow handling, MSP margin and loaded operation
 were not tested. These results do not qualify WS2812 playback.
+
+## Phase 3 playback validation
+
+Issue #99 restores the built-in fallback, which fills or clears the entire
+configured strip. No external scenario is installed. The original
+`christmas-lights.asm` and `rainbow-breathe.asm` explicitly set only indices
+0–15. `snowfall.asm` shifts 16 times; `rainbow-flow.asm` fills a 20-pixel
+strip in 20 steps, not 16. Keep the v0.0.1 examples unchanged for regression.
+
+On 2026-12-13 the maintainer authorized installation. The complete MCU
+backup matched the #97 readback. J-Link verified the 9,380-byte firmware
+(SHA-256 `6051b8bf83dceaa22bc9c9e7864eb88cdfc5c8454d6f74a177da3ea7a5ce0ee7`).
+Full readback confirmed changes only to pages 0–4. Playback was left running.
+The #99 image ends at offset `0x24A3`. The readback retains v0.0.1 bytes
+at `0x2800–0x3DD3` and original firmware bytes at `0x4000–0x9297`. These
+ranges are outside the playback binary; compare full-device reads with
+`installed.bin`, not a binary padded with erased bytes.
+
+Two windows of 24 live samples each showed the player running with zero
+transfer errors. Each window captured seven alternating frame starts 503 ms
+apart. All 20 transmit pixels were uniformly black or RGB (32, 0, 0).
+TIM1 PSC/ARR were 0/89 and DMA1 channel 2 priority was 2. Minimum unused
+application/idle stacks were 206/116 words. Evidence is stored under the
+external backup root in `issue-99-playback-20261213-083510-QxFupG/`.
+
+The maintainer visually confirmed that all 20 LEDs blinked red simultaneously,
+with no unexpected green or blue pixels. The independent PB11 double-flash
+heartbeat continued normally during playback.
+
+Remaining physical checks:
+
+- Capture PA8 from startup. Verify LOW idle, GRB order with distinct channels,
+  480 data bits per frame at 800 kbit/s, reset LOW for at least 300 µs,
+  initial black, 100 ms hold and repeated dim-red/black fallback. Check both
+  ends of the strip. Use a separate diagnostic for distinct colours.
+- Measure DMA interrupt latency plus refill time against 30 µs per half under
+  scheduler load. Do not halt the core during transmission. Confirm no growth
+  in `ws2812TransferErrorCount` and recheck task and MSP margins.
+- Check PA8 remains LOW without the PLL clock. Exercise a controlled transfer
+  fault and verify a new black frame before playback resumes.

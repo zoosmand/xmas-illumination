@@ -30,7 +30,7 @@ static bool ws2812HalfTerminates[2];
 
 _Static_assert(BOARD_WS2812_PIN >= 8U && BOARD_WS2812_PIN < 16U,
                "WS2812 DATA must use GPIO CRH");
-_Static_assert(BOARD_WS2812_PIXEL_COUNT <= FRAMEBUFFER_MAX_PIXELS,
+_Static_assert(BOARD_WS2812_PIXEL_COUNT == FRAMEBUFFER_MAX_PIXELS,
                "WS2812 strip must fit the portable framebuffer");
 _Static_assert(WS2812_DMA_HALF_SLOTS == WS2812_ENCODER_BITS_PER_PIXEL,
                "Each DMA half must hold one complete pixel");
@@ -251,7 +251,11 @@ WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *framebuffe
 
 void WS2812_Process(uint32_t nowMs)
 {
-    if (ws2812Status == WS2812_STATUS_BUSY
+    /* A DMA completion can publish a newer reset timestamp after the task
+     * sampled nowMs. Never interpret that as a wrap-length reset interval. */
+    WS2812_Status_TypeDef status = ws2812Status;
+
+    if (status == WS2812_STATUS_BUSY
         && (uint32_t)(nowMs - ws2812TransferStartMs) > WS2812_TRANSFER_TIMEOUT_MS) {
         uint32_t interruptMask = __get_PRIMASK();
 
@@ -260,9 +264,9 @@ void WS2812_Process(uint32_t nowMs)
             ws2812_StopOutput(WS2812_STATUS_TRANSFER_ERROR);
         }
         __set_PRIMASK(interruptMask);
-    } else if ((ws2812Status == WS2812_STATUS_RESET
-                || ws2812Status == WS2812_STATUS_TRANSFER_ERROR)
-               && (uint32_t)(nowMs - ws2812ResetStartMs)
+    } else if ((status == WS2812_STATUS_RESET
+                || status == WS2812_STATUS_TRANSFER_ERROR)
+               && (uint32_t)(System_GetTick() - ws2812ResetStartMs)
                   > WS2812_RESET_INTERVAL_MS) {
         ws2812Framebuffer = NULL;
         ws2812Status = WS2812_STATUS_IDLE;

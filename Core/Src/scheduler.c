@@ -6,6 +6,7 @@
 #include "scheduler.h"
 #include "main.h"
 #include "heartbeat.h"
+#include "scenario_ws2812.h"
 #include "watchdog.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -92,12 +93,15 @@ static void scheduler_RunApplication(void *context)
     configASSERT(NVIC_GetPriority(SysTick_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     configASSERT(NVIC_GetPriority(PendSV_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     Heartbeat_Init(&heartbeat, lastMs);
+    ScenarioWs2812_InitPlayback();
 
     for (;;) {
         uint32_t nowMs = System_GetTick();
         bool on = Heartbeat_Process(&heartbeat, nowMs);
         BOARD_HEARTBEAT_GPIO->BSRR = (on == BOARD_HEARTBEAT_ACTIVE_LOW)
                                     ? (bit << 16U) : bit;
+
+        ScenarioWs2812_ProcessPlayback(nowMs);
 
         if ((uint32_t)(nowMs - sampleMs) >= 1000U) {
             applicationStackFreeWords = uxTaskGetStackHighWaterMark(NULL);
@@ -108,8 +112,7 @@ static void scheduler_RunApplication(void *context)
             lastMs = nowMs;
             Watchdog_Refresh();
         }
-        /* Heartbeat is the only service so far. Notifications can wake this
-         * task before the next deadline; do not impose a fixed delay. */
+        /* DMA refill is interrupt-driven; service the player again next tick. */
         (void)ulTaskNotifyTake(pdTRUE, 1U);
     }
 }

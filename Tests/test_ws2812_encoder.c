@@ -99,6 +99,18 @@ int main(void)
     testFrameHalfPlanning(2U);
     testFrameHalfPlanning(3U);
     testFrameHalfPlanning(16U);
+    testFrameHalfPlanning(20U);
+
+    /* Independent GRB wire positions: first green MSB, last red MSB/blue LSB. */
+    RgbFramebuffer_Init(&framebuffer, 20U);
+    framebuffer.pixels[0] = (RgbColor_TypeDef){0U, 0x80U, 0U};
+    framebuffer.pixels[19] = (RgbColor_TypeDef){0x80U, 0U, 0x01U};
+    assert(WS2812Encoder_GetDataSlotCount(&framebuffer) == 480U);
+    for (uint32_t slot = 0U; slot < 480U; ++slot) {
+        bool one = slot == 0U || slot == 464U || slot == 479U;
+        assert(WS2812Encoder_EncodeSlot(&framebuffer, slot, ZERO_COMPARE, ONE_COMPARE)
+               == (one ? ONE_COMPARE : ZERO_COMPARE));
+    }
 
     return 0;
 }

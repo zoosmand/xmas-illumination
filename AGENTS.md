@@ -45,6 +45,8 @@ STM32F103RET6 port (512 KiB Flash, 64 KiB SRAM) with an 8 MiB W25Q64 SPI NOR,
 - `Tests/` — host-side unit tests.
 - `Drivers/CMSIS/` — imported CMSIS headers; do not modify vendor files. Add
   required device variants as unmodified vendor imports.
+- `Drivers/FreeRTOS-Kernel/` — reserved for pinned, unmodified upstream
+  kernel files and MIT license. Keep project configuration and hooks in `Core/`.
 - Build with `make`; output goes to `build/`.
 
 ## Workflow

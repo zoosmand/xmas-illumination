@@ -1,29 +1,25 @@
-/* Host-side heartbeat timing checks. */
+/* Host-side checks of the production heartbeat, including tick rollover. */
 #include <assert.h>
-#include <stdbool.h>
-#include <stdint.h>
+#include "heartbeat.h"
 
-#define BOARD_HEARTBEAT_FLASH_MS 50U
-#define BOARD_HEARTBEAT_PERIOD_MS 1400U
-#define BOARD_HEARTBEAT_GAP_MS 100U
-
-static bool heartbeatOutput(uint32_t elapsedMs)
+static void checkCycle(uint32_t startMs)
 {
-    uint32_t secondStart = BOARD_HEARTBEAT_FLASH_MS + BOARD_HEARTBEAT_GAP_MS;
-    return elapsedMs < BOARD_HEARTBEAT_FLASH_MS
-        || (elapsedMs >= secondStart
-            && elapsedMs < secondStart + BOARD_HEARTBEAT_FLASH_MS);
+    Heartbeat_TypeDef heartbeat;
+
+    Heartbeat_Init(&heartbeat, startMs);
+    assert(!heartbeat.outputOn);
+    for (uint32_t elapsed = 0U; elapsed < 2800U; ++elapsed) {
+        uint32_t phase = elapsed % 1400U;
+        bool expected = phase < 50U || (phase >= 150U && phase < 200U);
+
+        assert(Heartbeat_Process(&heartbeat, startMs + elapsed) == expected);
+        assert(heartbeat.outputOn == expected);
+    }
 }
 
 int main(void)
 {
-    assert(heartbeatOutput(0U));
-    assert(heartbeatOutput(49U));
-    assert(!heartbeatOutput(50U));
-    assert(!heartbeatOutput(99U));
-    assert(heartbeatOutput(150U));
-    assert(heartbeatOutput(199U));
-    assert(!heartbeatOutput(200U));
-    assert(!heartbeatOutput(1399U));
+    checkCycle(0U);
+    checkCycle(UINT32_MAX - 170U);
     return 0;
 }

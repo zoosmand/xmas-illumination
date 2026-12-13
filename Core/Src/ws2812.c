@@ -144,7 +144,7 @@ WS2812_Status_TypeDef WS2812_Init(void)
 
     NVIC_DisableIRQ(DMA1_Channel2_IRQn);
     NVIC_ClearPendingIRQ(DMA1_Channel2_IRQn);
-    NVIC_SetPriority(DMA1_Channel2_IRQn, 2U);
+    NVIC_SetPriority(DMA1_Channel2_IRQn, BOARD_IRQ_PRIORITY_DMA1_CH2);
     NVIC_EnableIRQ(DMA1_Channel2_IRQn);
 
     ws2812Framebuffer = NULL;

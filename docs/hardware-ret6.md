@@ -120,3 +120,36 @@ pre-port MCU Flash backup was restored and verified byte-for-byte afterward.
 Production NOR erase or programming remains unauthorized until a separate
 operation-specific approval is given after the inactive-slot and commit-metadata
 design is reviewed.
+
+## Phase 2: FreeRTOS bring-up (issue #97, 2026-12-13)
+
+The UID matched the baseline. Two 512 KiB reads before installation agreed
+(SHA-256 `63b9fab58d76703450c34c5c54c1afad7d4be13456dc35099d936ed1876197ae`).
+This was **not** the #92 image: its first 15,828 bytes matched v0.0.1.
+The intervening programming between #94 and #97 is not documented. The
+operator and authorization are unconfirmed. In the #97 backup, offsets
+`0x3DD4–0x3FFF` were erased and bytes from `0x4000` onward matched #92.
+
+J-Link programmed and verified the 5,160-byte heartbeat-only binary
+(SHA-256 `bcc85733f4b90677092b9ed735f31a64c3f7f55bd1608b59ccee982fb4fcafd0`).
+Running-core reads were inconsistent. Eight halted 64 KiB reads with a resume
+between chunks confirmed the binary, 984 erased bytes to offset `0x1800`,
+and an unchanged remainder. Only pages 0–2 changed. The #97 readback
+therefore retained v0.0.1 bytes at `0x1800–0x3DD3` and original firmware
+at `0x4000–0x9297`, outside the heartbeat binary. No NOR or option-byte
+writes were issued.
+
+| Observation | Result |
+|---|---|
+| Clock and SysTick | 72 MHz HCLK, 36 MHz PCLK1, 72 MHz PCLK2; LOAD 71,999 |
+| Interrupts | PRIGROUP 3; PendSV and SysTick priority 15 |
+| Scheduler | Two tasks, idle sampled; kernel tick and snapshot advanced 3,506 ticks during a nominal 3,500 ms host wait |
+| Minimum unused stack | Application 228/256 words; idle 116/128 words (32-bit words, heartbeat only) |
+| GPIO | PA4 HIGH, PA8 LOW; all 42 PB11 samples matched the active-low double flash, visually confirmed by the maintainer |
+| Watchdog | PR 4, RLR 1,249, SR 0; tick reached 69,063 without an observed reset |
+
+Evidence: `issue-97-freertos-20261213-081728/` under the external backup
+root above. Use `verified-flash.bin`, `inspect.log` and `bounded.log`, not the
+running-core captures. The heartbeat image was left installed. HSI fallback,
+forced watchdog recovery, overflow handling, MSP margin and loaded operation
+were not tested. These results do not qualify WS2812 playback.

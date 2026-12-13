@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "heartbeat.h"
-#include "board_config.h"
+
+#define HEARTBEAT_FLASH_MS  50U
+#define HEARTBEAT_PERIOD_MS 1400U
+#define HEARTBEAT_GAP_MS    100U
 
 static bool heartbeat_IsBefore(uint32_t elapsedMs, uint32_t limitMs)
 {
@@ -21,21 +24,21 @@ void Heartbeat_Init(Heartbeat_TypeDef *heartbeat, uint32_t nowMs)
 bool Heartbeat_Process(Heartbeat_TypeDef *heartbeat, uint32_t nowMs)
 {
     uint32_t elapsedMs;
-    uint32_t secondFlashStartMs = BOARD_HEARTBEAT_FLASH_MS + BOARD_HEARTBEAT_GAP_MS;
+    uint32_t secondFlashStartMs = HEARTBEAT_FLASH_MS + HEARTBEAT_GAP_MS;
 
     if (!heartbeat->initialized) {
         Heartbeat_Init(heartbeat, nowMs);
     }
 
     elapsedMs = nowMs - heartbeat->cycleStartMs;
-    if (elapsedMs >= BOARD_HEARTBEAT_PERIOD_MS) {
+    if (elapsedMs >= HEARTBEAT_PERIOD_MS) {
         heartbeat->cycleStartMs = nowMs;
         elapsedMs = 0U;
     }
 
-    heartbeat->outputOn = heartbeat_IsBefore(elapsedMs, BOARD_HEARTBEAT_FLASH_MS)
+    heartbeat->outputOn = heartbeat_IsBefore(elapsedMs, HEARTBEAT_FLASH_MS)
         || (elapsedMs >= secondFlashStartMs
             && heartbeat_IsBefore(elapsedMs,
-                                  secondFlashStartMs + BOARD_HEARTBEAT_FLASH_MS));
+                                  secondFlashStartMs + HEARTBEAT_FLASH_MS));
     return heartbeat->outputOn;
 }

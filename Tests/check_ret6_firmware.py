@@ -1,0 +1,60 @@
+"""Check the linked RET6 image with the ARM toolchain and Python stdlib."""
+
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+
+FORBIDDEN = {
+    'pvPortMalloc', 'pvPortCalloc', 'vPortFree', 'malloc', 'calloc', 'realloc',
+    'free', '_malloc_r', '_calloc_r', '_realloc_r', '_free_r', '_sbrk', '_sbrk_r',
+}
+VECTORS = {
+    1: 'Reset_Handler', 11: 'SVC_Handler', 14: 'PendSV_Handler',
+    15: 'SysTick_Handler', 16 + 12: 'DMA1_Channel2_IRQHandler',
+    16 + 37: 'USART1_IRQHandler', 16 + 59: 'DMA2_Channel4_5_IRQHandler',
+}
+
+
+def read_symbols(nm: str, path: str) -> dict[str, int]:
+    output = subprocess.check_output([nm, '--defined-only', path], text=True)
+    return {fields[2]: int(fields[0], 16) for line in output.splitlines()
+            if len(fields := line.split()) == 3}
+
+
+def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
+    handlers = {VECTORS[index] for index in (11, 14, 15)}
+    if not handlers.issubset(port):
+        raise ValueError('ARM_CM3 port must define SVC, PendSV and SysTick')
+    required = {'vTaskStartScheduler', 'xTaskCreateStatic', 'xPortStartScheduler',
+                'vApplicationGetIdleTaskMemory', 'vApplicationStackOverflowHook',
+                'uxTaskGetStackHighWaterMark', 'vApplicationTickHook'}
+    missing = required.difference(symbols)
+    if missing:
+        raise ValueError('missing scheduler symbols: ' + ', '.join(sorted(missing)))
+    heap = FORBIDDEN.intersection(symbols)
+    if heap:
+        raise ValueError('linked heap functions: ' + ', '.join(sorted(heap)))
+    if not 0x1E4 <= len(image) <= 512 * 1024:
+        raise ValueError('invalid Flash image length')
+    vectors = struct.unpack_from('<121I', image)
+    if vectors[0] != 0x20010000 or vectors[120] != 0xF1E0F85F:
+        raise ValueError('incorrect initial MSP or high-density boot vector')
+    for index, name in VECTORS.items():
+        address = vectors[index]
+        if address != (symbols[name] | 1) or not 0x080001E4 <= address < 0x08000000 + len(image):
+            raise ValueError(f'incorrect vector for {name}')
+        if index < 16 and symbols[name] == symbols['Default_Handler']:
+            raise ValueError(f'unhandled exception: {name}')
+    if not (0x20000000 <= symbols['_sdata'] <= symbols['_edata'] <= symbols['_sbss']
+            <= symbols['_ebss'] <= 0x20010000 - symbols['_Min_Stack_Size']):
+        raise ValueError('invalid SRAM layout or insufficient MSP reservation')
+
+
+if __name__ == '__main__':
+    nm, elf, binary, port_object = sys.argv[1:]
+    try:
+        check(read_symbols(nm, elf), Path(binary).read_bytes(), read_symbols(nm, port_object))
+    except (KeyError, ValueError) as error:
+        sys.exit(f'RET6 image check failed: {error}')

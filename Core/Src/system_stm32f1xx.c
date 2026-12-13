@@ -1,5 +1,5 @@
 /*
- * CMSIS system source for STM32F103C8T6.
+ * CMSIS system source for STM32F103RET6.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  *

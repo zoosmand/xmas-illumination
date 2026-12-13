@@ -1,5 +1,5 @@
 /*
- * Provisional board configuration for Xmas Illumination.
+ * STM32F103RET6 board configuration for Xmas Illumination.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -10,30 +10,32 @@
 #include <stdint.h>
 #include "stm32f1xx.h"
 
-/* Board assignments; comments identify any remaining provisional details. */
-#define BOARD_HEARTBEAT_GPIO                 GPIOC
-#define BOARD_HEARTBEAT_GPIO_PORT_CLOCK      RCC_APB2ENR_IOPCEN
-#define BOARD_HEARTBEAT_PIN                  13U
-#define BOARD_HEARTBEAT_ACTIVE_LOW           true
+/* CMSIS takes unshifted priorities. Smaller values preempt larger ones. */
+#define BOARD_IRQ_GROUP                     3U
+#define BOARD_IRQ_PRIORITY_DMA1_CH2         2U
+#define BOARD_IRQ_SYSCALL_CEILING           5U
+#define BOARD_IRQ_PRIORITY_USART1           6U
+#define BOARD_IRQ_PRIORITY_LOWEST           15U
 
-/* Confirmed onboard EEPROM bus. External pull-ups to 3.3 V are required. */
-#define BOARD_I2C1_SCL_GPIO                 GPIOB
-#define BOARD_I2C1_SCL_PIN                  6U
-#define BOARD_I2C1_SDA_GPIO                 GPIOB
-#define BOARD_I2C1_SDA_PIN                  7U
+#if __NVIC_PRIO_BITS != 4U || BOARD_IRQ_GROUP != 3U
+#error "RET6 requires four preemption bits and no subpriority bits"
+#endif
+#if BOARD_IRQ_PRIORITY_DMA1_CH2 >= BOARD_IRQ_SYSCALL_CEILING \
+    || BOARD_IRQ_PRIORITY_USART1 < BOARD_IRQ_SYSCALL_CEILING \
+    || BOARD_IRQ_PRIORITY_USART1 > BOARD_IRQ_PRIORITY_LOWEST
+#error "Invalid DMA or USART priority relative to the syscall ceiling"
+#endif
+
+#define BOARD_HEARTBEAT_GPIO                GPIOB
+#define BOARD_HEARTBEAT_PIN                 11U
+#define BOARD_HEARTBEAT_ACTIVE_LOW          true
+#define BOARD_NOR_CS_GPIO                   GPIOA
+#define BOARD_NOR_CS_PIN                    4U
 
 /* Confirmed direct connection from PA8/TIM1_CH1 to the external strip DIN. */
 #define BOARD_WS2812_GPIO                   GPIOA
 #define BOARD_WS2812_PIN                    8U
-#define BOARD_WS2812_PIXEL_COUNT            16U
-
-/* Confirmed onboard S2 user button, switching PA0 directly to ground. */
-#define BOARD_BUTTON_GPIO                   GPIOA
-#define BOARD_BUTTON_GPIO_PORT_CLOCK        RCC_APB2ENR_IOPAEN
-#define BOARD_BUTTON_PIN                    0U
-#define BOARD_BUTTON_ACTIVE_LOW             true
-#define BOARD_BUTTON_USE_INTERNAL_PULL_UP   true
-#define BOARD_BUTTON_DEBOUNCE_MS            20U
+#define BOARD_WS2812_PIXEL_COUNT            20U
 
 /* Confirmed exposed USART1 upload transport pins; transport is not enabled. */
 #define BOARD_UPLOAD_USART                  USART1
@@ -46,13 +48,6 @@
 
 #define BOARD_SCENARIO_LOAD_MAX_ATTEMPTS    3U
 #define BOARD_SCENARIO_STORAGE_RETRY_MS     5000U
-#define BOARD_EEPROM_DEVICE_ADDRESS         0x50U
-#define BOARD_EEPROM_WRITE_POLL_ATTEMPTS    100U
-
-#define BOARD_HEARTBEAT_FLASH_MS            50U
-#define BOARD_HEARTBEAT_PERIOD_MS           1400U
-#define BOARD_HEARTBEAT_GAP_MS              100U
-
 /* Confirmed 8 MHz HSE crystal; target SYSCLK is HSE multiplied by nine. */
 #define BOARD_HSE_CLOCK_HZ                  8000000U
 #define BOARD_SYSTEM_CLOCK_HZ               72000000U

@@ -14,23 +14,16 @@
 extern "C" {
 #endif
 
-extern volatile uint32_t systemTickMs;
-
 /**
  * @brief Initialize the minimal MCU platform used by the application.
  */
 void Board_Init(void);
 
 /**
- * @brief Return the millisecond system tick.
- * @return Number of milliseconds elapsed since reset, modulo 2^32.
+ * @brief Read the kernel tick snapshot without a kernel call, even in DMA IRQ.
+ * @return Milliseconds since scheduler start modulo 2^32, zero before startup.
  */
 uint32_t System_GetTick(void);
-
-/**
- * @brief Initialize the 1 ms SysTick interrupt.
- */
-void System_TickInit(void);
 
 #ifdef __cplusplus
 }

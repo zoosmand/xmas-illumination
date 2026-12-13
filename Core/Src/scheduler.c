@@ -1,0 +1,126 @@
+/*
+ * STM32F103RET6 scheduler and FreeRTOS application hooks.
+ * Copyright (C) 2026 Dmitry Slobodchikov
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "scheduler.h"
+#include "main.h"
+#include "heartbeat.h"
+#include "watchdog.h"
+#include "FreeRTOS.h"
+#include "task.h"
+
+#define APPLICATION_STACK_WORDS 256U
+
+_Static_assert(configTICK_RATE_HZ == 1000U && sizeof(TickType_t) == 4U,
+               "Application deadlines require 32-bit milliseconds");
+_Static_assert(configSUPPORT_STATIC_ALLOCATION && !configSUPPORT_DYNAMIC_ALLOCATION,
+               "Only static allocation is allowed");
+_Static_assert(configMAX_SYSCALL_INTERRUPT_PRIORITY == 0x50U
+               && configKERNEL_INTERRUPT_PRIORITY == 0xF0U,
+               "Check RET6 priority encoding");
+
+static StaticTask_t applicationTcb;
+static StaticTask_t idleTcb;
+_Alignas(8) static StackType_t applicationStack[APPLICATION_STACK_WORDS];
+_Alignas(8) static StackType_t idleStack[configMINIMAL_STACK_SIZE];
+static Heartbeat_TypeDef heartbeat;
+static volatile uint32_t tickSnapshotMs;
+
+/* Debugger-visible minima in StackType_t words; zero before first sample. */
+static volatile UBaseType_t applicationStackFreeWords;
+static volatile UBaseType_t idleStackFreeWords;
+
+void vApplicationGetIdleTaskMemory(StaticTask_t **tcb, StackType_t **stack,
+                                   configSTACK_DEPTH_TYPE *depth)
+{
+    *tcb = &idleTcb;
+    *stack = idleStack;
+    *depth = configMINIMAL_STACK_SIZE;
+}
+
+void vApplicationIdleHook(void)
+{
+    __WFI();
+}
+
+void vApplicationTickHook(void)
+{
+    /* The tick hook also runs while scheduling is suspended. Do not call
+     * the kernel from the higher-priority DMA interrupt to obtain time. */
+    ++tickSnapshotMs;
+}
+
+uint32_t System_GetTick(void)
+{
+    return tickSnapshotMs;
+}
+
+_Noreturn void Scheduler_FailSafe(void)
+{
+    __disable_irq();
+    GPIOA->BSRR = GPIO_BSRR_BS4 | GPIO_BSRR_BR8;
+    /* Disconnect TIM1 from PA8 even if the failure occurred during output. */
+    GPIOA->CRH = (GPIOA->CRH & ~(GPIO_CRH_MODE8 | GPIO_CRH_CNF8))
+                 | GPIO_CRH_MODE8_1;
+    GPIOB->BSRR = GPIO_BSRR_BS11;
+    /* No task, kernel, or transport calls. Let the independent watchdog reset. */
+    for (;;) {
+        __WFI();
+    }
+}
+
+void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
+{
+    (void)task;
+    (void)name;
+    Scheduler_FailSafe();
+}
+
+/**
+ * @brief Own cooperative application services and watchdog progress.
+ * @param context (void*) Unused, always NULL. Runs in task context only.
+ */
+static void scheduler_RunApplication(void *context)
+{
+    const uint32_t bit = 1UL << BOARD_HEARTBEAT_PIN;
+    uint32_t lastMs = System_GetTick();
+    uint32_t sampleMs = lastMs;
+
+    (void)context;
+    configASSERT(SysTick->LOAD == (SystemCoreClock / configTICK_RATE_HZ) - 1U);
+    configASSERT(NVIC_GetPriority(SysTick_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
+    configASSERT(NVIC_GetPriority(PendSV_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
+    Heartbeat_Init(&heartbeat, lastMs);
+
+    for (;;) {
+        uint32_t nowMs = System_GetTick();
+        bool on = Heartbeat_Process(&heartbeat, nowMs);
+        BOARD_HEARTBEAT_GPIO->BSRR = (on == BOARD_HEARTBEAT_ACTIVE_LOW)
+                                    ? (bit << 16U) : bit;
+
+        if ((uint32_t)(nowMs - sampleMs) >= 1000U) {
+            applicationStackFreeWords = uxTaskGetStackHighWaterMark(NULL);
+            idleStackFreeWords = uxTaskGetStackHighWaterMark(xTaskGetIdleTaskHandle());
+            sampleMs = nowMs;
+        }
+        if (nowMs != lastMs) {
+            lastMs = nowMs;
+            Watchdog_Refresh();
+        }
+        /* Heartbeat is the only service so far. Notifications can wake this
+         * task before the next deadline; do not impose a fixed delay. */
+        (void)ulTaskNotifyTake(pdTRUE, 1U);
+    }
+}
+
+_Noreturn void Scheduler_Start(void)
+{
+    configASSERT(NVIC_GetPriorityGrouping() == BOARD_IRQ_GROUP);
+    TaskHandle_t application = xTaskCreateStatic(scheduler_RunApplication,
+        "Application", APPLICATION_STACK_WORDS, NULL, tskIDLE_PRIORITY + 1U,
+        applicationStack, &applicationTcb);
+    configASSERT(application != NULL);
+    vTaskStartScheduler();
+    Scheduler_FailSafe();
+}

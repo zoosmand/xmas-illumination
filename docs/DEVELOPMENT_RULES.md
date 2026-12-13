@@ -45,7 +45,10 @@ before continuing.
   v0.0.1 stays bare-metal; only the RET6 port may use FreeRTOS as specified
   in §7. Keep allocation static and application processing cooperative and
   non-blocking on both targets.
-- Keep imported vendor code in its upstream style.
+- Keep imported vendor code in its upstream style. For RET6 kernel integration,
+  pin the upstream release tag and commit, preserve the unmodified sources
+  and MIT license under `Drivers/FreeRTOS-Kernel/`, and keep configuration
+  and hooks in `Core/`. Exclude all heap implementations from the build.
 - Preserve the boundary between project-owned code (`Core`, `App`, `Tests`)
   and the imported CMSIS files under `Drivers`. Do not modify imported CMSIS
   files; they retain their upstream license notices.
@@ -94,7 +97,9 @@ Before requesting review:
 5. Record Flash, static SRAM, stack reservation, framebuffer, DMA buffer, and
    EEPROM image usage changes when material.
 6. Run available host-side tests and static checks.
-7. For RET6 scheduling changes, report kernel object and task stack costs
+7. Run `make check-firmware` for RET6 to verify linked vectors, SRAM bounds
+   and the absence of heap symbols. For scheduling changes, report kernel
+   object and task stack costs
    without double-counting static SRAM. Check stack margins, watchdog
    progress, USART queue occupancy and WS2812 DMA refill timing under load
    on an authorized target. Identify any pending measurements explicitly.

@@ -1,2 +1,6 @@
 # Imported vendor CMSIS-SVD description: keep upstream content unmodified.
 stm32f103.svd -whitespace
+
+# Preserve STM32CubeF1 v1.8.7 vendor imports byte-for-byte.
+Drivers/CMSIS/Device/ST/STM32F1xx/Include/stm32f103xe.h -text -whitespace
+startup_stm32f103xe.s -text -whitespace

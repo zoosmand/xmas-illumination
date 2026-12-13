@@ -164,7 +164,7 @@ Separate hardware-dependent code from portable application logic.
 - Board initialization.
 - System clock configuration.
 - GPIO configuration.
-- SysTick timebase.
+- SysTick timebase (kernel-owned on RET6 after scheduler integration).
 - Timer configuration.
 - DMA configuration.
 - I²C configuration.
@@ -216,6 +216,25 @@ Keep WS2812 DMA refill in an ISR above the kernel syscall priority ceiling.
 It must not call FreeRTOS. Verify the 30 microsecond half-buffer deadline
 under load, including interrupt masking. Only interrupts at kernel-safe
 priorities may call permitted `FromISR` APIs.
+
+Start the scheduler only after clock selection. Set `configCPU_CLOCK_HZ` to
+`SystemCoreClock`, not a constant: a 1 kHz tick needs SysTick LOAD 71999 on
+the 72 MHz PLL and 7999 on 8 MHz HSI when using the core clock.
+
+Use PRIGROUP 3 and `configPRIO_BITS = 4`. CMSIS takes the logical priorities
+below. Shift the FreeRTOS priority constants left by four bits exactly once.
+
+| Interrupt or limit | Logical | Encoded | Constraint |
+|---|---:|---:|---|
+| DMA1 channel 2 | 2 | 0x20 | No kernel calls |
+| Maximum syscall priority | 5 | 0x50 | `configMAX_SYSCALL_INTERRUPT_PRIORITY` |
+| USART1 | 6 | 0x60 | Only permitted ISR APIs |
+| PendSV and SysTick | 15 | 0xF0 | `configKERNEL_INTERRUPT_PRIORITY` |
+
+Enable `configASSERT` and `configCHECK_FOR_STACK_OVERFLOW = 2`. The overflow
+hook must stop watchdog refresh and put PA8 into a safe LOW state without
+blocking or relying on a damaged task stack. LOW alone does not clear
+latched pixels: send a black frame on recovery once the transport is safe.
 
 ### STM32F103C8T6 reference loop
 
@@ -712,8 +731,11 @@ Do not treat the entire available SRAM as application buffer space.
 
 Reserve sufficient memory for:
 
-- Main stack and, on RET6, static task stacks and kernel objects.
-- Interrupt stack usage.
+- Main stack (MSP), used for startup and then interrupt handling on RET6.
+  The initial 1 KiB reservation is provisional. Check nested interrupt and
+  handler call depth separately from task stack measurements.
+- Static task stacks and kernel objects on RET6. Record application and idle
+  minima under load with `uxTaskGetStackHighWaterMark` in StackType_t units.
 - Global variables.
 - Peripheral driver state.
 - RGB framebuffer.
@@ -834,7 +856,7 @@ Provide hardware tests for:
 
 - System clock.
 - GPIO.
-- SysTick.
+- SysTick cadence (on RET6, verify the kernel tick on PLL and HSI).
 - Button handling.
 - I²C communication.
 - EEPROM addressing.

@@ -87,7 +87,7 @@ bool UploadUsart1_Init(void)
     uploadUsart1Initialized = true;
 
     NVIC_ClearPendingIRQ(USART1_IRQn);
-    NVIC_SetPriority(USART1_IRQn, 3U);
+    NVIC_SetPriority(USART1_IRQn, BOARD_IRQ_PRIORITY_USART1);
     BOARD_UPLOAD_USART->CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE
         | USART_CR1_RXNEIE | USART_CR1_PEIE;
     primask = uploadUsart1_EnterCritical();

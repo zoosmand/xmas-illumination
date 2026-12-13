@@ -13,28 +13,33 @@ SIZE := $(PREFIX)size
 HOST_CC ?= cc
 PYTHON ?= python3
 
-CPUFLAGS := -mcpu=cortex-m3 -mthumb
+KERNEL := Drivers/FreeRTOS-Kernel
+KERNEL_PORT := $(KERNEL)/portable/GCC/ARM_CM3
+CPUFLAGS := -mcpu=cortex-m3 -mthumb -DSTM32F103xE
 CFLAGS := $(CPUFLAGS) \
-	-DSTM32F103xB \
 	-DHSE_VALUE=8000000U \
 	-ICore/Inc \
+	-I$(KERNEL)/include -I$(KERNEL_PORT) \
 	-IApp/Inc \
 	-IDrivers/CMSIS/Include \
 	-IDrivers/CMSIS/Device/ST/STM32F1xx/Include \
 	-std=c11 -Og -g3 -Wall -Wextra -Wpedantic \
 	-ffunction-sections -fdata-sections -MMD -MP
-ASFLAGS := $(CPUFLAGS) -x assembler-with-cpp \
-	-DSTM32F103xB \
+ASFLAGS := $(CPUFLAGS) \
 	-I Core/Inc \
 	-I Drivers/CMSIS/Include \
 	-I Drivers/CMSIS/Device/ST/STM32F1xx/Include
-LDFLAGS := $(CPUFLAGS) -Tstm32f103c8tx_flash.ld \
+LINKER_SCRIPT := stm32f103retx_flash.ld
+LDFLAGS := $(CPUFLAGS) -T$(LINKER_SCRIPT) \
 	-specs=nano.specs -specs=nosys.specs \
 	-Wl,--gc-sections -Wl,--no-warn-rwx-segments \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
-C_SOURCES := $(wildcard Core/Src/*.c) $(wildcard App/Src/*.c)
-ASM_SOURCES := startup_stm32f103xb.s
+# Bring-up image: no C8 button, EEPROM or storage update paths.
+C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
+             Core/Src/system_stm32f1xx.c Core/Src/watchdog.c App/Src/heartbeat.c \
+             $(KERNEL)/tasks.c $(KERNEL)/list.c $(KERNEL_PORT)/port.c
+ASM_SOURCES := startup_stm32f103xe.s
 C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
 ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
@@ -62,11 +67,14 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_upload_service_update \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
-.PHONY: all clean size test
+.PHONY: all clean size test check-firmware
 
-all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
+all: $(BUILD_DIR)/$(TARGET).hex check-firmware
 
-$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) stm32f103c8tx_flash.ld
+check-firmware: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
+	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o
+
+$(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(LINKER_SCRIPT)
 	@mkdir -p $(@D)
 	$(CC) $(OBJECTS) $(LDFLAGS) -o $@
 	$(SIZE) $@
@@ -77,11 +85,9 @@ $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
-$(BUILD_DIR)/Core/Src/%.o: Core/Src/%.c
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(OBJECTS): Makefile
 
-$(BUILD_DIR)/App/Src/%.o: App/Src/%.c
+$(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -127,9 +133,9 @@ $(HOST_TEST_DIR)/test_framebuffer: Tests/test_framebuffer.c App/Src/framebuffer.
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_framebuffer.c App/Src/framebuffer.c App/Src/effects.c -o $@
 
-$(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c
+$(HOST_TEST_DIR)/test_heartbeat: Tests/test_heartbeat.c App/Src/heartbeat.c App/Inc/heartbeat.h
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c -o $@
+	$(HOST_CC) $(HOST_TEST_CFLAGS) Tests/test_heartbeat.c App/Src/heartbeat.c -o $@
 
 $(HOST_TEST_DIR)/mist_bytecode.h: scenarios/mist.asm \
 		Tests/generate_scenario_header.py tools/scenario_compiler.py

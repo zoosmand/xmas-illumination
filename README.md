@@ -1,11 +1,43 @@
 # Xmas Illumination Project
 
-Minimal STM32F103C8T6 firmware foundation for the resource-constrained
-programmable illumination controller described in [`docs/CONCEPT.md`](docs/CONCEPT.md).
+The default build is a **STM32F103RET6 bring-up image**, not the complete
+illumination firmware. See the [roadmap](docs/PORTING_TO_F103RExx.md) and
+[board pinout](docs/hardware-ret6.md). For the original STM32F103C8T6
+firmware and build instructions use the `v0.0.1` tag.
+
+The bring-up image preloads PA4 HIGH (NOR deselected), PA8 LOW (strip idle)
+and PB11 HIGH (heartbeat off) before enabling outputs. It requests 72 MHz
+with 8 MHz HSI fallback. FreeRTOS owns SysTick (1 kHz), PendSV and SVC.
+The only application task services the heartbeat and waits for notification
+or the next tick. Storage, playback, USART and button handling are not enabled.
+
+## RET6 scheduler
+
+The vendored [FreeRTOS-Kernel V11.3.3](https://github.com/FreeRTOS/FreeRTOS-Kernel/tree/89592801dd8b73329a7583719b7e3567b50910e5)
+subset in `Drivers/FreeRTOS-Kernel/` contains the unmodified upstream
+`include/*.h`, `tasks.c`, `list.c`, GCC ARM_CM3 port and
+[MIT license](Drivers/FreeRTOS-Kernel/LICENSE.md). There is no heap, timer
+task or tickless idle. Configuration and hooks live in `Core/`.
+
+The application and idle stacks reserve 256 and 128 words respectively.
+After one second, inspect `applicationStackFreeWords` and `idleStackFreeWords`
+with a debugger for the minimum unused stack in 32-bit words. The separate
+1 KiB MSP reservation covers startup and interrupts; task metrics do not
+measure it. Verify all margins on target under load before accepting them.
+
+Check SysTick LOAD (71999 on PLL, 7999 on HSI), heartbeat cadence and watchdog
+recovery on hardware. Assertions and stack overflow force PA8 LOW, PA4 HIGH
+and PB11 HIGH and stop watchdog servicing. A LOW data line alone does not
+clear previously latched pixels.
 
 ## Build
 
-The project uses the ARM GNU Toolchain and Make:
+The unmodified `stm32f103xe.h` and GCC `startup_stm32f103xe.s` are from
+STM32CubeF1 v1.8.7 (CMSIS device Include and Source/Templates/gcc).
+
+The project uses the ARM GNU Toolchain, Make and Python 3.10+ (standard
+library only). The default build runs `make check-firmware` to validate the
+RET6 vectors, memory limits and absence of linked heap functions:
 
 ```sh
 make
@@ -32,7 +64,7 @@ Set `HOST_CC` to select another host compiler. The EEPROM tests use an injected,
 deterministic fake transport and do not access physical I2C hardware or write an
 EEPROM.
 
-## Current scope
+## v0.0.1 reference functionality (not in the bring-up image)
 
 The repository contains the CMSIS-based platform foundation, cooperative
 heartbeat service, portable RGB framebuffer and effects, the FT24C04 storage
@@ -81,14 +113,14 @@ a 96-byte circular compare buffer, and refuses frames when the verified 72 MHz
 PLL timer clock is unavailable. Measured register values and target evidence
 are recorded in `docs/hardware.md`.
 
-## Provisional board configuration
+## v0.0.1 board configuration
 
 The v0.0.1 STM32F103C8T6 target is recorded in
 [`docs/hardware.md`](docs/hardware.md). The read-only baseline and confirmed
-pinout for the planned STM32F103RET6/W25Q64 port are recorded separately in
+pinout for the STM32F103RET6/W25Q64 port are recorded separately in
 [`docs/hardware-ret6.md`](docs/hardware-ret6.md).
 
-The current board configuration is centralized in `Core/Inc/board_config.h`:
+The following assignments apply only to the original C8T6 board:
 
 - PC13: heartbeat LED;
 - PB6/PB7: confirmed onboard EEPROM I2C1 SCL/SDA assignment;
@@ -106,11 +138,11 @@ of each 1400 ms cycle, separated by a 100 ms gap. The main loop also services
 the WS2812 reset interval and its bounded transfer timeout. The PC13 active
 polarity is also centralized and must be verified on the physical board.
 
-## Watchdog
+## Watchdog (both targets)
 
-The STM32 independent watchdog is started after board and heartbeat
-initialization. It is refreshed only after a complete cooperative main-loop
-service pass, so a stalled service path eventually resets the MCU.
+On RET6 the independent watchdog starts after board initialization and before
+task creation. Only the application task refreshes it, after service progress
+and a tick change. The v0.0.1 loop refreshes it after a complete service pass.
 
 The configured timeout is approximately 2 seconds when the LSI clock is at its
 nominal 40 kHz value. The STM32F1 LSI is uncalibrated, so the actual watchdog

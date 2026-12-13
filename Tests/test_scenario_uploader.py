@@ -36,6 +36,7 @@ class FakeTransport:
         self.drop_confirm_ack = drop_confirm_ack
         self.fail_stage = fail_stage
         self.update_supported = update_supported
+        self.selection_supported = False
         self.request_parser = uploader.FrameParser()
         self.output = bytearray()
         self.token_counter = 0
@@ -61,8 +62,11 @@ class FakeTransport:
         if frame.type == uploader.GET_INFO:
             self._queue(uploader.INFO, frame.sequence,
                         struct.pack("<BBHHH", 1,
-                                    1 if self.update_supported else 0,
+                                    int(self.update_supported) | (2 if self.selection_supported else 0),
                                     520, 512, 0))
+        elif frame.type == uploader.NEXT_SCENARIO:
+            assert frame.payload == b""
+            self._queue(uploader.ACK, frame.sequence, bytes([frame.type]))
         elif frame.type == uploader.READ_IMAGE:
             image = bytes(self.eeprom)
             if self.mismatch_readback:
@@ -319,6 +323,27 @@ class ScenarioUploaderTests(unittest.TestCase):
                 client.upload(image, backup_path, poll_interval=0.0)
             self.assertTrue(backup_path.exists())
             self.assertEqual(len(backup_path.read_bytes()), 512)
+
+    def test_next_cli_requires_capability_and_sends_one_event(self) -> None:
+        fake = FakeTransport(bytes(512), update_supported=False)
+        with self.assertRaisesRegex(uploader.UploadError, "does not support"):
+            uploader.UploadClient(fake).next_scenario()
+        self.assertEqual(fake.requests, [uploader.GET_INFO])
+        fake.selection_supported = True
+        fake.requests.clear()
+        with mock.patch.object(uploader, "PosixSerialTransport", return_value=fake):
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(uploader.main(["--port", "fake", "next"]), 0)
+        self.assertEqual(fake.requests, [uploader.GET_INFO, uploader.NEXT_SCENARIO])
+
+    def test_next_never_retries_missing_or_wrong_ack(self) -> None:
+        client = uploader.UploadClient(FakeTransport(bytes(512)))
+        info = uploader.Frame(uploader.INFO, 1, struct.pack("<BBHHH", 1, 2, 520, 512, 0))
+        for result in (TimeoutError(), uploader.Frame(uploader.ACK, 2, b"\\x06")):
+            with mock.patch.object(client, "request", side_effect=[info, result]) as request:
+                with self.assertRaises(uploader.UploadError):
+                    client.next_scenario()
+                self.assertEqual(request.call_count, 2)
 
     def test_status_and_abort_cli_commands(self) -> None:
         fake = FakeTransport(bytes(512))

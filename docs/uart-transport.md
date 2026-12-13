@@ -4,8 +4,16 @@
 
 `Core/Src/upload_usart1.c` provides the hardware byte transport for the
 confirmed PA9/PA10 XMUP interface. It does not parse XMUP, run upload commands,
-change scenario ownership, or enable EEPROM writes. Normal `main` does not call
-`UploadUsart1_Init()` yet.
+change scenario ownership, or enable EEPROM writes. On RET6 the application
+task starts `XmupControl` after playback. The USART ISR wakes it on RX queue
+entry or line error. Only the application task parses frames and requests
+transitions. DMA refill never calls the kernel.
+
+Each pass consumes up to 64 bytes and accepts at most one frame. A queued
+continuation takes precedence over the 20 ms inter-byte timeout. One encoded
+reply (at most 29 bytes) is retained until queued, or dropped after 20 ms
+of TX backpressure without re-executing the command. Monitor
+`uploadUsart1RxPeak`, `transportErrors` and `txTimeouts` during load tests.
 
 ## Configuration
 
@@ -15,7 +23,7 @@ change scenario ownership, or enable EEPROM writes. Normal `main` does not call
 - 115200 baud, 8 data bits, no parity, one stop bit
 - no hardware flow control
 - runtime PCLK2 divisor calculation
-- interrupt priority 3, below WS2812 DMA priority 2
+- RET6 interrupt priority 6 (kernel-safe); WS2812 DMA priority 2 preempts it
 
 The PA10 pull-up is required because the board has no external RX bias. UART idle
 is HIGH; leaving an unplugged RX pin floating would create false start bits and
@@ -43,8 +51,8 @@ publishing indices between main and interrupt context:
 
 | Queue | Producer | Consumer |
 |---|---|---|
-| RX | USART1 ISR | cooperative main loop |
-| TX | cooperative main loop | USART1 ISR |
+| RX | USART1 ISR | application task |
+| TX | application task | USART1 ISR |
 
 The ISR processes at most one received/error data-register read and at most one
 transmit-register write per invocation. It contains no wait loop.
@@ -85,7 +93,7 @@ explicitly requested recovery-flashing workflow, but that is not part of XMUP.
 When repeating debugger GPIO procedures, keep each halt below the watchdog
 window unless `DBGMCU_CR.DBG_IWDG_STOP` has deliberately been configured.
 
-## Physical connectivity verification
+## Physical connectivity verification (original C8T6 board)
 
 A temporary target echo diagnostic initialized the real driver and communicated
 with the attached adapter exposed as both `/dev/cu.usbserial-0001` and
@@ -105,7 +113,7 @@ core resumed. No EEPROM operation occurred. Evidence is retained outside the
 repository under
 `issue-72-usart-connectivity-20261210-121401/`.
 
-## Read-only XMUP integration
+## Read-only XMUP integration (original C8T6 board)
 
 Normal firmware initializes this transport and cooperatively joins it to
 `UploadProtocolParser` and `UploadCommand`. Each main-loop call consumes at most

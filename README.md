@@ -8,9 +8,25 @@ firmware and build instructions use the `v0.0.1` tag.
 The bring-up image preloads PA4 HIGH (NOR deselected), PA8 LOW (strip idle)
 and PB11 HIGH (heartbeat off) before enabling outputs. It requests 72 MHz
 with 8 MHz HSI fallback. FreeRTOS owns SysTick (1 kHz), PendSV and SVC.
-The application task services the heartbeat and plays the built-in scenario
-on 20 WS2812 pixels. It waits for notification or the next tick between
-passes. Storage, USART and button handling remain disabled.
+The application task services the heartbeat, 20-pixel playback and XMUP
+control on USART1. Storage access and physical button handling are disabled.
+
+## RET6 serial control
+
+Connect a 3.3 V serial adapter RX to PA9, TX to PA10 and ground to ground.
+Leave adapter VCC disconnected. Use 115200 baud, 8N1, no flow control.
+
+```sh
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 info
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 status
+python3 tools/scenario_uploader.py --port /dev/ttyUSB0 next
+```
+
+Replace the example port with your device. Each accepted `next` acts like
+one button press: pause the fallback at black or resume it. Wait for the
+transition before sending another. The ACK means accepted, not finished.
+Do not retry automatically after a timeout. `status` describes the inactive
+updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
 ## RET6 playback
 

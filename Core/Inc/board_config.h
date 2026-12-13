@@ -37,7 +37,7 @@
 #define BOARD_WS2812_PIN                    8U
 #define BOARD_WS2812_PIXEL_COUNT            20U
 
-/* Confirmed exposed USART1 upload transport pins; transport is not enabled. */
+/* Default USART1 control transport, 3.3 V logic. */
 #define BOARD_UPLOAD_USART                  USART1
 #define BOARD_UPLOAD_USART_CLOCK            RCC_APB2ENR_USART1EN
 #define BOARD_UPLOAD_USART_GPIO             GPIOA

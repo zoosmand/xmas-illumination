@@ -156,6 +156,11 @@ were not tested. These results do not qualify WS2812 playback.
 
 ## Phase 3 playback validation
 
+A DMA completion may occur after the task sampled its tick. Once RESET is
+observed, the driver reads a fresh tick: subtracting the newer IRQ timestamp
+from an older tick would otherwise look like a long elapsed interval and
+could release DATA too early.
+
 Issue #99 restores the built-in fallback, which fills or clears the entire
 configured strip. No external scenario is installed. The original
 `christmas-lights.asm` and `rainbow-breathe.asm` explicitly set only indices
@@ -193,3 +198,31 @@ Remaining physical checks:
   in `ws2812TransferErrorCount` and recheck task and MSP margins.
 - Check PA8 remains LOW without the PLL clock. Exercise a controlled transfer
   fault and verify a new black frame before playback resumes.
+
+## Phase 4: USART1 control (issue #104)
+
+On 2026-12-13 the authorized Phase 4 installation replaced the verified #99
+image. J-Link logged successful verification and script completion before the
+host commands timed out on exit. Full readback confirmed changes only to pages
+0–6: the 12,304-byte binary (SHA-256
+`1c0f43dd2856d5a64e3e7961bd2ab198be09cad744bc67e8fa97c61672e8d82c`),
+2,032 erased bytes to offset `0x3800`, then the unchanged remainder.
+
+The CP2102 on PA9/PA10 at 115200 8N1 returned INFO flags `0x02` and idle
+STATUS. NEXT stopped playback (no new frame over 650 ms), then resumed it.
+The device rejected another NEXT during the transition, a nonempty NEXT and
+an unknown type. Fragmented INFO worked. Bad CRC and incomplete frames drew
+no reply; the following STATUS succeeded in both cases.
+
+- 2,000 alternating INFO/STATUS requests, one outstanding at a time: all
+  responses matched in 8.995 s, including sequence wraparound.
+- Heartbeat and frame timestamps advanced under load. Sampled frame starts
+  were 503 ms apart. RX peak was 3 bytes; no USART or DMA errors or TX timeouts.
+- Minimum free stack: application 204 words, idle 116 words. Two tasks running.
+
+The maintainer visually confirmed the PB11 heartbeat and red strip blinking
+after reset. NEXT pause/resume was verified from controller state and frame
+timestamps, not visually. No waveform measurements were taken.
+Evidence: `issue-104-xmup-20261213-103832/` under the
+external backup root above. The decision on accepting 16-pixel images is
+deferred to the NOR loader issue.

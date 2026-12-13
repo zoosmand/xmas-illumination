@@ -2,9 +2,12 @@
 
 ## Purpose and boundaries
 
-This protocol carries EEPROM images, verified backups, commands, and status over
-a future byte-stream transport. Version 1 is transport-independent, but its
-first intended transport is a 3.3 V STM32 UART.
+XMUP uses version-1 framing over 3.3 V USART1. The RET6 control-only profile
+implements GET_INFO, GET_STATUS and NEXT_SCENARIO. It has no storage callbacks
+or upload session. GET_STATUS reports idle (16 zero bytes); STAGE_IMAGE and
+CONFIRM_BACKUP return UPDATE_DISABLED (10). READ_IMAGE, ABORT, GET_BACKUP
+and unknown types return UNSUPPORTED_TYPE (1). The backup and update flows
+below describe the original v0.0.1 profile, not the current RET6 build.
 
 The target pin assignment is confirmed separately in `hardware.md` as USART1
 PA9/PA10 with 3.3 V logic. This document does **not** configure that peripheral,
@@ -75,6 +78,14 @@ host must query status after a lost response before deciding what to send next.
 | `0x05` | `GET_STATUS` | empty | Query upload/update progress |
 | `0x06` | `ABORT` | empty | Abandon a pre-write operation or acknowledge/reset a terminal state |
 | `0x07` | `GET_BACKUP` | empty | Re-fetch the retained backup; valid only at `BACKUP_READY` |
+| `0x08` | `NEXT_SCENARIO` | empty | One button-equivalent event on devices advertising capability bit 1 |
+
+On RET6, a running fallback transitions to stopped black; a paused fallback
+restarts through black. ACK payload `08` means acceptance, not completion.
+Nonempty payloads return INVALID_LENGTH (2); transitions, recovery and
+unavailable output return INVALID_STATE (3). There is no automatic retry
+or persistence. A lost ACK leaves the result unknown; inspect playback.
+When storage is integrated, gate selection on normal lifecycle ownership.
 
 ### Responses and events
 
@@ -92,9 +103,9 @@ The version-1 `INFO` payload is eight bytes:
 | Offset | Size | Meaning |
 |---:|---:|---|
 | 0 | 1 | Protocol version (`1`) |
-| 1 | 1 | Capability flags; bit 0 means backup-gated update supported. Activated production reports bit 0 set |
+| 1 | 1 | Capability flags: bit 0 backup-gated update, bit 1 scenario selection. RET6 reports `0x02`. |
 | 2 | 2 | Maximum payload (`520`) |
-| 4 | 2 | EEPROM image size (`512`) |
+| 4 | 2 | Version-1 logical image size (`512`), not a storage capability |
 | 6 | 2 | Reserved, zero |
 
 The version-1 `UPDATE_STATUS` payload is 16 bytes:

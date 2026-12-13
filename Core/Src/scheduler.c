@@ -7,6 +7,7 @@
 #include "main.h"
 #include "heartbeat.h"
 #include "scenario_ws2812.h"
+#include "xmup_control.h"
 #include "watchdog.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -21,6 +22,7 @@ _Static_assert(configMAX_SYSCALL_INTERRUPT_PRIORITY == 0x50U
                && configKERNEL_INTERRUPT_PRIORITY == 0xF0U,
                "Check RET6 priority encoding");
 
+static TaskHandle_t application;
 static StaticTask_t applicationTcb;
 static StaticTask_t idleTcb;
 _Alignas(8) static StackType_t applicationStack[APPLICATION_STACK_WORDS];
@@ -94,6 +96,11 @@ static void scheduler_RunApplication(void *context)
     configASSERT(NVIC_GetPriority(PendSV_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     Heartbeat_Init(&heartbeat, lastMs);
     ScenarioWs2812_InitPlayback();
+    /* Keep local illumination running even if the serial adapter cannot start. */
+    bool serialReady = XmupControl_Init();
+    if (serialReady) {
+        configASSERT(NVIC_GetPriority(USART1_IRQn) == BOARD_IRQ_PRIORITY_USART1);
+    }
 
     for (;;) {
         uint32_t nowMs = System_GetTick();
@@ -102,6 +109,7 @@ static void scheduler_RunApplication(void *context)
                                     ? (bit << 16U) : bit;
 
         ScenarioWs2812_ProcessPlayback(nowMs);
+        bool moreWork = serialReady && XmupControl_Process(nowMs);
 
         if ((uint32_t)(nowMs - sampleMs) >= 1000U) {
             applicationStackFreeWords = uxTaskGetStackHighWaterMark(NULL);
@@ -112,15 +120,24 @@ static void scheduler_RunApplication(void *context)
             lastMs = nowMs;
             Watchdog_Refresh();
         }
-        /* DMA refill is interrupt-driven; service the player again next tick. */
-        (void)ulTaskNotifyTake(pdTRUE, 1U);
+        if (!moreWork) {
+            (void)ulTaskNotifyTake(pdTRUE, 1U);
+        }
     }
+}
+
+void Scheduler_NotifyFromIsr(void)
+{
+    BaseType_t wake = pdFALSE;
+
+    vTaskNotifyGiveFromISR(application, &wake);
+    portYIELD_FROM_ISR(wake);
 }
 
 _Noreturn void Scheduler_Start(void)
 {
     configASSERT(NVIC_GetPriorityGrouping() == BOARD_IRQ_GROUP);
-    TaskHandle_t application = xTaskCreateStatic(scheduler_RunApplication,
+    application = xTaskCreateStatic(scheduler_RunApplication,
         "Application", APPLICATION_STACK_WORDS, NULL, tskIDLE_PRIORITY + 1U,
         applicationStack, &applicationTcb);
     configASSERT(application != NULL);

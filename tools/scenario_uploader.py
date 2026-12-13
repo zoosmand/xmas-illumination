@@ -35,6 +35,8 @@ CONFIRM_BACKUP = 0x04
 GET_STATUS = 0x05
 ABORT = 0x06
 GET_BACKUP = 0x07
+NEXT_SCENARIO = 0x08
+CAP_NEXT_SCENARIO = 0x02
 INFO = 0x81
 IMAGE = 0x82
 BACKUP_READY = 0x83
@@ -325,6 +327,17 @@ class UploadClient:
             "session_token": payload[8:16].hex(),
         }
 
+    def next_scenario(self) -> None:
+        """Request one transition. Never retry a potentially accepted toggle."""
+        if not self.get_info()["flags"] & CAP_NEXT_SCENARIO:
+            raise UploadError("device does not support scenario selection")
+        try:
+            frame = self.request(NEXT_SCENARIO, {ACK})
+        except TimeoutError as exc:
+            raise UploadError("scenario ACK lost; check playback before retrying") from exc
+        if frame.payload != bytes([NEXT_SCENARIO]):
+            raise UploadError("invalid NEXT_SCENARIO acknowledgement")
+
     def abort(self) -> None:
         frame = self.request(ABORT, {ACK})
         if frame.payload != bytes([ABORT]):
@@ -529,6 +542,7 @@ def _parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("info")
     subparsers.add_parser("status")
+    subparsers.add_parser("next", help="request one scenario transition")
     subparsers.add_parser("abort")
     read = subparsers.add_parser("read")
     read.add_argument("output", type=Path)
@@ -566,6 +580,9 @@ def main(argv: Iterable[str] | None = None) -> int:
                 print(json.dumps(client.get_info(), sort_keys=True))
             elif args.command == "status":
                 print(json.dumps(client.get_status(), sort_keys=True))
+            elif args.command == "next":
+                client.next_scenario()
+                print("scenario transition accepted")
             elif args.command == "abort":
                 client.abort()
                 print("device command state reset to idle")

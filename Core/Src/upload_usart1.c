@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include "board_config.h"
 #include "byte_queue.h"
+#include "scheduler.h"
 #include "system_clock.h"
 #include "uart_baud.h"
 
@@ -16,6 +17,7 @@ static ByteQueue_TypeDef uploadUsart1TxQueue;
 static uint8_t uploadUsart1RxBuffer[UPLOAD_USART1_RX_BUFFER_SIZE];
 static uint8_t uploadUsart1TxBuffer[UPLOAD_USART1_TX_BUFFER_SIZE];
 static volatile uint32_t uploadUsart1Errors;
+static volatile uint16_t uploadUsart1RxPeak;
 static volatile bool uploadUsart1Initialized;
 
 static uint32_t uploadUsart1_EnterCritical(void)
@@ -84,6 +86,7 @@ bool UploadUsart1_Init(void)
     (void)BOARD_UPLOAD_USART->SR;
     (void)BOARD_UPLOAD_USART->DR;
     uploadUsart1Errors = UPLOAD_USART1_ERROR_NONE;
+    uploadUsart1RxPeak = 0U;
     uploadUsart1Initialized = true;
 
     NVIC_ClearPendingIRQ(USART1_IRQn);
@@ -204,6 +207,14 @@ void UploadUsart1_IRQHandler(void)
             errors |= UPLOAD_USART1_ERROR_RX_OVERFLOW;
         }
         uploadUsart1Errors |= errors;
+        uint16_t queued = ByteQueue_Count(&uploadUsart1RxQueue);
+        if (queued > uploadUsart1RxPeak) {
+            uploadUsart1RxPeak = queued;
+        }
+        /* Coalesce arrivals while the task already has work queued. */
+        if (queued == 1U || errors != UPLOAD_USART1_ERROR_NONE) {
+            Scheduler_NotifyFromIsr();
+        }
     }
 
     if ((status & USART_SR_TXE) != 0U

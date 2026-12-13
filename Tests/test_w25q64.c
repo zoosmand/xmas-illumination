@@ -13,21 +13,19 @@ static unsigned int calls;
 static unsigned int aborts;
 static bool busy;
 static bool wrongId;
-static W25Q64_ResultTypeDef outcome;
+static W25Q64Result_TypeDef outcome;
 
 /**
  * @brief Check every transmitted byte before replacing it with a fake reply.
  * @param request In-place frame or NULL for timeout cleanup.
  * @retval Selected transport outcome.
  */
-static W25Q64_ResultTypeDef test_Transfer(W25Q64_FrameTypeDef *request)
+static W25Q64Result_TypeDef test_Transfer(W25Q64Frame_TypeDef *request)
 {
     static const uint8_t expected[][4] = {
-        {0x05, 0xFF}, {0x9F, 0xFF, 0xFF, 0xFF},
-        {0x03, 0x00, 0x00, 0xF0}, {0x03, 0x00, 0x0F, 0xF0},
-        {0x03, 0x7F, 0xFF, 0xFF}
+        {0x05, 0xFF}, {0x9F, 0xFF, 0xFF, 0xFF}
     };
-    static const uint8_t lengths[] = {2, 4, 36, 36, 5};
+    static const uint8_t lengths[] = {2, 4};
     if (request == NULL) {
         ++aborts;
         return W25Q64_IO_ERROR;
@@ -56,7 +54,7 @@ static W25Q64_ResultTypeDef test_Transfer(W25Q64_FrameTypeDef *request)
 }
 
 /** @brief Any call here means the state machine violated its service bound. */
-static W25Q64_ResultTypeDef test_Unexpected(W25Q64_FrameTypeDef *request)
+static W25Q64Result_TypeDef test_Unexpected(W25Q64Frame_TypeDef *request)
 {
     (void)request;
     assert(false);
@@ -66,7 +64,7 @@ static W25Q64_ResultTypeDef test_Unexpected(W25Q64_FrameTypeDef *request)
 /** @brief Verify address encoding, bounds, terminal results and tick wrap. */
 int main(void)
 {
-    W25Q64_FrameTypeDef request = {0};
+    W25Q64Frame_TypeDef request = {0};
     assert(!W25Q64_PrepareRead(NULL, 0, 1));
     assert(!W25Q64_PrepareRead(&request, 0, 0));
     assert(!W25Q64_PrepareRead(&request, 0, 33));
@@ -88,13 +86,10 @@ int main(void)
     assert(W25Q64_ProcessProbe(0, test_Transfer) == W25Q64_PENDING);
     assert(W25Q64_ProcessProbe(0, test_Unexpected) == W25Q64_PENDING);
     busy = false;
-    for (unsigned int i = 1; i < 5; ++i) {
-        assert(W25Q64_ProcessProbe(i, test_Transfer) == W25Q64_PENDING);
-        assert(calls == i);
-    }
-    assert(W25Q64_ProcessProbe(5, test_Transfer) == W25Q64_DONE);
+    assert(W25Q64_ProcessProbe(1, test_Transfer) == W25Q64_PENDING);
+    assert(W25Q64_ProcessProbe(2, test_Transfer) == W25Q64_DONE);
     assert(W25Q64_ProcessProbe(600, test_Unexpected) == W25Q64_DONE);
-    assert(calls == 5 && aborts == 0);
+    assert(calls == 2 && aborts == 0);
 
     calls = 0;
     wrongId = true;

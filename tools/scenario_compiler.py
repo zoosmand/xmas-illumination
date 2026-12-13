@@ -180,7 +180,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("scenarios", nargs="+", type=Path,
                         help="scenario source files in directory order")
     parser.add_argument("--pixels", required=True, type=int,
-                        help="target physical pixel count (16 for this board)")
+                        help="target physical pixel count (20 for RET6, 16 for v0.0.1)")
     parser.add_argument("-o", "--output", required=True, type=Path,
                         help="512-byte output image")
     args = parser.parse_args(list(argv) if argv is not None else None)

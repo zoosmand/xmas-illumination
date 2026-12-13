@@ -1,7 +1,7 @@
 # Scenario NOR container v1 (#108)
 
 The maintainer approved the sector map, container format and recovery policy
-for Phase 6. The implementation is host-tested only. Reading `0x7FFFFF` alone
+for Phase 6. Phase 7 integrates read-only boot selection. Reading `0x7FFFFF` alone
 does not establish that either sector is empty. Verify both sectors before
 provisioning. Physical changes require separate authorization.
 
@@ -64,10 +64,35 @@ and 491 trailing `FF` bytes, the header and first 21 image bytes are:
 4. Equal or exactly half-range apart: choose A deterministically **for playback
    only**, report ambiguity and inhibit automatic updates pending resolution.
 
-The validator retains only validity and generation. A future loader may reuse
-one 512-byte scratch area: if rereading the winner, validate the actual bytes
-and generation again before publishing an immutable cache. No unvalidated
-candidate reaches the VM. Phase 7 owns the loader, retry and pixel policy.
+## Read-only boot loader (#110)
+
+RET6 requires exactly 20 pixels. Recompile 16-pixel sources with
+`--pixels 20` and review any fixed indices or shifts. An incompatible newer
+image does not prevent an older compatible one from playing.
+
+The application task keeps the strip black while servicing heartbeat, XMUP,
+watchdog and one SPI step per pass. Check SR1 and require JEDEC `EF 40 17`.
+Read each commit before the corresponding header. Order eligible headers
+using the serial rule above, but do not grant playback on metadata alone.
+Validate the nonpreferred image first so the usual winner remains in the
+single 512-byte cache. Each image takes sixteen 32-byte READ transactions.
+If the preferred image fails after overwriting the cache, reread the first
+slot, requiring a fresh commit, identical header and complete validation
+again. A changed or unreadable last candidate selects fallback. Only a
+terminal valid choice publishes a view; no further storage service occurs
+until reboot.
+
+Each probe attempt has 500 ms; each slot frame has 100 ms. Retry a failed
+probe or frame once, rebuilding the command after SPI reset on transport
+faults. Wrong JEDEC ID stops immediately. The 4 s overall deadline overrides
+all retries and selects fallback. The adapter checks opcode and frame length
+before asserting CS. There is no write path or automatic rescan during playback.
+
+Ambiguity is a playback decision, not a repair. A future recovery operation
+must preserve both backups, obtain explicit operator selection of the image
+to keep and authorization to replace the other slot, then commit a strictly
+newer generation and rescan. Do not clear ambiguity merely on reset. No
+such command exists in this build.
 
 ## Replacement and recovery contract
 
@@ -78,7 +103,11 @@ Never infer an empty device from an unreadable or corrupt pair. For explicitly
 approved first provisioning of a verified empty pair use A, generation zero.
 Otherwise preserve the valid active sector and select the other sector with
 active generation plus one modulo `2^32`. Do not automatically overwrite a
-conflicting pair, unknown format or unrecognized data.
+conflicting pair, unknown format or unrecognized data. Check BP/TB/SEC/CMP
+and any individual locks before provisioning: top-sector protection may
+cover both slots. Refuse protected targets; never silently change protection.
+After an uncertain commit, resolve durability before reclaiming the previous
+copy. An exact marker read is not proof of long-term cell retention.
 
 1. Validate the complete source image and prepare the final header in RAM.
 2. Erase only the destination sector. Wait for bounded completion and verify

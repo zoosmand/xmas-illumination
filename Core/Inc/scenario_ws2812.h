@@ -7,12 +7,19 @@
 #define XMAS_SCENARIO_WS2812_H
 
 #include "scenario_vm.h"
+#include "scenario_image.h"
 
 /** Return the static VM transport backed by the production WS2812 driver. */
 const ScenarioFrameTransport_TypeDef *ScenarioWs2812_GetTransport(void);
 
-/** @brief Initialize the strip and request the built-in scenario once at task startup. */
+/** @brief Initialize the strip and stop through black while storage is scanned. */
 void ScenarioWs2812_InitPlayback(void);
+
+/**
+ * @brief Start the selected source through black once discovery finishes.
+ * @param image Validated immutable view retained for playback, NULL for fallback.
+ */
+void ScenarioWs2812_SelectSource(const ScenarioImage_TypeDef *image);
 
 /**
  * @brief Service the strip and one bounded playback step in application task context.

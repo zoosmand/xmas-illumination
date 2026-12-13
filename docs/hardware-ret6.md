@@ -273,3 +273,32 @@ stack: 200/116 words. The maintainer visually confirmed that the PB11
 heartbeat and red strip continued blinking. No waveform measurements were taken.
 
 Evidence: `issue-106-readonly-20261213-191214/` under the external backup root.
+
+## Phase 7: read-only scenario loader (issue #110)
+
+On 2026-12-13 the authorized MCU installation replaced the #106 image. The
+full pre-installation backup matched #106 exactly. J-Link verification and
+independent 512 KiB readback passed. Only pages 0–7 changed: 15,252 firmware
+bytes, then 1,132 erased bytes to offset `0x4000`. SHA-256:
+
+- Firmware: `f29de1c89e38ca2e5092bbd5020e39d24f4eea89254977a07ced076cb1a94707`
+- Full Flash: `6be4e14bc312c95e2455362ef7a158d296363bb692842ae76d179aecd21f3477`
+
+[Slot discovery](nor-slot-format.md) replaced the Phase 5 boundary samples.
+SR1 was `00`, JEDEC ID `EF 40 17`, and PA4 HIGH at idle. The commit bytes at
+`0x7FE300` and `0x7FF300` were each `FF FF FF FF`. Neither slot was committed;
+this does not establish that either sector is empty. The loader finished with
+fallback selected and no image published. No NOR mutation commands were sent.
+
+- Both NEXT requests were acknowledged. While paused the player stayed STOPPED
+  with no new frame in a 650 ms observation. On resume frame starts were
+  503 ms apart. After load, samples showed all 20 transmit pixels black then
+  RGB(32,0,0), and the heartbeat timestamp advanced.
+- All 2,000 alternating INFO/STATUS responses matched in 8.999 s. RX peak was
+  2 bytes; no recorded USART or DMA errors or TX timeouts. Minimum unused
+  application/idle stack was 194/116 words in this fallback workload.
+
+The maintainer visually confirmed the PB11 heartbeat and red strip blinking.
+Valid-slot playback and its stack margin remain untested on hardware pending
+separately authorized provisioning.
+Evidence: `issue-110-loader-20261213-200541/` under the external backup root.

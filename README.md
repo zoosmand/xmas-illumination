@@ -9,12 +9,11 @@ The bring-up image preloads PA4 HIGH (NOR deselected), PA8 LOW (strip idle)
 and PB11 HIGH (heartbeat off) before enabling outputs. It requests 72 MHz
 with 8 MHz HSI fallback. FreeRTOS owns SysTick (1 kHz), PendSV and SVC.
 The application task services the heartbeat, 20-pixel playback and XMUP
-control on USART1. A one-shot [read-only NOR probe](docs/hardware-ret6.md#phase-5-read-only-nor-probe-issue-106)
-runs alongside playback. No external scenarios are loaded, XMUP storage
-commands remain disabled, and the board has no physical button.
-
-The [approved dual-slot NOR format](docs/nor-slot-format.md) is host-tested
-only. The firmware does not yet load scenarios from either slot.
+control on USART1. At boot the [read-only NOR loader](docs/nor-slot-format.md)
+checks both W25Q64 slots and selects the newest fully valid 20-pixel image.
+If neither qualifies, the built-in scenario runs. Recompile older sources
+with `--pixels 20`; 16-pixel images are not stretched or patched. XMUP
+storage commands remain disabled, and the board has no physical button.
 
 ## RET6 serial control
 
@@ -28,15 +27,17 @@ python3 tools/scenario_uploader.py --port /dev/ttyUSB0 next
 ```
 
 Replace the example port with your device. Each accepted `next` acts like
-one button press: pause the fallback at black or resume it. Wait for the
+one button press: cycle stored scenarios or pause/resume the fallback.
+Wait for discovery to finish before the first request and for the
 transition before sending another. The ACK means accepted, not finished.
 Do not retry automatically after a timeout. `status` describes the inactive
 updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
 ## RET6 playback
 
-With the 72 MHz timer clock, expect an initial black frame and 100 ms hold,
-then alternating dim red (RGB 32, 0, 0) and black with a 500 ms VM wait after
+At 72 MHz, the strip stays black during the boot scan (up to 4 s). The
+selected source starts through a black frame and 100 ms hold. With no valid
+slot, expect alternating dim red (RGB 32, 0, 0) and black with a 500 ms VM wait after
 each transfer. On HSI fallback the heartbeat runs but PA8 stays LOW. A
 transfer fault restarts playback through black after reset-low recovery.
 

@@ -80,12 +80,14 @@ host must query status after a lost response before deciding what to send next.
 | `0x07` | `GET_BACKUP` | empty | Re-fetch the retained backup; valid only at `BACKUP_READY` |
 | `0x08` | `NEXT_SCENARIO` | empty | One button-equivalent event on devices advertising capability bit 1 |
 
-On RET6, a running fallback transitions to stopped black; a paused fallback
-restarts through black. ACK payload `08` means acceptance, not completion.
+On RET6, NEXT advances to the next stored scenario through black, wrapping
+to index zero, including after END. With no valid image it pauses the
+fallback at black or resumes it. Discovery rejects NEXT with INVALID_STATE.
+ACK payload `08` means acceptance, not completion.
 Nonempty payloads return INVALID_LENGTH (2); transitions, recovery and
 unavailable output return INVALID_STATE (3). There is no automatic retry
 or persistence. A lost ACK leaves the result unknown; inspect playback.
-When storage is integrated, gate selection on normal lifecycle ownership.
+When updates are integrated, gate selection on normal lifecycle ownership.
 
 ### Responses and events
 

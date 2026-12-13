@@ -3,21 +3,19 @@
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#ifndef NOR_SPI1_H
-#define NOR_SPI1_H
+#ifndef XMAS_NOR_SPI1_H
+#define XMAS_NOR_SPI1_H
 
-#include <stdint.h>
+#include "w25q64.h"
 
-/**
- * @brief Configure SPI1 and start the read-only probe once, application task only.
- * @param nowMs Current millisecond tick.
- */
-void NorSpi1_Init(uint32_t nowMs);
+/** @brief Configure dedicated SPI1 for read-only boot discovery, task only. */
+void NorSpi1_Init(void);
 
 /**
- * @brief Service at most one received and one transmitted byte without waiting.
- * @param nowMs Current millisecond tick. Call from application task only.
+ * @brief Service one received and one transmitted byte without waiting.
+ * @param frame Same in-place read frame until done, or NULL to abort.
+ * @retval Pending, done, or I/O error with CS released.
  */
-void NorSpi1_Process(uint32_t nowMs);
+W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame);
 
 #endif

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "scenario_ws2812.h"
+#include <stddef.h>
 #include "ws2812.h"
 #include "scenario_fallback.h"
 #include "scenario_player.h"
@@ -63,7 +64,16 @@ void ScenarioWs2812_InitPlayback(void)
     ScenarioVm_Init(&vm, &framebuffer, transport);
     ScenarioPlayer_Init(&player, &vm, transport, count,
                         ScenarioFallback_GetBytecode(), ScenarioFallback_GetLength());
-    ScenarioPlayer_UseFallback(&player);
+    ScenarioPlayer_StopAfterBlack(&player);
+}
+
+void ScenarioWs2812_SelectSource(const ScenarioImage_TypeDef *image)
+{
+    if (image != NULL) {
+        ScenarioPlayer_SetImage(&player, image);
+    } else {
+        ScenarioPlayer_UseFallback(&player);
+    }
 }
 
 void ScenarioWs2812_ProcessPlayback(uint32_t nowMs)
@@ -74,11 +84,7 @@ void ScenarioWs2812_ProcessPlayback(uint32_t nowMs)
     /* A failed black frame must not count as a completed transition. */
     if (errors != observedErrors) {
         observedErrors = errors;
-        if (player.fallbackPaused) {
-            ScenarioPlayer_StopAfterBlack(&player);
-        } else {
-            ScenarioPlayer_UseFallback(&player);
-        }
+        ScenarioPlayer_Restart(&player);
     }
     (void)ScenarioPlayer_Process(&player, false, nowMs);
 }
@@ -87,7 +93,8 @@ bool ScenarioWs2812_RequestNext(uint32_t nowMs)
 {
     if (observedErrors != WS2812_GetTransferErrorCount()
         || (player.state != SCENARIO_PLAYER_STATE_RUNNING
-            && !(player.state == SCENARIO_PLAYER_STATE_STOPPED && player.fallbackPaused))) {
+            && !(player.state == SCENARIO_PLAYER_STATE_STOPPED
+                 && (player.fallbackPaused || player.image != NULL)))) {
         return false;
     }
     (void)ScenarioPlayer_Process(&player, true, nowMs);

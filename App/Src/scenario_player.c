@@ -83,6 +83,13 @@ void ScenarioPlayer_UseFallback(ScenarioPlayer_TypeDef *player)
     scenarioPlayer_RequestTransition(player);
 }
 
+void ScenarioPlayer_Restart(ScenarioPlayer_TypeDef *player)
+{
+    if (player != NULL && player->state != SCENARIO_PLAYER_STATE_UNINITIALIZED) {
+        scenarioPlayer_RequestTransition(player);
+    }
+}
+
 void ScenarioPlayer_StopAfterBlack(ScenarioPlayer_TypeDef *player)
 {
     if (player == NULL || player->state == SCENARIO_PLAYER_STATE_UNINITIALIZED) {

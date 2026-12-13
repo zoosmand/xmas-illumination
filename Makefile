@@ -67,6 +67,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_framebuffer \
 	$(HOST_TEST_DIR)/test_heartbeat \
 	$(HOST_TEST_DIR)/test_mist_scenario \
+	$(HOST_TEST_DIR)/test_scenario_slot \
 	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_scenario_loader \
 	$(HOST_TEST_DIR)/test_scenario_player \
@@ -175,6 +176,11 @@ $(HOST_TEST_DIR)/test_mist_scenario: Tests/test_mist_scenario.c \
 	$(HOST_CC) -I$(HOST_TEST_DIR) $(HOST_TEST_CFLAGS) \
 		Tests/test_mist_scenario.c App/Src/scenario_vm.c \
 		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/test_scenario_slot: Tests/test_scenario_slot.c App/Src/scenario_slot.c \
+        App/Src/scenario_image.c App/Inc/scenario_slot.h App/Inc/scenario_image.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_scenario_image: Tests/test_scenario_image.c \
 		App/Src/scenario_image.c App/Inc/scenario_image.h

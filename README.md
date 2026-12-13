@@ -13,6 +13,9 @@ control on USART1. A one-shot [read-only NOR probe](docs/hardware-ret6.md#phase-
 runs alongside playback. No external scenarios are loaded, XMUP storage
 commands remain disabled, and the board has no physical button.
 
+The [approved dual-slot NOR format](docs/nor-slot-format.md) is host-tested
+only. The firmware does not yet load scenarios from either slot.
+
 ## RET6 serial control
 
 Connect a 3.3 V serial adapter RX to PA9, TX to PA10 and ground to ground.

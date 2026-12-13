@@ -15,6 +15,9 @@ If neither qualifies, the built-in scenario runs. Recompile older sources
 with `--pixels 20`; 16-pixel images are not stretched or patched. XMUP
 storage commands remain disabled, and the board has no physical button.
 
+The [inactive-slot writer](docs/nor-writer.md) is compiled separately for ARM
+and exercised against a host model. It is not linked into this firmware.
+
 ## RET6 serial control
 
 Connect a 3.3 V serial adapter RX to PA9, TX to PA10 and ground to ground.

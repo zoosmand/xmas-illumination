@@ -30,8 +30,9 @@ changes:
 - no physical button, with scenario selection provided by an XMUP/USART1
   command.
 
-The port retains the no-RTOS, no-heap, static-allocation, 1 ms cooperative
-execution model, bounded peripheral operations, portable `App` layer, validated
+The port uses FreeRTOS for scheduling as described in §7. It retains static
+allocation without a heap, cooperative services on a 1 ms timebase, bounded
+peripheral operations, a portable `App` layer, a validated
 read-only scenario loader, and immutable framebuffer while WS2812 transport is
 busy. The W25Q64 update design must use NOR-safe inactive-slot programming and
 commit metadata rather than adapting the EEPROM updater in place.
@@ -53,7 +54,7 @@ architectural requirements.
 
 Development principles:
 
-- Bare-metal firmware without an RTOS.
+- Bare-metal v0.0.1 baseline; FreeRTOS scheduling only for STM32F103RET6.
 - No dynamic memory allocation.
 - Statically allocated buffers.
 - Cooperative, non-blocking execution.
@@ -187,13 +188,38 @@ The virtual machine shall not depend directly on STM32, CMSIS, HAL, LL or any op
 
 Hardware operations shall be exposed through a minimal, well-defined interface.
 
-## 7. Bare-metal execution model
+## 7. Execution model
 
 Implement a cooperative, event-driven architecture.
 
 Use a 1 ms SysTick timebase for application timing.
 
-The main loop may follow this conceptual structure:
+### STM32F103RET6 scheduling
+
+Use a pinned FreeRTOS-Kernel release with the GCC ARM_CM3 port. Start with
+one application task and the idle task. The application task runs the existing
+cooperative services in order and owns playback, loader, cache and update
+state. Preserve loader exclusion during maintenance. Keep kernel calls in
+`Core`; pass wrap-safe millisecond timestamps to portable `App` services.
+
+Enable static allocation and disable dynamic allocation. Provide static
+storage for both tasks, including idle, and all kernel objects. Link no heap.
+Start with software timers and tickless idle disabled.
+
+Give the kernel sole ownership of SysTick at 1 kHz, SVC and PendSV. Bound
+startup waits independently of the scheduler. When no work is pending, the
+application task may wait for a notification or the next tick. Treat queues
+as the source of pending work; do not delay every service pass by a tick.
+Service the watchdog only after application progress, not from idle or tick.
+
+Keep WS2812 DMA refill in an ISR above the kernel syscall priority ceiling.
+It must not call FreeRTOS. Verify the 30 microsecond half-buffer deadline
+under load, including interrupt masking. Only interrupts at kernel-safe
+priorities may call permitted `FromISR` APIs.
+
+### STM32F103C8T6 reference loop
+
+The v0.0.1 bare-metal loop is illustrated below:
 
 ```c
 int main(void)
@@ -234,7 +260,7 @@ Requirements:
 - Ensure button processing remains responsive during illumination effects.
 - Avoid unnecessary interrupt disabling.
 
-FreeRTOS shall not be included.
+The C8T6 reference build does not include FreeRTOS.
 
 ## 8. WS2812 communication
 
@@ -673,20 +699,20 @@ The simulator must not become a dependency of the embedded firmware.
 
 The following hardware limits are mandatory:
 
-| Resource | Maximum |
-|---|---:|
-| Flash | 65,536 bytes |
-| SRAM | 20,480 bytes |
-| External EEPROM | 512 bytes |
-| CPU frequency | 72 MHz |
-| Dynamic memory allocation | None |
-| RTOS | None |
+| Resource | C8T6 (v0.0.1) | RET6 port |
+|---|---:|---:|
+| Flash | 64 KiB | 512 KiB |
+| SRAM | 20 KiB | 64 KiB |
+| External storage | 512 bytes EEPROM | 8 MiB NOR |
+| CPU frequency | 72 MHz | 72 MHz |
+| Dynamic memory allocation | None | None |
+| RTOS | None | Static FreeRTOS |
 
 Do not treat the entire available SRAM as application buffer space.
 
 Reserve sufficient memory for:
 
-- Main stack.
+- Main stack and, on RET6, static task stacks and kernel objects.
 - Interrupt stack usage.
 - Global variables.
 - Peripheral driver state.
@@ -927,8 +953,8 @@ See also [`AGENTS.md`](../AGENTS.md) and
 - Inspect the existing workspace before modifying files.
 - Preserve existing user changes.
 - Do not invent hardware details.
-- Do not introduce FreeRTOS.
-- Do not migrate to a more powerful MCU.
+- Limit FreeRTOS to the RET6 scheduling model in §7.
+- Do not migrate beyond the approved RET6 target.
 - Do not exceed documented hardware limits.
 - Do not introduce dynamic memory allocation.
 - Do not introduce unnecessary dependencies.

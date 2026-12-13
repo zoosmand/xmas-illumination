@@ -42,14 +42,17 @@ before continuing.
 
 - Follow [the project naming conventions](NAMING_CONVENTIONS.md).
 - Follow the engineering constraints in [the project concept](CONCEPT.md):
-  bare-metal execution without an RTOS, no dynamic memory allocation, and
-  cooperative, non-blocking processing.
+  v0.0.1 stays bare-metal; only the RET6 port may use FreeRTOS as specified
+  in §7. Keep allocation static and application processing cooperative and
+  non-blocking on both targets.
 - Keep imported vendor code in its upstream style.
 - Preserve the boundary between project-owned code (`Core`, `App`, `Tests`)
   and the imported CMSIS files under `Drivers`. Do not modify imported CMSIS
   files; they retain their upstream license notices.
 - Keep hardware-dependent code in `Core` and portable application logic in
-  `App`. Portable modules must not depend on STM32 or CMSIS headers.
+  `App`. Portable modules and their host tests must
+  remain independent of STM32, CMSIS and FreeRTOS. Keep scheduler adapters
+  in `Core`.
 - Document public interfaces, structures, units, blocking behavior, ownership,
   and task or interrupt restrictions where relevant.
 - Keep comments focused on design intent, hardware constraints, and non-obvious
@@ -91,7 +94,11 @@ Before requesting review:
 5. Record Flash, static SRAM, stack reservation, framebuffer, DMA buffer, and
    EEPROM image usage changes when material.
 6. Run available host-side tests and static checks.
-7. Test on the target device when hardware behavior is affected.
+7. For RET6 scheduling changes, report kernel object and task stack costs
+   without double-counting static SRAM. Check stack margins, watchdog
+   progress, USART queue occupancy and WS2812 DMA refill timing under load
+   on an authorized target. Identify any pending measurements explicitly.
+8. Test on the target device when hardware behavior is affected.
 
 The maintainer performs final target-device checks unless they explicitly
 delegate them. Do not report hardware verification unless it actually ran.

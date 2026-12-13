@@ -4,6 +4,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "main.h"
+#include "ws2812.h"
+
+/** @brief Service TIM1_CH1 DMA above the kernel syscall ceiling. */
+void DMA1_Channel2_IRQHandler(void)
+{
+    WS2812_DMA_IRQHandler();
+}
 
 void NMI_Handler(void)
 {

@@ -8,8 +8,23 @@ firmware and build instructions use the `v0.0.1` tag.
 The bring-up image preloads PA4 HIGH (NOR deselected), PA8 LOW (strip idle)
 and PB11 HIGH (heartbeat off) before enabling outputs. It requests 72 MHz
 with 8 MHz HSI fallback. FreeRTOS owns SysTick (1 kHz), PendSV and SVC.
-The only application task services the heartbeat and waits for notification
-or the next tick. Storage, playback, USART and button handling are not enabled.
+The application task services the heartbeat and plays the built-in scenario
+on 20 WS2812 pixels. It waits for notification or the next tick between
+passes. Storage, USART and button handling remain disabled.
+
+## RET6 playback
+
+With the 72 MHz timer clock, expect an initial black frame and 100 ms hold,
+then alternating dim red (RGB 32, 0, 0) and black with a 500 ms VM wait after
+each transfer. On HSI fallback the heartbeat runs but PA8 stays LOW. A
+transfer fault restarts playback through black after reset-low recovery.
+
+TIM1_CH1 drives PA8. DMA1 channel 2 refills the 96-byte circular buffer at
+priority 2 without calling the kernel. Each of the logical, transmit and
+black framebuffers has a 60-byte RGB payload. The driver conservatively holds
+DATA LOW for more than a millisecond after completion, exceeding the 300 µs
+minimum. See [target checks](docs/hardware-ret6.md#phase-3-playback-validation)
+before treating the new build as hardware-qualified.
 
 ## RET6 scheduler
 

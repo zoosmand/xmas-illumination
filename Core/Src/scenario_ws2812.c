@@ -5,6 +5,13 @@
  */
 #include "scenario_ws2812.h"
 #include "ws2812.h"
+#include "scenario_fallback.h"
+#include "scenario_player.h"
+
+static RgbFramebuffer_TypeDef framebuffer;
+static ScenarioVm_TypeDef vm;
+static ScenarioPlayer_TypeDef player;
+static uint32_t observedErrors;
 
 static ScenarioFrameResult_TypeDef scenarioWs2812_StartFrame(
     void *context, const RgbFramebuffer_TypeDef *framebuffer)
@@ -43,4 +50,31 @@ const ScenarioFrameTransport_TypeDef *ScenarioWs2812_GetTransport(void)
     };
 
     return &transport;
+}
+
+void ScenarioWs2812_InitPlayback(void)
+{
+    const ScenarioFrameTransport_TypeDef *transport = ScenarioWs2812_GetTransport();
+    uint16_t count = WS2812_GetPixelCount();
+
+    (void)WS2812_Init();
+    observedErrors = WS2812_GetTransferErrorCount();
+    RgbFramebuffer_Init(&framebuffer, count);
+    ScenarioVm_Init(&vm, &framebuffer, transport);
+    ScenarioPlayer_Init(&player, &vm, transport, count,
+                        ScenarioFallback_GetBytecode(), ScenarioFallback_GetLength());
+    ScenarioPlayer_UseFallback(&player);
+}
+
+void ScenarioWs2812_ProcessPlayback(uint32_t nowMs)
+{
+    WS2812_Process(nowMs);
+    uint32_t errors = WS2812_GetTransferErrorCount();
+
+    /* A failed black frame must not count as a completed transition. */
+    if (errors != observedErrors) {
+        observedErrors = errors;
+        ScenarioPlayer_UseFallback(&player);
+    }
+    (void)ScenarioPlayer_Process(&player, false, nowMs);
 }

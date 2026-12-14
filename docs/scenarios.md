@@ -1,7 +1,7 @@
 # Version-1 scenario library
 
-The committed scenarios use only the finalized version-1 instruction set and
-target the confirmed 16-pixel strip. Brightness is deliberately limited for
+The examples use the version-1 instruction set. The four-scenario show targets
+16 pixels; Mist is tested at both 16 and 20 pixels. Brightness is limited for
 bench testing with the strip powered directly from its regulated 5 V source.
 
 ## Scenarios
@@ -31,26 +31,28 @@ brightness is 64/255.
 
 ### `mist.asm`
 
-Injects broad, asymmetric cool white/blue-grey intensity peaks at pixel zero
-and shifts the retained image toward higher indices every 180 ms. The resulting
-wisps overlap and float continuously across the strip while global brightness
-rises gradually from 12/255 to 64/255 and falls again over 32 frames, roughly
-six seconds. The logical peak is deliberately modest, keeping the transmitted
-output dim and fog-like rather than producing full-white flashes.
+A faint leading wisp and a broad blue-grey crest move toward higher pixel
+indices. Fixed brightness (64/255) avoids rescaling the whole strip on each
+shift. Adjacent samples change each transmitted RGB channel by at most one
+level, including the loop boundary. Peak output is 17/255.
 
-Mist is a 420-byte standalone scenario. Its single-scenario image uses 440 of
-512 bytes and has SHA-256
-`8942c331d7119a4f848f5f2bd2ecf64b1f2a5c20834550119320931fba72f713`.
-It does not fit alongside the existing four-scenario show.
+Each frame uses `WAIT 72` after `SHOW`. With a modeled 3 ms frame barrier
+that gives about 13.3 frames/s and a 3.3 s loop (44 samples). This trades the old
+six-second global brightness cycle for smoother local transitions. The VM
+still shifts one whole pixel per frame, not a fractional pixel.
 
-Compile it independently:
+Mist uses 490 bytes of bytecode and 510 of 512 image bytes. It does not fit
+alongside the four-scenario show. Compile separately for the RET6 strip:
 
 ```sh
 python3 tools/scenario_compiler.py \
-    --pixels 16 \
+    --pixels 20 \
     --output build/mist.bin \
     scenarios/mist.asm
 ```
+
+Use `--pixels 16` for the original strip. The standalone image SHA-256 values
+are pinned for both lengths in `Tests/test_scenario_examples.py`.
 
 ## Compile the complete show
 

@@ -65,6 +65,8 @@ independently of RX and TX backpressure.
   commit. Do not reinforce an existing marker or erase the previous slot.
 - A writer failure enters bounded idle/latch recovery, never a replay. Failed
   recovery leaves **LOCKED**: no loader, playback, ABORT or further mutations.
+  The strip stays dark until reset. STATUS remains available and the heartbeat
+  can continue; neither indicates that it is safe to retry a write.
   After safe recovery the service reports failure even if a lost response
   concealed a successful commit. A failed installation inhibits further writes
   for the boot. An operator must resolve uncertainty before another update.

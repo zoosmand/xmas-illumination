@@ -19,6 +19,7 @@ static FILE *file;
 static const char *fault;
 static uint32_t tick = UINT32_MAX - 100U;
 static uint32_t blackMs;
+static uint32_t confirmedMs;
 static uint32_t errors;
 static uint32_t busy;
 static uint32_t target;
@@ -27,6 +28,7 @@ static unsigned int remaining;
 static bool enabled;
 static bool black;
 static bool confirmed;
+static bool tracePlayback;
 static bool committed;
 static bool booting = true;
 static bool dropped;
@@ -60,11 +62,19 @@ static ScenarioFrameResult_TypeDef sim_Show(void *context, const RgbFramebuffer_
         for (unsigned int i = 0; i < 20; ++i) {
             assert(!frame->pixels[i].red && !frame->pixels[i].green && !frame->pixels[i].blue);
         }
+        if (sim_Fault("black-unavailable")) {
+            return SCENARIO_FRAME_RESULT_CLOCK_ERROR;
+        }
         if (sim_Fault("black-error")) {
             ++errors;
         }
         black = true;
         blackMs = tick;
+    } else if (tracePlayback && NorUpload_GetPhase() == NOR_UPLOAD_NORMAL
+               && frame->pixels[0].red != 0U) {
+        tracePlayback = false;
+        printf("playback %u\n", (unsigned int)frame->pixels[0].red);
+        fflush(stdout);
     }
     return SCENARIO_FRAME_RESULT_OK;
 }
@@ -227,6 +237,7 @@ int main(int argc, char **argv)
     }
     assert(NorUpload_Init(&player, sim_Transfer, strtoull(argv[4], NULL, 10), atoi(argv[5]) != 0, 0));
     UploadProtocolParser_Init(&parser);
+    tracePlayback = sim_Fault("trace-start");
     puts("ready");
     fflush(stdout);
     for (;;) {
@@ -235,12 +246,17 @@ int main(int argc, char **argv)
         assert(count >= 0 || errno == EAGAIN || errno == EWOULDBLOCK || errno == EIO || errno == EINTR);
         for (ssize_t i = 0; i < count; ++i) {
             if (UploadProtocolParser_Consume(&parser, input[i]) == UPLOAD_PROTOCOL_PARSE_FRAME_READY) {
+                if (parser.type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE && sim_Fault("reload-media")) {
+                    /* Refresh only the chip model; the boot cache must stay unchanged. */
+                    assert(pread(fileno(file), media, sizeof(media), 0) == (ssize_t)sizeof(media));
+                }
                 if (parser.type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP && NorUpload_GetPhase() == NOR_UPLOAD_NORMAL) {
                     target = NorLoader_GetChoice() == SCENARIO_SLOT_A ? 0x7FF000U : 0x7FE000U;
                 }
                 if (NorUpload_Handle(&parser, tick, errors, &response)) {
                     if (response.type == UPLOAD_PROTOCOL_TYPE_ACK && parser.type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP) {
                         confirmed = true;
+                        confirmedMs = tick;
                         black = committed = false;
                         programs = 0;
                     }
@@ -253,6 +269,11 @@ int main(int argc, char **argv)
             NorUploadPhase_TypeDef previous = NorUpload_GetPhase();
             if (NorUpload_Process(++tick, errors, &response)) {
                 sim_Send(fd);
+            }
+            if (previous == NOR_UPLOAD_STOPPING_PLAYER && NorUpload_GetPhase() == NOR_UPLOAD_RELOADING) {
+                tracePlayback = true;
+                printf("cancel %lu\n", (unsigned long)(tick - confirmedMs));
+                fflush(stdout);
             }
             if (previous == NOR_UPLOAD_STOPPING_PLAYER
                 && NorUpload_GetPhase() == NOR_UPLOAD_UPDATING) {

@@ -41,9 +41,87 @@ static void test_Start(void)
     assert(SPI1->DR == 0x05U && GPIOA->BSRR == SELECT);
 }
 
+/** @brief Stalled RX cannot renew the same tick's budget, even after reset. */
+static void test_Budget(void)
+{
+    W25Q64Frame_TypeDef frame = {{0x05U, 0xFFU}, 2U};
+    NorSpi1_Init();
+    SPI1->SR = 0U;
+    assert(NorSpi1_Transfer(&frame) == W25Q64_PENDING);
+    assert(!NorSpi1_RequestPass(UINT32_MAX));
+    SPI1->SR = SPI_SR_TXE;
+    for (unsigned int i = 0; i < 16U; ++i) {
+        assert(NorSpi1_Transfer(&frame) == W25Q64_PENDING);
+        assert(NorSpi1_RequestPass(UINT32_MAX));
+        assert(SPI1->DR == 0x05U && GPIOA->BSRR == SELECT);
+    }
+    assert(!NorSpi1_RequestPass(UINT32_MAX));
+    assert(NorSpi1_Transfer(NULL) == W25Q64_IO_ERROR);
+    assert(!NorSpi1_RequestPass(UINT32_MAX) && GPIOA->BSRR == RELEASE);
+    assert(NorSpi1_Transfer(&frame) == W25Q64_PENDING);
+    assert(!NorSpi1_RequestPass(UINT32_MAX));
+    assert(NorSpi1_RequestPass(0U));
+    assert(NorSpi1_Transfer(NULL) == W25Q64_IO_ERROR);
+}
+
+/**
+ * @brief Model one 32-byte READ at PCLK2 / 64. One byte takes 512 cycles.
+ * @param cyclesPerMs Core and PCLK2 cycles per millisecond.
+ * @param passCycles Assumed interval between cooperative passes, not measured.
+ * @param burst Use the production wakeup policy instead of tick-only service.
+ * @retval Number of tick intervals including the final completion pass.
+ */
+static uint32_t test_Read(uint32_t cyclesPerMs, uint32_t passCycles, bool burst)
+{
+    W25Q64Frame_TypeDef frame;
+    assert(W25Q64_PrepareRead(&frame, 0x7FE100U, 32U));
+    const uint8_t command[] = {0x03U, 0x7FU, 0xE1U, 0x00U};
+    uint32_t cycles = 0U;
+    uint32_t ready = 0U;
+    unsigned int sent = 0U;
+    NorSpi1_Init();
+    for (;;) {
+        uint32_t ms = cycles / cyclesPerMs;
+        assert(ms < 40U);
+        SPI1->SR = SPI_SR_TXE;
+        SPI1->DR = 0x100U; /* Sentinel for an unexpected write before RXNE. */
+        if (sent != 0U && cycles >= ready) {
+            SPI1->DR = 0x80U + sent;
+            SPI1->SR |= SPI_SR_RXNE;
+        }
+        W25Q64Result_TypeDef result = NorSpi1_Transfer(&frame);
+        if (result == W25Q64_DONE) {
+            assert(sent == 36U && cycles >= ready && GPIOA->BSRR == RELEASE);
+            assert(!NorSpi1_RequestPass(ms));
+            for (unsigned int i = 0U; i < sent; ++i) {
+                assert(frame.bytes[i] == 0x81U + i);
+            }
+            return ms + 1U;
+        }
+        assert(result == W25Q64_PENDING && GPIOA->BSRR == SELECT);
+        if (cycles >= ready) {
+            assert(sent < 36U);
+            assert(SPI1->DR == (sent < sizeof(command) ? command[sent] : 0xFFU));
+            ++sent;
+            ready = cycles + 512U;
+        } else {
+            assert(SPI1->DR == 0x100U);
+        }
+        cycles = burst && NorSpi1_RequestPass(ms)
+                 ? cycles + passCycles : (ms + 1U) * cyclesPerMs;
+    }
+}
+
 /** @brief Exercise RXNE, TXE, BSY, peripheral errors and deadline cleanup. */
 int main(void)
 {
+    test_Budget();
+    const uint32_t clocks[] = {72000U, 8000U};
+    for (unsigned int i = 0; i < 2U; ++i) {
+        assert(test_Read(clocks[i], 128U, false) == 37U);
+        assert(test_Read(clocks[i], 128U, true) == 8U);
+        assert(test_Read(clocks[i], 512U, true) == 3U);
+    }
     test_Start();
     SPI1->SR = SPI_SR_RXNE;
     SPI1->DR = 0U;
@@ -55,6 +133,7 @@ int main(void)
     SPI1->SR |= SPI_SR_RXNE | SPI_SR_BSY;
     SPI1->DR = 0U;
     test_Process(6U);
+    assert(!NorSpi1_RequestPass(6U));
     assert(GPIOA->BSRR == SELECT);
     SPI1->SR = SPI_SR_TXE;
     test_Process(7U);

@@ -12,6 +12,11 @@
 
 #define NOR_CS_BIT (1UL << BOARD_NOR_CS_PIN)
 
+#define NOR_SPI1_EXTRA_PASSES 16U
+
+/* Per tick, not per frame: reinitializing after a fault must not refill it. */
+static uint32_t budgetMs;
+static uint8_t extraPasses;
 static uint8_t offset;
 static bool receiving;
 static bool resetRequired;
@@ -26,6 +31,22 @@ static W25Q64Result_TypeDef norSpi1_Abort(void)
     SPI1->CR1 = 0U;
     resetRequired = true;
     return W25Q64_IO_ERROR;
+}
+
+bool NorSpi1_RequestPass(uint32_t nowMs)
+{
+    if (!receiving || resetRequired) {
+        return false;
+    }
+    if (nowMs != budgetMs) {
+        budgetMs = nowMs;
+        extraPasses = 0U;
+    }
+    if (extraPasses >= NOR_SPI1_EXTRA_PASSES) {
+        return false;
+    }
+    ++extraPasses;
+    return true;
 }
 
 W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)

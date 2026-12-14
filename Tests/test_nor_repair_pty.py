@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Exercise the experimental repair protocol only against disposable simulator files."""
+"""Exercise the production recovery client only against disposable simulator files."""
+
+from contextlib import redirect_stderr, redirect_stdout
+import io
 
 import hashlib
 import struct
 import time
 import unittest
+from unittest import mock
 import zlib
 
 import test_nor_upload_pty as sim
-import nor_repair_client as repair
+import scenario_recovery as repair
 
 u = sim.u
 
@@ -47,6 +51,50 @@ class RepairTests(unittest.TestCase):
                 return
             time.sleep(0.005)
         self.fail('missing terminal status')
+
+    def cli(self, client, *args):
+        output = io.StringIO()
+        with mock.patch.object(u, 'PosixSerialTransport', return_value=client.transport), \
+                redirect_stdout(output), redirect_stderr(output):
+            result = repair.main(['--port', 'fake', *args])
+        return result, output.getvalue()
+
+    def test_cli_inspect_then_fresh_authorized_recovery(self):
+        digest = hashlib.sha256(self.peer).hexdigest()
+        with self.device() as client:
+            code, output = self.cli(client, 'inspect', '--slot', 'B', '--backup', str(self.path))
+            self.assertEqual(code, 0, output)
+            self.assertIn(digest, output)
+            self.assertEqual(self.path.read_bytes(), self.peer)
+            self.assertEqual(self.media.read_bytes(), self.original)
+        second = self.case.root / 'confirmed'
+        with self.device() as client:
+            code, output = self.cli(client, 'recover', '--slot', 'B', '--backup', str(second),
+                                    '--expected-sha256', digest, '--authorize-erase')
+            self.assertEqual(code, 0, output)
+            self.assertIn('retained image verified', output)
+        self.assertEqual(second.read_bytes(), self.peer)
+        self.assertEqual(self.media.read_bytes(), self.keep + sim.EMPTY)
+
+    def test_cli_refuses_wrong_digest_and_missing_or_abbreviated_authorization(self):
+        args = ['recover', '--slot', 'B', '--backup', str(self.path), '--expected-sha256', '0'*64]
+        for extra in [[], ['--authorize']]:
+            with mock.patch.object(u, 'PosixSerialTransport') as port, redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    repair.main(['--port', 'fake', *args, *extra])
+                port.assert_not_called()
+        with self.device() as client:
+            code, output = self.cli(client, *args, '--authorize-erase')
+            self.assertEqual(code, 1)
+            self.assertIn('no confirmation sent', output)
+        self.assertEqual(self.media.read_bytes(), self.original)
+
+    def test_missing_capability_sends_no_repair_command(self):
+        client = mock.Mock(spec=u.UploadClient)
+        client.get_info.return_value = dict(version=1, max_payload=520, image_size=512, flags=3)
+        with self.assertRaisesRegex(u.UploadError, 'does not currently support'):
+            repair.export(client, b'B', self.path)
+        self.assertEqual(client.mock_calls, [mock.call.get_info()])
 
     def test_both_directions_wrap_reboot_and_normal_replacement(self):
         for target, gen, marker in [(b'B', 2, b'DO\xff\xff'), (b'A', 0xffffffff, b'\xff'*4),

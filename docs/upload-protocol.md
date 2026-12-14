@@ -107,7 +107,7 @@ The version-1 `INFO` payload is eight bytes:
 | Offset | Size | Meaning |
 |---:|---:|---|
 | 0 | 1 | Protocol version (`1`) |
-| 1 | 1 | Capability flags: bit 0 backup-gated update, bit 1 scenario selection. Default RET6 reports `0x02`; the optional NOR profile reports `0x03` when enabled. |
+| 1 | 1 | Capability flags: bit 0 backup-gated update, bit 1 scenario selection, bit 2 [NOR recovery](nor-repair.md#xmup-exchange). Default RET6 reports `0x02`; eligible update/provision report `0x03`, recovery `0x07`. See the recovery exchange for requests `70–72` and replies `F0–F1` (hex). |
 | 2 | 2 | Maximum payload (`520`) |
 | 4 | 2 | Version-1 logical image size (`512`), not a storage capability |
 | 6 | 2 | Reserved, zero |

@@ -5,8 +5,8 @@
 TARGET := xmas_illumination
 NOR_PROFILE ?= readonly
 BUILD_DIR := build
-ifneq ($(filter readonly update provision,$(NOR_PROFILE)),$(NOR_PROFILE))
-$(error NOR_PROFILE must be readonly, update or provision)
+ifneq ($(filter readonly update provision recovery,$(NOR_PROFILE)),$(NOR_PROFILE))
+$(error NOR_PROFILE must be readonly, update, provision or recovery)
 endif
 ifneq ($(words $(NOR_PROFILE)),1)
 $(error Select exactly one NOR_PROFILE)
@@ -63,6 +63,10 @@ CFLAGS += -DNOR_UPDATE_PROFILE -fstack-usage
 ifeq ($(NOR_PROFILE),provision)
 CFLAGS += -DNOR_FIRST_INSTALL
 endif
+ifeq ($(NOR_PROFILE),recovery)
+CFLAGS += -DNOR_REPAIR_PROFILE
+C_SOURCES += App/Src/nor_repair.c
+endif
 C_SOURCES += Core/Src/xmup_epoch.c App/Src/nor_writer.c $(NOR_UPDATE_SOURCES)
 endif
 ASM_SOURCES := startup_stm32f103xe.s
@@ -81,6 +85,8 @@ UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_ret6_nor \
+	$(HOST_TEST_DIR)/test_ret6_recovery \
+	$(HOST_TEST_DIR)/test_spi1_recovery \
 	$(HOST_TEST_DIR)/test_spi1_update \
 	$(HOST_TEST_DIR)/test_spi1_provision \
 	$(HOST_TEST_DIR)/test_nor_writer \
@@ -163,8 +169,8 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR)
 	NOR_SIMULATOR=$(NOR_SIMULATOR) $(PYTHON) Tests/test_nor_upload_pty.py
 	NOR_SIMULATOR=$(NOR_SIMULATOR) $(PYTHON) Tests/test_nor_repair_pty.py
 
-$(NOR_SIMULATOR): HOST_TEST_CFLAGS += -DNOR_REPAIR_SIM -ITests
-$(NOR_SIMULATOR): Tests/nor_repair.c Tests/nor_repair.h Tests/nor_upload_sim.c $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
+$(NOR_SIMULATOR): HOST_TEST_CFLAGS += -DNOR_REPAIR_PROFILE
+$(NOR_SIMULATOR): App/Src/nor_repair.c Tests/nor_upload_sim.c $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
         App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
         $(filter App/%,$(PLAYBACK_SOURCES)) $(wildcard App/Inc/*.h)
 	@mkdir -p $(@D)
@@ -182,20 +188,24 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_spi1_provision: HOST_TEST_CFLAGS += -DNOR_FIRST_INSTALL
-$(HOST_TEST_DIR)/test_spi1_update $(HOST_TEST_DIR)/test_spi1_provision: \
+$(HOST_TEST_DIR)/test_spi1_recovery: HOST_TEST_CFLAGS += -DNOR_REPAIR_PROFILE
+$(HOST_TEST_DIR)/test_spi1_update $(HOST_TEST_DIR)/test_spi1_provision $(HOST_TEST_DIR)/test_spi1_recovery: \
         Tests/test_spi1_policy.c Core/Src/nor_spi1.c Tests/Fakes/Spi1/board_config.h \
         Core/Inc/nor_spi1.h $(wildcard App/Inc/*.h)
 	@mkdir -p $(@D)
 	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
 		-DNOR_UPDATE_PROFILE $(filter %.c,$^) -o $@
 
-$(HOST_TEST_DIR)/test_ret6_nor: Tests/test_ret6_nor.c Core/Src/xmup_control.c Core/Src/xmup_epoch.c \
+$(HOST_TEST_DIR)/test_ret6_nor: HOST_TEST_CFLAGS += -DNOR_FIRST_INSTALL
+$(HOST_TEST_DIR)/test_ret6_recovery: HOST_TEST_CFLAGS += -DNOR_REPAIR_PROFILE
+$(HOST_TEST_DIR)/test_ret6_recovery: App/Src/nor_repair.c
+$(HOST_TEST_DIR)/test_ret6_nor $(HOST_TEST_DIR)/test_ret6_recovery: Tests/test_ret6_nor.c Core/Src/xmup_control.c Core/Src/xmup_epoch.c \
         Core/Src/nor_spi1.c $(PLAYBACK_SOURCES) $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
         App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
         Tests/Fakes/Spi1/board_config.h $(wildcard App/Inc/*.h Core/Inc/*.h)
 	@mkdir -p $(@D)
 	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
-		-DNOR_UPDATE_PROFILE -DNOR_FIRST_INSTALL $(filter %.c,$^) -o $@
+		-DNOR_UPDATE_PROFILE $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_nor_spi1: Tests/test_nor_spi1.c Core/Src/nor_spi1.c App/Src/w25q64.c \
         Tests/Fakes/Spi1/board_config.h Core/Inc/nor_spi1.h App/Inc/w25q64.h

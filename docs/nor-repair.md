@@ -1,7 +1,9 @@
-# Recovering an interrupted NOR commit (host experiment, #131)
+# Recovering an interrupted NOR commit (RET6, #137)
 
-**Simulator only.** No production profile or uploader CLI supports these
-commands. The experiment addresses the failure reproduced in [#130](https://github.com/zoosmand/xmas-illumination/issues/130):
+**Opt-in, not hardware-qualified.** Only `make NOR_PROFILE=recovery`
+includes the device path. It supports ordinary replacement but never first
+provisioning. Default, update and provision images do not expose repair.
+This addresses the failure reproduced in [#130](https://github.com/zoosmand/xmas-illumination/issues/130):
 playback survives an interrupted commit, but [normal uploads](nor-upload.md)
 correctly refuse the noncanonical pair. Recovery discards the incomplete
 replacement, never finishes its commit. A later upload is a separate operation
@@ -38,19 +40,58 @@ uncertain erase or confirmation.
 |---|---|
 | Two valid records, unambiguous | Use normal generation selection. A completed commit is not a repair candidate. |
 | Valid active, completely erased peer | No repair needed. A separately authorized new replacement can use the normal path. |
-| Valid active, complete next image, missing or torn marker | Only this case can enter the host experiment below. |
+| Valid active, complete next image, missing or torn marker | Only this case can enter the recovery exchange below. |
 | Partial erase (possibly still marked DONE), incomplete header or payload, invalid CRC, unexpected bytes or ambiguous selection | Stop. Preserve evidence and escalate for a separately reviewed, explicitly authorized offline recovery procedure. |
 
 A backup does not establish that unknown data belongs to this format. Widening
-eligibility would also invalidate the lossless encoding below. No installed
-firmware can run this experiment; do not deliberately interrupt the board on
-the assumption that this procedure will restore it.
+eligibility would also invalidate the lossless encoding below. The installed
+provisioning firmware has no recovery command. Do not deliberately interrupt
+a board on the assumption that this procedure will restore it.
 
-## Experimental XMUP exchange
+## Host workflow
 
-Only the file-backed `nor_upload_sim` build defines `NOR_REPAIR_SIM`.
-Requests use the existing XMUP framing and one outstanding request. The
-following type values are local to the experiment. `slot` is ASCII `A` or
+The dedicated standard-library client `tools/scenario_recovery.py` uses the
+existing uploader transport (115200 8N1). It does not change ordinary upload
+behavior. Require an exclusive connection, completed discovery and an idle
+updater. The following examples name **B as the sector to discard**, not
+the one to retain. Substitute the actual verified inactive slot and port.
+These are not instructions to operate on an unqualified board.
+
+1. Preserve independent raw captures of both sectors. Check device identity,
+   protection, the active image and the target. An inspection only exports a
+   qualifying inactive sector, not arbitrary media:
+
+   ```sh
+   python3 tools/scenario_recovery.py --port "$PORT" inspect --slot B --backup inspected-B.bin
+   ```
+
+   It prints SHA-256 values for the active image and inactive sector, then
+   aborts the unconfirmed session. Compare them with the independent evidence.
+2. **Only after explicit operation-specific authorization**, use a new file
+   and the independently verified SHA-256 of all 4,096 target bytes:
+
+   ```sh
+   python3 tools/scenario_recovery.py --port "$PORT" recover --slot B \
+       --backup confirmed-B.bin --expected-sha256 "$EXPECTED_B_SHA256" --authorize-erase
+   ```
+
+   This starts a fresh session and exports again. A digest mismatch cancels
+   before confirmation. No command retries a lost confirmation. The client
+   polls for the matching COMPLETE for up to 120 s, clears it and compares the
+   active image. An error after sending CONFIRM requires status inspection
+   and independent readback, not a second invocation. For pre-confirmation
+   disconnection or file errors, wait for expiry or explicitly abort the
+   known unconfirmed session. An ERROR may require explicit acknowledgment;
+   LOCKED cannot be cleared with ABORT.
+
+## XMUP exchange
+
+The recovery profile and file-backed simulator define `NOR_REPAIR_PROFILE`.
+INFO flag bit 2 (`04`) advertises support when a valid active image and
+session capacity are available. It does **not** certify the peer. The client
+requires this bit and XMUP v1 dimensions before BEGIN. The board remains
+control-only if attachment or boot timing fails. Requests use the existing
+XMUP framing and one outstanding request. `slot` is ASCII `A` or
 `B`; `id` is the eight-byte device session token followed by `slot`.
 
 | Request | Payload | Success response |
@@ -68,7 +109,7 @@ Use `GET_STATUS` to check state and token. The 60 s unconfirmed deadline runs
 from READY, not from the last page. `ABORT` before confirmation or expiry
 invalidates the session without writing.
 
-`Tests/nor_repair_client.py` separates export from confirmation. Export
+`tools/scenario_recovery.py` separates export from confirmation. Export
 validates every response, publishes the raw sector with `_atomic_create()`
 (no overwrite, file and directory synchronization) and rereads it. Retain the
 slot, backup path and SHA-256 with the evidence. Confirmation separately
@@ -114,7 +155,7 @@ serial device.
 
 ## Compact snapshot and RET6 integration design (#134)
 
-The simulator still reads all 8,192 bytes at capture and again before erase.
+The repair module reads all 8,192 bytes at capture and again before erase.
 It no longer allocates two sector-sized snapshots. Only the following bytes
 can vary in an eligible record:
 
@@ -145,32 +186,38 @@ writer changing bytes already checked.
 On the same arm64 macOS host with the default host compiler and flags,
 `size -m build/Tests/nor_upload_sim` reported 21,117 → 13,005 bytes in
 `__bss` (8,112 bytes saved). This includes the simulated chip. It is not
-a target RAM measurement. The ARM exclusion guard remains in effect.
+a target RAM measurement.
 
-### Gates before any device enablement
+The #137 RET6 recovery build uses 24,272 bytes Flash and 8,888 bytes static
+SRAM (2,852 and 504 bytes more than replacement-only). Static SRAM includes
+the task stacks, not the separate 1 KiB MSP reservation. The largest compiler
+stack estimate in `nor_repair.c` is 40 bytes for `norRepair_Eligible`; this
+is a single frame, not a call-chain bound or a measured high-water mark.
 
-1. **Build and protocol.** Keep all existing profiles disabled for repair.
-   Review a separate opt-in profile, capability negotiation and client
-   refusal on unsupported firmware. Reject unavailable boot seeds, exhausted
-   counters, stale sessions and cross-command confirmations. Verify the
-   board service copies borrowed replies before reuse and continues servicing
-   confirmed work during TX stalls or disconnection.
-2. **Independent SPI policy.** Give the board adapter an explicit repair
-   operation and retained choice, not just the shared UPDATING phase. During
-   repair deny provisioning and every page program. Permit WREN and one
-   aligned erase only after exact recheck, only opposite the retained A/B
-   loader choice. Consume the erase permission on submission, not ACK;
-   preserve frame identity across pending passes. Allow only the necessary
-   reads and bounded latch cleanup after uncertainty. Exercise invalid opcodes,
-   target changes, replays and timeouts with fake registers before deployment.
-3. **Resources and timing.** Inspect the linked map, stack usage and measured
-   task/MSP margins. Each 4 KiB export has 16 replies of 279 wire bytes each
-   (about 24.2 ms per reply at 115200 8N1), so use progress-based TX deadlines.
-   Bound the scans and stopped-black entry separately. Measure validation,
-   page reconstruction and UART service under DMA load, including the 30 µs
-   refill deadline and watchdog progress. Test the actual adapter, not only
-   the accelerated simulator.
-4. **Qualification.** Require independent review, complete verified backups
-   and operation-specific authorization for MCU installation, physical NOR
-   operations and any interruption or restoration test. Plan a recovery path
-   for excluded states first. No hardware operation is authorized here.
+## RET6 enforcement and qualification
+
+- `App/Src/nor_repair.c` owns the bounded scans and invokes the existing
+  writer. `NorUpload` retains playback, session, timeout and reload ownership.
+  The SPI adapter sees the repair token from BEGIN until cancellation,
+  expiry or terminal acknowledgment. Programming is forbidden throughout
+  repair. During UPDATING, only the writer erase step exposes a nonzero
+  rechecked target. The adapter compares it with the loader's opposite slot.
+- The adapter accepts one WREN per repair session. It independently observes
+  SR1 WEL set with BUSY/BP clear and consumes the matching aligned erase
+  permission on submission, not completion. An abort or SPI reset drops the
+  pending permission without resetting the consumed session. WRDI is only
+  allowed during bounded writer cleanup. It checks pending frame ownership,
+  session, unsent command/address bytes and mutation eligibility while CS is
+  asserted. Ordinary replacement uses its own existing policy.
+- Each of 16 page replies occupies 279 wire bytes (about 24.2 ms at 115200
+  8N1). The board copies each borrowed reply and applies a progress timeout,
+  not a whole-frame timeout. `test_ret6_recovery` exercises both directions,
+  stalled TX, WEL cleanup and later replacement through the board service.
+  `test_spi1_recovery` exercises the adapter with hostile frames, address
+  changes, stalls, latch failures and attempted replay.
+- Before any physical qualification, review the linked map, task and MSP
+  margins, boot seed, protocol and adapter tests. Measure validation, page
+  reconstruction, DMA refill latency and USART service under load. Preserve
+  independent backups and plan restoration for excluded states first.
+  Installation, physical erase, program and interruption tests each require
+  separate authorization. No hardware operation is authorized here.

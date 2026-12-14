@@ -21,7 +21,10 @@ are excluded from the default image. For offline qualification, build
 (also allow first installation on a verified erased pair). Outputs go to
 `build/update/` and `build/provision/` respectively. These profiles are not
 hardware-qualified. Building does not authorize flashing or NOR changes.
-The installed controller remains read-only.
+For offline qualification of [interrupted commit recovery](docs/nor-repair.md),
+`make NOR_PROFILE=recovery` builds `build/recovery/` with replacement and
+explicit recovery, **without** first provisioning. The controller last
+tested in #133 runs the provisioning profile, not recovery.
 
 ## RET6 serial control
 

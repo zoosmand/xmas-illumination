@@ -43,6 +43,9 @@ updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
 ## RET6 playback
 
+The current target is 20 pixels. The [single-chain scaling plan](docs/SCALING_TO_2048_PIXELS.md)
+describes future runtime configuration for 1–2,048 pixels after the RET6 release.
+
 At 72 MHz, the strip stays black during the boot scan (up to 4 s). The
 selected source starts through a black frame and 100 ms hold. With no valid
 slot, expect alternating dim red (RGB 32, 0, 0) and black with a 500 ms VM wait after

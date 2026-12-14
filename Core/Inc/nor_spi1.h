@@ -26,4 +26,16 @@ bool NorSpi1_RequestPass(uint32_t nowMs);
  */
 W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame);
 
+#ifdef NOR_UPDATE_PROFILE
+/** @brief Exclusive task-owned FV transport for NorUpload after discovery.
+ * @param frame Stable in-place request until completion, or NULL to abort.
+ * @retval Pending, done or error. Mutations restricted to the inactive slot.
+ */
+W25Q64Result_TypeDef NorSpi1_UpdateTransfer(W25Q64Frame_TypeDef *frame);
+#ifdef NOR_FIRST_INSTALL
+/** @brief Report explicit first-install permission; absent in replacement builds. */
+bool NorSpi1_FirstInstall(void);
+#endif
+#endif
+
 #endif

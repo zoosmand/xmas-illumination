@@ -1,5 +1,5 @@
 /*
- * W25Q64 read-only SPI1 transport for STM32F103RET6.
+ * W25Q64 SPI1 transport (read-only by default) for STM32F103RET6.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -9,6 +9,11 @@
 
 #include "board_config.h"
 #include "w25q64.h"
+#ifdef NOR_UPDATE_PROFILE
+#include "nor_loader.h"
+#include "nor_upload.h"
+#include <string.h>
+#endif
 
 #define NOR_CS_BIT (1UL << BOARD_NOR_CS_PIN)
 
@@ -49,7 +54,84 @@ bool NorSpi1_RequestPass(uint32_t nowMs)
     return true;
 }
 
+#ifdef NOR_UPDATE_PROFILE
+static const W25Q64Frame_TypeDef *owner;
+static uint8_t ownerLength;
+static bool ownerUpdate;
+
+#ifdef NOR_FIRST_INSTALL
+bool NorSpi1_FirstInstall(void)
+{
+    return NorLoader_GetChoice() == SCENARIO_SLOT_FALLBACK && NorLoader_GetImage() == NULL;
+}
+#endif
+
+/** @brief Independently enforce phase, inactive sector and exact installer ranges. */
+static bool norSpi1_Allowed(const W25Q64Frame_TypeDef *frame)
+{
+    const uint8_t *p = frame->bytes;
+    uint32_t length = frame->length;
+    NorUploadPhase_TypeDef phase = NorUpload_GetPhase();
+    if (phase == NOR_UPLOAD_LOCKED || phase == NOR_UPLOAD_STOPPING_PLAYER
+        || !length || length > sizeof(frame->bytes)) {
+        return false;
+    }
+    if (p[0] == 0x05U || p[0] == 0x35U) {
+        return length == 2U;
+    }
+    if (p[0] == 0x9FU) {
+        return length == 4U;
+    }
+    uint32_t address = 0U;
+    if (length >= 4U) {
+        address = ((uint32_t)p[1] << 16U) | ((uint32_t)p[2] << 8U) | p[3];
+    }
+    if (p[0] == 0x03U) {
+        return length > 4U && address >= SCENARIO_SLOT_A_BASE
+               && address <= W25Q64_CAPACITY - (length - 4U);
+    }
+    if (phase != NOR_UPLOAD_UPDATING) {
+        return false;
+    }
+    ScenarioSlotChoice_TypeDef active = NorLoader_GetChoice();
+    uint32_t target;
+    if (active == SCENARIO_SLOT_A) {
+        target = SCENARIO_SLOT_B_BASE;
+    } else if (active == SCENARIO_SLOT_B) {
+        target = SCENARIO_SLOT_A_BASE;
+#ifdef NOR_FIRST_INSTALL
+    } else if (NorSpi1_FirstInstall()) {
+        target = SCENARIO_SLOT_A_BASE;
+#endif
+    } else {
+        return false;
+    }
+    if (p[0] == 0x06U || p[0] == 0x04U) {
+        return length == 1U;
+    }
+    if (p[0] == 0x20U) {
+        return active != SCENARIO_SLOT_FALLBACK && length == 4U && address == target;
+    }
+    if (p[0] != 0x02U || length <= 4U || address < target) {
+        return false;
+    }
+    uint32_t pos = address - target;
+    if (pos == 0U) {
+        return length == 4U + SCENARIO_SLOT_HEADER_SIZE && memcmp(p + 4, "XNOR", 4) == 0;
+    }
+    if (pos == SCENARIO_SLOT_COMMIT_OFFSET) {
+        return length == 4U + SCENARIO_SLOT_COMMIT_SIZE
+               && memcmp(p + 4, SCENARIO_SLOT_COMMIT_MAGIC, SCENARIO_SLOT_COMMIT_SIZE) == 0;
+    }
+    return length == 4U + W25Q64_CHUNK_SIZE && pos % W25Q64_CHUNK_SIZE == 0U
+           && pos >= SCENARIO_SLOT_IMAGE_OFFSET && pos < SCENARIO_SLOT_COMMIT_OFFSET;
+}
+
+/** @brief Share the byte engine without extending the boot loader's allow-list. */
+static W25Q64Result_TypeDef norSpi1_Service(W25Q64Frame_TypeDef *frame, bool update)
+#else
 W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
+#endif
 {
     if (frame == NULL) {
         return norSpi1_Abort();
@@ -58,7 +140,22 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
         NorSpi1_Init();
     }
     /* RX overwrites the command byte, so check only before asserting CS. */
+#ifdef NOR_UPDATE_PROFILE
+    if (!receiving && offset == 0U) {
+        if (update && !norSpi1_Allowed(frame)) {
+            return norSpi1_Abort();
+        }
+        owner = frame;
+        ownerLength = frame->length;
+        ownerUpdate = update;
+    } else if (frame != owner || ownerUpdate != update || frame->length != ownerLength) {
+        return norSpi1_Abort();
+    }
+#endif
     if (!receiving && offset == 0U
+#ifdef NOR_UPDATE_PROFILE
+        && !update
+#endif
         && (frame->length > sizeof(frame->bytes)
             || !((frame->bytes[0] == 0x05U && frame->length == 2U)
                  || (frame->bytes[0] == 0x9FU && frame->length == 4U)
@@ -94,6 +191,18 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
     receiving = true;
     return W25Q64_PENDING;
 }
+
+#ifdef NOR_UPDATE_PROFILE
+W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
+{
+    return norSpi1_Service(frame, false);
+}
+
+W25Q64Result_TypeDef NorSpi1_UpdateTransfer(W25Q64Frame_TypeDef *frame)
+{
+    return norSpi1_Service(frame, true);
+}
+#endif
 
 void NorSpi1_Init(void)
 {

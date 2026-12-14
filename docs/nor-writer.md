@@ -1,11 +1,9 @@
 # Inactive-slot W25Q64 writer (Phase 8, #112)
 
-**Host-tested only.** `make check-writer` compiles `App/Src/nor_writer.c` for
-ARM, but the object is absent from the firmware link. `make check-firmware`
-rejects writer symbols. The production SPI1 adapter still permits only 03, 05
-and 9F. Neither a mutation-capable board adapter nor an XMUP update path is
-enabled on the board. The [Phase 9 host profile](nor-upload.md) exercises the
-transaction owner against simulated media. Do not use the test model as evidence of physical device behavior.
+**Host-tested integration.** The default build compiles the writer separately
+and rejects its symbols in the linked image. Only the explicit [Phase 9
+builds](nor-upload.md) link the writer and restricted FV adapter. The
+installed read-only firmware still permits only 03, 05 and 9F.
 
 ## FV command profile
 
@@ -17,7 +15,10 @@ two status reads, not the JV-style SR3/WPS check. The writer and both
 models use only `05 35 9F 03 06 04 02 20` (hex). Never infer an unlocked
 device from an undocumented `15h` response. A part with individual locks
 or a different register map needs separate qualification, not automatic
-fallback to this profile.
+fallback to this profile. If an unrecognized lock silently blocks a write,
+the erased-range check or readback detects any mismatch before the next
+step. Reading an already erased sector cannot prove an erase succeeded;
+verification is not permission to assume protection is absent.
 
 The FV Page Program description permits 1–256 bytes at erased locations
 without crossing the page end. Each aligned image page uses eight disjoint

@@ -1,5 +1,5 @@
 /*
- * Storage-free RET6 XMUP profile. No storage callbacks or updater state.
+ * RET6 XMUP transport. Control-only unless the FV update profile is selected.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -8,13 +8,32 @@
 #include "upload_command.h"
 #include "upload_usart1.h"
 
+#ifdef NOR_UPDATE_PROFILE
+#include "nor_upload.h"
+#include "nor_loader.h"
+#include "nor_spi1.h"
+#include "xmup_epoch.h"
+#include "ws2812.h"
+#endif
+
 #define XMUP_RX_BUDGET 64U
 #define XMUP_GAP_MS 20U
 #define XMUP_TX_TIMEOUT_MS 20U
 
+#define XMUP_CONTROL_FRAME (UPLOAD_PROTOCOL_HEADER_SIZE + UPLOAD_COMMAND_STATUS_SIZE \
+                            + UPLOAD_PROTOCOL_CRC_SIZE)
+
 static UploadProtocolParser_TypeDef parser;
-static uint8_t reply[UPLOAD_PROTOCOL_HEADER_SIZE + UPLOAD_COMMAND_STATUS_SIZE
-                     + UPLOAD_PROTOCOL_CRC_SIZE];
+#ifdef NOR_UPDATE_PROFILE
+/* During BACKING_UP only one small control response can precede the
+ * asynchronous STAGE result. Always copy borrowed payloads immediately. */
+static uint8_t reply[XMUP_CONTROL_FRAME + UPLOAD_PROTOCOL_MAX_FRAME_SIZE];
+static bool loading;
+static bool attachPending;
+static bool ownsPlayback;
+#else
+static uint8_t reply[XMUP_CONTROL_FRAME];
+#endif
 static uint16_t replyLength;
 static uint16_t replyOffset;
 static uint32_t replyStartMs;
@@ -22,12 +41,66 @@ static uint32_t lastByteMs;
 static volatile uint32_t transportErrors;
 static volatile uint32_t txTimeouts;
 
+#ifdef NOR_UPDATE_PROFILE
+bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
+{
+    if (!ownsPlayback) {
+        ScenarioWs2812_ProcessPlayback(nowMs);
+    }
+    bool moreWork = serialReady && XmupControl_Process(nowMs);
+    if (loading && NorLoader_Process(nowMs, NorSpi1_Transfer)) {
+        loading = false;
+        ScenarioWs2812_SelectSource(NorLoader_GetImage());
+        attachPending = true;
+    }
+    /* A queued serial continuation already guarantees a pass. */
+    return moreWork || NorSpi1_RequestPass(nowMs);
+}
+
+/** @brief Append one response. No further RX dispatch until the buffer drains. */
+static void xmupControl_Append(const UploadCommandResponse_TypeDef *response, uint32_t nowMs)
+{
+    if (replyLength == 0U) {
+        replyOffset = 0U;
+        replyStartMs = nowMs;
+    }
+    size_t size = UploadProtocol_Encode(reply + replyLength, sizeof(reply) - replyLength,
+        response->type, response->sequence, response->payload, response->payloadLength);
+    replyLength += (uint16_t)size;
+}
+
+/** @brief Bind one boot epoch, never reseed after ABORT or a transport error. */
+static void xmupControl_Attach(uint32_t nowMs)
+{
+    bool first = false;
+#ifdef NOR_FIRST_INSTALL
+    first = NorSpi1_FirstInstall();
+#endif
+    attachPending = false;
+    ownsPlayback = NorUpload_Init(ScenarioWs2812_GetPlayer(), NorSpi1_UpdateTransfer,
+                                 XmupEpoch_Seed(nowMs), first, WS2812_GetTransferErrorCount());
+}
+#else
 _Static_assert(sizeof(reply) < UPLOAD_USART1_TX_BUFFER_SIZE,
                "Control reply must fit in an idle TX queue");
+#endif
 
 /** @brief Encode one response before releasing the validated request. */
 static void xmupControl_Handle(uint32_t nowMs)
 {
+#ifdef NOR_UPDATE_PROFILE
+    if (attachPending) {
+        xmupControl_Attach(nowMs);
+    }
+    if (ownsPlayback) {
+        UploadCommandResponse_TypeDef response;
+        if (NorUpload_Handle(&parser, nowMs, WS2812_GetTransferErrorCount(), &response)) {
+            xmupControl_Append(&response, nowMs);
+        }
+        (void)UploadProtocolParser_Release(&parser);
+        return;
+    }
+#endif
     static const uint8_t info[] = {
         UPLOAD_PROTOCOL_VERSION, UPLOAD_PROTOCOL_CAP_NEXT_SCENARIO,
         (uint8_t)UPLOAD_PROTOCOL_MAX_PAYLOAD, (uint8_t)(UPLOAD_PROTOCOL_MAX_PAYLOAD >> 8U),
@@ -81,6 +154,12 @@ bool XmupControl_Init(void)
     replyLength = 0U;
     transportErrors = 0U;
     txTimeouts = 0U;
+#ifdef NOR_UPDATE_PROFILE
+    attachPending = false;
+    ownsPlayback = false;
+    loading = true;
+    XmupEpoch_Start();
+#endif
     return UploadUsart1_Init();
 }
 
@@ -90,6 +169,15 @@ bool XmupControl_Process(uint32_t nowMs)
     uint8_t byte;
     uint16_t consumed = 0U;
 
+#ifdef NOR_UPDATE_PROFILE
+    if (ownsPlayback) {
+        UploadCommandResponse_TypeDef response;
+        WS2812_Process(nowMs);
+        if (NorUpload_Process(nowMs, WS2812_GetTransferErrorCount(), &response)) {
+            xmupControl_Append(&response, nowMs);
+        }
+    }
+#endif
     if (errors != 0U) {
         transportErrors |= errors;
         UploadProtocolParser_Init(&parser);
@@ -116,8 +204,21 @@ bool XmupControl_Process(uint32_t nowMs)
             replyLength = 0U;
         } else if (UploadUsart1_IsTxIdle()) {
             uint16_t remaining = (uint16_t)(replyLength - replyOffset);
+#ifdef NOR_UPDATE_PROFILE
+            /* The queue reserves one byte. Refill only when idle; timeout
+             * measures lack of progress, not the ~46 ms full frame time. */
+            if (remaining >= UPLOAD_USART1_TX_BUFFER_SIZE) {
+                remaining = UPLOAD_USART1_TX_BUFFER_SIZE - 1U;
+            }
+            uint16_t before = replyOffset;
+#endif
             replyOffset = (uint16_t)(replyOffset
                           + UploadUsart1_Write(&reply[replyOffset], remaining));
+#ifdef NOR_UPDATE_PROFILE
+            if (replyOffset != before) {
+                replyStartMs = nowMs;
+            }
+#endif
             if (replyOffset == replyLength) {
                 replyLength = 0U;
             }

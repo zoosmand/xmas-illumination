@@ -10,10 +10,16 @@ entry or line error. Only the application task parses frames and requests
 transitions. DMA refill never calls the kernel.
 
 Each pass consumes up to 64 bytes and accepts at most one frame. A queued
-continuation takes precedence over the 20 ms inter-byte timeout. One encoded
+continuation takes precedence over the 20 ms inter-byte timeout. In the default build one encoded
 reply (at most 29 bytes) is retained until queued, or dropped after 20 ms
 of TX backpressure without re-executing the command. Monitor
 `uploadUsart1RxPeak`, `transportErrors` and `txTimeouts` during load tests.
+
+The optional [NOR profiles](nor-upload.md) retain a 533-byte frame plus
+space for a pending 29-byte control reply. They feed the same 128-byte TX
+queue in idle batches of at most 127 bytes. The 20 ms stall timer restarts
+only on queue progress. A full frame alone takes about 46 ms at 115200 baud;
+a single 20 ms deadline across that frame would truncate valid backups.
 
 ## Configuration
 

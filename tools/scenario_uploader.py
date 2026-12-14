@@ -71,7 +71,7 @@ ERROR_NAMES = {
     7: "backup CRC mismatch",
     8: "storage failure",
     9: "configuration failure",
-    10: "EEPROM updates disabled",
+    10: "scenario updates disabled",
 }
 
 
@@ -366,7 +366,7 @@ class UploadClient:
             raise UploadError(f"backup already exists: {backup_path}")
         info = self.get_info()
         if (info["flags"] & 1) == 0:
-            raise UploadError("device does not support EEPROM updates")
+            raise UploadError("device does not currently allow scenario updates")
         host_nonce = b"\x00" * 8
         while host_nonce == b"\x00" * 8:
             host_nonce = secrets.token_bytes(8)
@@ -478,7 +478,7 @@ class UploadClient:
             raise UploadError("invalid terminal reset ACK")
         read_back = self.read_image()
         if read_back != image:
-            raise UploadError("programmed EEPROM does not match uploaded image")
+            raise UploadError("active scenario does not match uploaded image")
 
 
 def _atomic_create(path: Path, data: bytes) -> None:
@@ -552,7 +552,7 @@ def _parser() -> argparse.ArgumentParser:
     upload.add_argument("--pixels", type=int, choices=range(1, 33),
                         help="require this physical pixel count")
     upload.add_argument("--authorize-write", action="store_true",
-                        help="explicitly authorize EEPROM programming")
+                        help="authorize scenario storage changes (EEPROM write or NOR slot erase/program)")
     return parser
 
 

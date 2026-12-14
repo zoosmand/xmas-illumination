@@ -8,7 +8,7 @@ or upload session. GET_STATUS reports idle (16 zero bytes); STAGE_IMAGE and
 CONFIRM_BACKUP return UPDATE_DISABLED (10). READ_IMAGE, ABORT, GET_BACKUP
 and unknown types return UNSUPPORTED_TYPE (1). The backup and update flows
 below describe the original v0.0.1 profile, not the current RET6 build.
-The [host-only NOR update profile](nor-upload.md) reuses the same frames
+The [optional RET6 NOR update profile](nor-upload.md) reuses the same frames
 with a verified logical backup and a different installation sequence.
 
 The target pin assignment is confirmed separately in `hardware.md` as USART1
@@ -107,7 +107,7 @@ The version-1 `INFO` payload is eight bytes:
 | Offset | Size | Meaning |
 |---:|---:|---|
 | 0 | 1 | Protocol version (`1`) |
-| 1 | 1 | Capability flags: bit 0 backup-gated update, bit 1 scenario selection. RET6 reports `0x02`. |
+| 1 | 1 | Capability flags: bit 0 backup-gated update, bit 1 scenario selection. Default RET6 reports `0x02`; the optional NOR profile reports `0x03` when enabled. |
 | 2 | 2 | Maximum payload (`520`) |
 | 4 | 2 | Version-1 logical image size (`512`), not a storage capability |
 | 6 | 2 | Reserved, zero |

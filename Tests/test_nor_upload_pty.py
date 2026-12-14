@@ -48,13 +48,15 @@ class NorUploadTests(unittest.TestCase):
         self.media.write_bytes(self.original)
 
     @contextmanager
-    def device(self, fault='none', first=False, cut=None):
+    def device(self, fault='none', first=False, cut=None, seed=None):
+        if seed is None:
+            seed = (secrets.randbits(32) or 1) << 32
         master, slave = pty.openpty()
         port = os.ttyname(slave)
         serial = u.PosixSerialTransport(port, 115200)
         os.close(slave)
         process = subprocess.Popen([str(SIM), str(master), str(self.media), fault,
-                                    str(secrets.randbits(64) or 1), str(int(first))],
+                                    str(seed), str(int(first))],
                                    pass_fds=(master,), stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, bufsize=0)
         os.close(master)
@@ -205,6 +207,17 @@ class NorUploadTests(unittest.TestCase):
             self.assertEqual(client.get_status()['state'], u.STATE_IDLE)
         self.assertEqual(blocked.read_bytes(), b'preserve')
         self.assertEqual(self.media.read_bytes(), self.original)
+
+    def test_epoch_exhaustion_cannot_reseed_or_wrap(self):
+        with self.device(seed=0x12345678FFFFFFFE) as client:
+            backup = self.stage(client)
+            self.assertEqual(backup[:8], struct.pack('<Q', 0x12345678FFFFFFFF))
+            client.abort()
+            self.assertEqual(client.get_info()['flags'], 2)
+            with self.assertRaises(u.UploadError):
+                self.stage(client)
+            self.assertEqual(client.get_status()['state'], u.STATE_IDLE)
+            self.assertEqual(self.media.read_bytes(), self.original)
 
     def test_expired_confirmation_and_previous_boot_token(self):
         with self.device('expire') as client:

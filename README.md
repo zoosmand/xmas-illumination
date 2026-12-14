@@ -16,8 +16,12 @@ with `--pixels 20`; 16-pixel images are not stretched or patched. XMUP
 storage commands remain disabled, and the board has no physical button.
 
 The [inactive-slot writer](docs/nor-writer.md) and [NOR XMUP update profile](docs/nor-upload.md)
-are compiled separately for ARM and tested against a host model. Neither is
-linked into this firmware. The installed controller cannot update NOR over XMUP.
+are excluded from the default image. For offline qualification, build
+`make NOR_PROFILE=update` (replacement only) or `make NOR_PROFILE=provision`
+(also allow first installation on a verified erased pair). Outputs go to
+`build/update/` and `build/provision/` respectively. These profiles are not
+hardware-qualified. Building does not authorize flashing or NOR changes.
+The installed controller remains read-only.
 
 ## RET6 serial control
 

@@ -86,6 +86,53 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(self.media.read_bytes(), keep + self.peer)
         self.assertFalse(self.path.exists())
 
+    def test_export_retains_both_image_pages_and_exact_marker(self):
+        # Even bytes past the inner image length belong to the outer image CRC.
+        data = self.case.new[:256] + bytes(range(256))
+        self.peer = torn(data, 3, b'\xc4\xcf\xce\xc5')
+        self.original = self.keep + self.peer
+        self.media.write_bytes(self.original)
+        with self.device() as client:
+            backup = repair.export(client, b'B', self.path)
+            self.approve(client, backup)
+            self.terminal(client, backup, u.STATE_COMPLETE)
+        self.assertEqual(self.media.read_bytes(), self.keep + sim.EMPTY)
+
+    def test_repair_rejects_resealed_active_after_boot(self):
+        changed = sim.slot(sim.image(42), 2) + self.peer
+        with self.device('reload-media') as client:
+            self.assertEqual(client.read_image(), self.case.old)
+            self.media.write_bytes(changed)
+            with self.assertRaisesRegex(u.UploadError, 'storage failure'):
+                repair.export(client, b'B', self.path)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.media.read_bytes(), changed)
+
+    def test_repair_rejects_invalid_generation_zero_at_wrap(self):
+        # Invalid records also return generation zero; generation alone cannot admit one.
+        peer = bytearray(torn(self.case.new, 0))
+        peer[256] ^= 1
+        pair = sim.slot(self.case.old, 0xffffffff) + peer
+        self.media.write_bytes(pair)
+        with self.device() as client:
+            self.assertEqual(client.read_image(), self.case.old)
+            with self.assertRaisesRegex(u.UploadError, 'storage failure'):
+                repair.export(client, b'B', self.path)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.media.read_bytes(), pair)
+
+    def test_repair_inhibited_after_failed_recheck(self):
+        # Only the recheck read is disturbed. The underlying pair is still eligible.
+        with self.device('changed') as client:
+            backup = repair.export(client, b'B', self.path)
+            self.approve(client, backup)
+            self.terminal(client, backup, u.STATE_ERROR)
+            client.abort()
+            self.assertEqual(client.read_image(), self.case.old)
+            with self.assertRaisesRegex(u.UploadError, 'invalid in current state'):
+                client.request(repair.BEGIN, {repair.READY}, b'newnonceB')
+        self.assertEqual(self.media.read_bytes(), self.original)
+
     def test_reboot_invalidates_confirmation_and_normal_upload_still_refuses(self):
         with self.device(seed=1 << 32) as client:
             with self.assertRaisesRegex(u.UploadError, 'storage failure'):

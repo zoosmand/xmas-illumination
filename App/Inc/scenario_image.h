@@ -88,6 +88,15 @@ typedef struct
 uint32_t ScenarioImage_CalculateCrc32(const uint8_t *data, uint16_t length);
 
 /**
+  * @brief Extend a finalized CRC-32/ISO-HDLC with one contiguous chunk.
+  * @param previous (uint32_t) Previous finalized CRC, or zero to start.
+  * @param data (const uint8_t*) Input bytes; may be NULL only for an empty chunk.
+  * @param length (uint16_t) Number of bytes to append.
+  * @retval (uint32_t) Finalized CRC of the concatenation; zero on invalid input.
+  */
+uint32_t ScenarioImage_ExtendCrc32(uint32_t previous, const uint8_t *data, uint16_t length);
+
+/**
   * @brief Structurally validate one bounded version-1 scenario.
   * @param bytecode (const uint8_t*) Scenario bytes including the final END.
   * @param length (uint16_t) Exact scenario byte length.

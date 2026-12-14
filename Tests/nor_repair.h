@@ -24,11 +24,14 @@
 /**
  * @brief Start the exclusive read-only scan of both sectors in the application task.
  * @param active Unambiguous A or B loader choice.
- * @param image Immutable active cache copy, retained through verification.
+ * @param cached Immutable loader image, retained through verification.
+ * @param keep Exclusive 512-byte active snapshot, retained through reload.
+ * @param peer Separate 512-byte inactive snapshot, retained through verification.
  * @param transfer Exclusive transport retained through verification.
  * @param nowMs Current millisecond tick.
  */
-void NorRepair_Start(ScenarioSlotChoice_TypeDef active, const uint8_t *image,
+void NorRepair_Start(ScenarioSlotChoice_TypeDef active, const uint8_t *cached,
+                     uint8_t *keep, uint8_t *peer,
                      W25Q64Transfer_TypeDef transfer, uint32_t nowMs);
 
 /**
@@ -39,10 +42,15 @@ void NorRepair_Start(ScenarioSlotChoice_TypeDef active, const uint8_t *image,
 W25Q64Result_TypeDef NorRepair_Scan(uint32_t nowMs);
 
 /**
- * @brief Borrow the immutable inactive sector after a successful scan.
- * @retval Pointer to 4096 bytes valid until the next start.
+ * @brief Reconstruct one exact raw page after a successful scan.
+ * @param page Zero-based page number in the inactive sector.
+ * @param output Destination for NOR_REPAIR_PAGE_SIZE bytes.
+ * @retval false Invalid page, destination or state; nothing copied.
  */
-const uint8_t *NorRepair_Backup(void);
+bool NorRepair_CopyPage(uint8_t page, uint8_t *output);
+
+/** @brief Return the captured inactive sector CRC for confirmation in READY. */
+uint32_t NorRepair_BackupCrc(void);
 
 /**
  * @brief Begin a fresh byte comparison only after confirmation and stopped black.

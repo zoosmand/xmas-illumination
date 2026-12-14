@@ -65,6 +65,15 @@ uint32_t ScenarioImage_CalculateCrc32(const uint8_t *data, uint16_t length)
     return crc ^ SCENARIO_IMAGE_CRC_FINAL_XOR;
 }
 
+uint32_t ScenarioImage_ExtendCrc32(uint32_t previous, const uint8_t *data, uint16_t length)
+{
+    if (data == NULL && length != 0U) {
+        return 0U;
+    }
+    uint32_t crc = previous ^ SCENARIO_IMAGE_CRC_FINAL_XOR;
+    return ScenarioImage_UpdateCrc32(crc, data, length) ^ SCENARIO_IMAGE_CRC_FINAL_XOR;
+}
+
 ScenarioImageStatus_TypeDef ScenarioImage_ValidateBytecode(
     const uint8_t *bytecode, uint16_t length, uint8_t pixelCount)
 {

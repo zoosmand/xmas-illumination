@@ -20,7 +20,6 @@
 #define NOR_WRITER_BP   0x1CU
 #define NOR_WRITER_CMP  0x40U
 #define NOR_WRITER_SUS  0x80U
-#define NOR_WRITER_WPS  0x04U
 
 _Static_assert(SCENARIO_SLOT_B_BASE + SCENARIO_SLOT_SECTOR_SIZE == W25Q64_CAPACITY,
                "Expected top two W25Q64 sectors");
@@ -32,7 +31,6 @@ typedef enum
     NOR_WRITER_WAIT_IDLE,
     NOR_WRITER_IDENTIFY,
     NOR_WRITER_CHECK_SR2,
-    NOR_WRITER_CHECK_SR3,
     NOR_WRITER_CHECK_ERASED,
     NOR_WRITER_ENABLE,
     NOR_WRITER_CHECK_WEL,
@@ -158,7 +156,6 @@ static void norWriter_Prepare(void)
         [NOR_WRITER_WAIT_IDLE] = 0x05U,
         [NOR_WRITER_IDENTIFY] = 0x9FU,
         [NOR_WRITER_CHECK_SR2] = 0x35U,
-        [NOR_WRITER_CHECK_SR3] = 0x15U,
         [NOR_WRITER_ENABLE] = 0x06U,
         [NOR_WRITER_CHECK_WEL] = 0x05U,
         [NOR_WRITER_WAIT_COMPLETE] = 0x05U,
@@ -245,14 +242,8 @@ static void norWriter_Complete(uint32_t nowMs)
             step = latched ? NOR_WRITER_DISABLE : NOR_WRITER_CHECK_DISABLED;
         } else if ((status & NOR_WRITER_CMP) != 0U) {
             result = NOR_WRITER_PROTECTED;
-        } else {
-            step = step == NOR_WRITER_CHECK_SR2 ? NOR_WRITER_CHECK_SR3 : NOR_WRITER_VERIFY;
-        }
-        break;
-    case NOR_WRITER_CHECK_SR3:
-        /* Refuse individual-lock mode rather than assume any sector is unlocked. */
-        if ((status & NOR_WRITER_WPS) != 0U) {
-            result = NOR_WRITER_PROTECTED;
+        } else if (step == NOR_WRITER_CHECK_SUSPEND) {
+            step = NOR_WRITER_VERIFY;
         } else {
             step = erase ? NOR_WRITER_ENABLE : NOR_WRITER_CHECK_ERASED;
         }

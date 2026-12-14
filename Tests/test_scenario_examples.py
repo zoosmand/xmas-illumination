@@ -18,13 +18,14 @@ SHOW_SCENARIOS = [
     ROOT / "scenarios" / "snowfall.asm",
 ]
 SCENARIOS = SHOW_SCENARIOS + [ROOT / "scenarios" / "mist.asm"]
-EXPECTED_LENGTHS = [31, 174, 132, 35, 420]
+EXPECTED_LENGTHS = [31, 174, 132, 35, 490]
 EXPECTED_BUNDLE_SHA256 = (
     "2cdaa9b7ee3c02c993ac3f38b2c663d3b600ed727b7f3541236c45546c7f331a"
 )
-EXPECTED_MIST_SHA256 = (
-    "8942c331d7119a4f848f5f2bd2ecf64b1f2a5c20834550119320931fba72f713"
-)
+EXPECTED_MIST_SHA256 = {
+    16: "a226f89b459fd44d7f2cc59ff1b085b9b59cb51661ea518b83998355965fe987",
+    20: "f0915fcb1a6d0dc4182af72543ae9074ffc78d94cdbb7ec0278783837ccce5c2",
+}
 
 
 class ScenarioExampleTests(unittest.TestCase):
@@ -60,13 +61,15 @@ class ScenarioExampleTests(unittest.TestCase):
 
     def test_mist_standalone_image_is_pinned(self):
         mist = SCENARIOS[-1]
-        bytecode = compiler.compile_scenario(
-            mist.read_text(encoding="utf-8"), 16, str(mist)
-        )
-        image = compiler.build_image([bytecode], 16)
-        self.assertEqual(len(bytecode), 420)
-        self.assertEqual(int.from_bytes(image[8:10], "little"), 440)
-        self.assertEqual(hashlib.sha256(image).hexdigest(), EXPECTED_MIST_SHA256)
+        for pixels, digest in EXPECTED_MIST_SHA256.items():
+            with self.subTest(pixels=pixels):
+                image, lengths = compiler.compile_files([mist], pixels)
+                self.assertEqual(lengths, [490])
+                self.assertEqual(int.from_bytes(image[8:10], "little"), 510)
+                self.assertEqual(hashlib.sha256(image).hexdigest(), digest)
+                parsed = disassembler.parse_image(image, mist.name)
+                code = compiler.compile_scenario(parsed.scenarios[0].source, pixels)
+                self.assertEqual(compiler.build_image([code], pixels), image)
 
     def test_examples_keep_bench_brightness_bounded(self):
         for path in SCENARIOS:

@@ -1,205 +1,230 @@
-# Slow floating mist.
-#
-# Every frame shifts the retained strip image toward higher pixel indices and
-# injects one new cool white/blue-grey sample at pixel 0. Broad, asymmetric
-# intensity peaks form overlapping wisps instead of a single chase point. The
-# samples continue moving across the strip while global brightness rises from
-# 12/255 to 64/255 and falls again over a roughly six-second cycle.
-#
-# The brightest logical sample is deliberately modest, and global brightness
-# further limits the transmitted level. WAIT 180 plus the SHOW completion
-# barrier gives slow, continuous movement without blocking the main loop.
+# Floating Mist: a faint leading wisp and a broad blue-grey crest.
+# Keep brightness fixed so that moving one pixel never rescales the whole
+# strip. At 64/255, four logical units here round to one transmitted step.
+# Even across the loop seam, each channel changes by at most one per frame.
+BRIGHTNESS 64
 LOOP 0
-    BRIGHTNESS 12
+    # Leading wisp.
     SHIFT 1
     SET_PIXEL 0 0 0 0
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 14
     SHIFT 1
-    SET_PIXEL 0 6 9 14
+    SET_PIXEL 0 0 4 4
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 16
     SHIFT 1
-    SET_PIXEL 0 14 20 30
+    SET_PIXEL 0 4 4 8
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 18
     SHIFT 1
-    SET_PIXEL 0 28 38 52
+    SET_PIXEL 0 4 8 12
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 20
     SHIFT 1
-    SET_PIXEL 0 50 64 82
+    SET_PIXEL 0 8 12 16
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 22
     SHIFT 1
-    SET_PIXEL 0 76 92 116
+    SET_PIXEL 0 8 12 16
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 24
     SHIFT 1
-    SET_PIXEL 0 110 128 152
+    SET_PIXEL 0 4 8 12
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 28
     SHIFT 1
-    SET_PIXEL 0 76 92 116
+    SET_PIXEL 0 4 4 8
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 32
+    # Gradual rise into cool white.
     SHIFT 1
-    SET_PIXEL 0 50 64 82
+    SET_PIXEL 0 4 4 8
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 36
     SHIFT 1
-    SET_PIXEL 0 28 38 52
+    SET_PIXEL 0 4 8 12
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 40
     SHIFT 1
-    SET_PIXEL 0 14 20 30
+    SET_PIXEL 0 8 12 16
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 44
-    SHIFT 1
-    SET_PIXEL 0 6 9 14
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 48
-    SHIFT 1
-    SET_PIXEL 0 0 0 0
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 52
-    SHIFT 1
-    SET_PIXEL 0 4 7 12
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 56
-    SHIFT 1
-    SET_PIXEL 0 12 18 28
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 60
-    SHIFT 1
-    SET_PIXEL 0 26 36 50
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 64
-    SHIFT 1
-    SET_PIXEL 0 48 62 80
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 60
-    SHIFT 1
-    SET_PIXEL 0 72 90 112
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 56
-    SHIFT 1
-    SET_PIXEL 0 96 116 140
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 52
-    SHIFT 1
-    SET_PIXEL 0 72 90 112
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 48
-    SHIFT 1
-    SET_PIXEL 0 48 62 80
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 44
-    SHIFT 1
-    SET_PIXEL 0 26 36 50
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 40
-    SHIFT 1
-    SET_PIXEL 0 12 18 28
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 36
-    SHIFT 1
-    SET_PIXEL 0 4 7 12
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 32
-    SHIFT 1
-    SET_PIXEL 0 0 0 0
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 28
-    SHIFT 1
-    SET_PIXEL 0 2 4 8
-    SHOW
-    WAIT 180
-
-    BRIGHTNESS 24
     SHIFT 1
     SET_PIXEL 0 8 12 20
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 22
     SHIFT 1
-    SET_PIXEL 0 20 28 42
+    SET_PIXEL 0 12 16 24
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 20
     SHIFT 1
-    SET_PIXEL 0 38 50 68
+    SET_PIXEL 0 16 20 28
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 18
     SHIFT 1
-    SET_PIXEL 0 60 74 94
+    SET_PIXEL 0 16 24 32
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 16
     SHIFT 1
-    SET_PIXEL 0 38 50 68
+    SET_PIXEL 0 20 24 36
     SHOW
-    WAIT 180
+    WAIT 72
 
-    BRIGHTNESS 14
     SHIFT 1
-    SET_PIXEL 0 14 20 30
+    SET_PIXEL 0 24 28 40
     SHOW
-    WAIT 180
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 24 32 44
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 28 36 48
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 32 40 52
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 36 44 56
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 40 48 60
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 44 52 64
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 44 52 64
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 44 56 68
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 44 56 68
+    SHOW
+    WAIT 72
+
+    # Fade back through blue-grey to black.
+    SHIFT 1
+    SET_PIXEL 0 44 56 68
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 44 52 64
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 40 48 60
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 36 44 56
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 32 40 52
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 28 36 48
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 24 32 44
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 24 28 40
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 20 24 36
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 16 24 32
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 16 20 28
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 12 16 24
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 8 12 20
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 8 12 16
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 4 8 12
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 4 4 8
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 0 4 4
+    SHOW
+    WAIT 72
+
+    SHIFT 1
+    SET_PIXEL 0 0 0 0
+    SHOW
+    WAIT 72
 END_LOOP
 END

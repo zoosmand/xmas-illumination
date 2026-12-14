@@ -143,7 +143,7 @@ compiler, disassembler, VM, uploader, [XMUP](upload-protocol.md) or
 or bypass verified backup, inactive-slot selection and commit-last activation.
 
 For long strips, prefer fixed-point effects evaluated from position and elapsed
-time over stored frames. For example, the current Mist source injects one
+time over stored frames. For example, the Mist version tested in #127 injected one
 sample per 180 ms wait: 512 steps take at least 92.16 s to fill the chain and
 the 32-sample pattern repeats. A new effect can render the whole spatial field
 from the first frame while retaining a slow, length-independent brightness

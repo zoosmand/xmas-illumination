@@ -129,6 +129,10 @@ static void scheduler_RunApplication(void *context)
             lastMs = nowMs;
             Watchdog_Refresh();
         }
+        /* Serial work already guarantees a pass; charge only SPI wakeups. */
+        if (loading && !moreWork) {
+            moreWork = NorSpi1_RequestPass(nowMs);
+        }
         if (!moreWork) {
             (void)ulTaskNotifyTake(pdTRUE, 1U);
         }

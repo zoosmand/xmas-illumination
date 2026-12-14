@@ -12,6 +12,14 @@
 void NorSpi1_Init(void);
 
 /**
+ * @brief Spend one of 16 extra application passes per tick for pending RX.
+ * @param nowMs Current millisecond tick, wrap permitted.
+ * @retval true to run another full pass instead of sleeping. Task only;
+ *         call at most once per pass when otherwise ready to sleep.
+ */
+bool NorSpi1_RequestPass(uint32_t nowMs);
+
+/**
  * @brief Service one received and one transmitted byte without waiting.
  * @param frame Same in-place read frame until done, or NULL to abort.
  * @retval Pending, done, or I/O error with CS released.

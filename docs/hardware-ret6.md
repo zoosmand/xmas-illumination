@@ -274,6 +274,26 @@ heartbeat and red strip continued blinking. No waveform measurements were taken.
 
 Evidence: `issue-106-readonly-20261213-191214/` under the external backup root.
 
+## SPI1 service pacing (issue #118, host model only)
+
+During discovery, an outstanding SPI1 receive can request up to 16 extra
+application passes per millisecond tick when the task would otherwise sleep.
+Every pass still services heartbeat, playback, USART and watchdog progress.
+Serial work already keeps the task running and does not spend the SPI budget.
+Neither a frame boundary nor a peripheral reset refills it. No interrupt,
+busy-wait loop or clock change is required. Waiting for initial TXE or final
+BSY alone does not request another pass. Existing deadlines still use ticks.
+
+At PCLK2 / 64 a byte takes 512 core cycles on either supported clock tree.
+The fake-register test models one 36-byte READ including command and address,
+with no other wakeups. At both 72 and 8 MHz the model occupies 37 tick
+intervals without extra passes, 8 with passes spaced 128 cycles apart, and
+3 with passes spaced 512 cycles apart. Shorter passes can use up the budget
+before the next byte arrives. These are assumed spacings, not CPU measurements
+or end-to-end loader or update times. Only the read-only loader uses this
+policy today. Measure discovery time, idle margin and peripheral latency on
+target under load before adopting the policy for maintenance.
+
 ## Phase 7: read-only scenario loader (issue #110)
 
 On 2026-12-13 the authorized MCU installation replaced the #106 image. The

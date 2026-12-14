@@ -25,6 +25,14 @@ port. It is separate from the STM32F103C8T6 board described in
 | Status LED | PB11, active low |
 | Push button | Not fitted; scenario selection will use an XMUP/USART1 command |
 
+The maintainer reported the package marking `25Q64F VSIG` (#120).
+Winbond's [W25Q64FV Rev. D, §10.1](https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64FV.pdf)
+maps `25Q64FVSIG` to **W25Q64FVSSIG**, SOIC-8 (208 mil). The JEDEC ID
+corroborates family and density, not the suffix or silicon revision. The #94
+SR1/SR2 samples were `00 02` (QE set). Its additional `15h` sample of zero
+is not evidence of a third register. See the [FV profile](nor-writer.md#fv-command-profile)
+for the scope of the host implementation and remaining qualification gates.
+
 The W25Q64 contains no data that the maintainer requires preserving. This does
 not authorize erase or programming; write testing still requires an explicit
 operation-specific authorization.

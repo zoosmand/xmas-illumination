@@ -88,8 +88,9 @@ parser, update owner, player, writer and loader. Fresh processes reboot from
 persisted bytes before, during and after commit. Process termination models
 loss of volatile state, not electrical brownout or long-term cell retention.
 
-Before board enablement, confirm the fitted part, status layout, timing and
-partial-program allowance. Review the writable SPI adapter, seed source,
+Before board enablement, verify the [FV profile](nor-writer.md#fv-command-profile)
+against the applicable revision, including protection, timing and the number
+of partial programs per page. Review the writable SPI adapter, seed source,
 maintenance ownership, error reporting, execution budgets and independent
 physical backups. Physical erase, program and interruption tests each require
 separate operation-specific authorization.

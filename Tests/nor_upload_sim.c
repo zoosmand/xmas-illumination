@@ -118,14 +118,16 @@ static W25Q64Result_TypeDef sim_Transfer(W25Q64Frame_TypeDef *frame)
             assert(confirmed && black && tick - blackMs >= 100U);
         }
         memcpy(p + 1, "\xEF\x40\x17", 3);
-    } else if (op == 0x35 || op == 0x15) {
-        p[1] = 0;
+    } else if (op == 0x35) {
+        assert(frame->length == 2);
+        p[1] = 0x02; /* Fitted FV: QE set, CMP and SUS clear. */
     } else if (op == 0x06 || op == 0x04) {
         assert(confirmed && black && tick - blackMs >= 100U);
         assert(NorUpload_GetPhase() == NOR_UPLOAD_UPDATING);
         assert(player.state == SCENARIO_PLAYER_STATE_STOPPED);
         enabled = op == 0x06;
     } else {
+        assert(op == 0x03 || op == 0x02 || op == 0x20);
         assert(frame->length >= 4);
         uint32_t addr = ((uint32_t)p[1] << 16U) | ((uint32_t)p[2] << 8U) | p[3];
         unsigned int size = frame->length - 4U;

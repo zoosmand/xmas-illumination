@@ -26,7 +26,6 @@ static unsigned int mutations;
 static unsigned int reads;
 static uint8_t sr1;
 static uint8_t sr2;
-static uint8_t sr3;
 static uint8_t stallOpcode;
 static uint8_t lostReply;
 static unsigned int completed;
@@ -46,7 +45,8 @@ static void test_Reset(uint32_t destination)
     target = destination;
     memset(flash, 0xA6, sizeof(flash));
     memset(flash + (target - SLOT_A), 0xFF, SECTOR);
-    sr1 = sr2 = sr3 = stallOpcode = lostReply = 0;
+    sr1 = stallOpcode = lostReply = 0;
+    sr2 = 0x02; /* QE set as observed on the fitted FV. */
     calls = aborts = enables = disables = mutations = reads = busyPolls = 0;
     completed = dropAt = 0;
     wrongId = ignoreEnable = ignoreDisable = partial = stuck = holdWel = false;
@@ -72,9 +72,8 @@ static void test_Execute(W25Q64Frame_TypeDef *frame)
         }
         break;
     case 0x35:
-    case 0x15:
         assert(size == 2);
-        frame->bytes[1] = opcode == 0x35 ? sr2 : sr3;
+        frame->bytes[1] = sr2;
         break;
     case 0x9F:
         assert(size == 4);
@@ -84,7 +83,7 @@ static void test_Execute(W25Q64Frame_TypeDef *frame)
         }
         break;
     case 0x06:
-        assert(size == 1 && !(sr1 & 0x1E) && !(sr2 & 0xC0) && !(sr3 & 4));
+        assert(size == 1 && !(sr1 & 0x1E) && !(sr2 & 0xC0));
         ++enables;
         if (!ignoreEnable) {
             sr1 |= 2U;
@@ -111,7 +110,7 @@ static void test_Execute(W25Q64Frame_TypeDef *frame)
             memcpy(frame->bytes + 4, cell, count);
             break;
         }
-        assert((sr1 & 0x1E) == 2 && !(sr2 & 0xC0) && !(sr3 & 4));
+        assert((sr1 & 0x1E) == 2 && !(sr2 & 0xC0));
         ++mutations;
         assert(mutations == enables);
         if (opcode == 0x20) {
@@ -253,6 +252,21 @@ static void test_Success(void)
     assert(memcmp(flash, payload, SECTOR) == 0);
 }
 
+/** @brief Verify eight disjoint partial programs and preserve adjacent pages. */
+static void test_FvPage(void)
+{
+    test_Reset(SLOT_B);
+    flash[SECTOR + 255] = 0xA5;
+    flash[SECTOR + 512] = 0x5A;
+    assert(NorWriter_StartProgram(NOR_WRITER_REPLACE_B_KEEP_A, SLOT_B + 256, payload,
+                                  256, test_Transfer, tick));
+    test_Run(NOR_WRITER_VERIFIED, 300);
+    assert(mutations == 8 && enables == 8 && reads == 16);
+    assert(memcmp(flash + SECTOR + 256, payload, 256) == 0);
+    assert(flash[SECTOR + 255] == 0xA5 && flash[SECTOR + 512] == 0x5A);
+    assert(sr2 == 0x02);
+}
+
 /** @brief Submit the standard fault case against B. */
 static void test_Program(void)
 {
@@ -264,12 +278,14 @@ static void test_Program(void)
 static void test_Preflight(void)
 {
     test_Reset(SLOT_B);
-    sr1 = 4;
-    test_Program();
-    test_Run(NOR_WRITER_PROTECTED, 20);
-    sr1 = 0;
-    test_Recover();
-    sr2 = 0x40;
+    for (unsigned int bp = 1U; bp <= 7U; ++bp) {
+        sr1 = (uint8_t)(bp << 2U);
+        test_Program();
+        test_Run(NOR_WRITER_PROTECTED, 20);
+        sr1 = 0;
+        test_Recover();
+    }
+    sr2 = 0x42;
     test_Program();
     test_Run(NOR_WRITER_PROTECTED, 20);
     sr2 = 0x80;
@@ -277,10 +293,10 @@ static void test_Preflight(void)
     test_Run(NOR_WRITER_SUSPENDED, 20);
     sr2 = 2;
     test_Recover();
-    sr3 = 4;
-    test_Program();
-    test_Run(NOR_WRITER_PROTECTED, 20);
-    sr3 = 0;
+    sr2 = 0x82;
+    assert(NorWriter_StartErase(NOR_WRITER_REPLACE_B_KEEP_A, SLOT_B, test_Transfer, tick));
+    test_Run(NOR_WRITER_SUSPENDED, 20);
+    sr2 = 2;
     test_Recover();
     wrongId = true;
     test_Program();
@@ -292,6 +308,25 @@ static void test_Preflight(void)
     test_Run(NOR_WRITER_NOT_ERASED, 20);
     assert(!enables && !mutations);
     test_Recover();
+}
+
+/** @brief A changed SR2 after the first program must prevent the next WREN. */
+static void test_FvStatusChange(void)
+{
+    const uint8_t faults[] = {0x42, 0x82};
+    for (unsigned int i = 0U; i < 2U; ++i) {
+        test_Reset(SLOT_B);
+        test_Program();
+        for (unsigned int n = 0U; n < 30U && !mutations; ++n) {
+            assert(NorWriter_Process(tick++) == NOR_WRITER_PENDING);
+        }
+        assert(mutations == 1U);
+        sr2 = faults[i];
+        test_Run(i == 0U ? NOR_WRITER_PROTECTED : NOR_WRITER_SUSPENDED, 20);
+        assert(enables == 1U && mutations == 1U);
+        sr2 = 2;
+        test_Recover();
+    }
 }
 
 /** @brief Verify fail-closed behavior on WEL and data faults. */
@@ -391,7 +426,7 @@ static void test_LostReplies(bool sectorErase)
         if (position == 0) {
             test_Run(NOR_WRITER_VERIFIED, 300);
             last = completed;
-            assert(last == (sectorErase ? 139U : 21U));
+            assert(last == (sectorErase ? 138U : 20U));
         } else {
             test_Run(NOR_WRITER_IO_ERROR, 300);
             assert(completed == position);
@@ -408,7 +443,9 @@ int main(void)
     }
     test_Bounds();
     test_Success();
+    test_FvPage();
     test_Preflight();
+    test_FvStatusChange();
     test_Faults();
     test_Timeouts();
     test_LostReplies(false);

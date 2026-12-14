@@ -1,5 +1,7 @@
 /*
- * Inactive-slot W25Q64 operations, separate from the read-only loader.
+ * Inactive-slot W25Q64FV operations, separate from the read-only loader.
+ * Requires the two-register FV profile in docs/nor-writer.md. The caller
+ * must establish the part independently; EF 40 17 alone is insufficient.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */

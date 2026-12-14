@@ -7,6 +7,26 @@ and 9F. Neither a mutation-capable board adapter nor an XMUP update path is
 enabled on the board. The [Phase 9 host profile](nor-upload.md) exercises the
 transaction owner against simulated media. Do not use the test model as evidence of physical device behavior.
 
+## FV command profile
+
+Issue #120 targets the [reported W25Q64FVSSIG](hardware-ret6.md), not an
+arbitrary chip returning `EF 40 17`. The reference is Winbond
+[W25Q64FV Rev. D, 2011-12-19](https://media.digikey.com/pdf/Data%20Sheets/Winbond%20PDFs/W25Q64FV.pdf),
+§§7.1, 7.2.2, 7.2.9, 7.2.20 and 8.7. Its Standard SPI command table defines
+two status reads, not the JV-style SR3/WPS check. The writer and both
+models use only `05 35 9F 03 06 04 02 20` (hex). Never infer an unlocked
+device from an undocumented `15h` response. A part with individual locks
+or a different register map needs separate qualification, not automatic
+fallback to this profile.
+
+The FV Page Program description permits 1–256 bytes at erased locations
+without crossing the page end. Each aligned image page uses eight disjoint
+32-byte commands at offsets 0, 32, …, 224. The header and commit each use
+one command on their own pages. This reference gives no explicit cumulative
+partial-program count. Before connecting a writable adapter, confirm revision
+applicability and eight programs per erased page for the fitted part. The
+model checks command boundaries and readback, not physical retention.
+
 ## Ownership and scope
 
 This module implements one low-level operation, not a transaction manager.
@@ -38,9 +58,10 @@ failure or synchronous abort (`NULL`). A frame is rebuilt only between transfers
 RX may overwrite TX in place. The owner must use the same device throughout.
 
 1. Poll SR1 (05) until idle. Require WEL clear and no BP bits. Require JEDEC
-   `EF 40 17` (9F). Check SR2 (35) and SR3 (15); reject suspend, complement
-   protection or individual-lock mode. This conservative policy rejects even
-   protection configurations that might leave a particular slot writable.
+   `EF 40 17` (9F). Check SR2 (35) for SUS (bit 7) and CMP (bit 6);
+   reject either. Refusing any BP field (SR1 bits 4:2) or CMP means TB/SEC
+   cannot select a protected range we would write. QE (SR2 bit 1) is not
+   array protection; leave the observed value set and use standard SPI.
 2. Before programming, read (03) the **entire** requested range and require
    every byte erased. No in-place bit patching. Split on both 256-byte page
    boundaries and the 32-byte transport payload limit. One page can require
@@ -56,12 +77,9 @@ RX may overwrite TX in place. The owner must use the same device throughout.
 
 ## Deadlines and faults
 
-Timing reference: Winbond **W25Q64JV**, AC Electrical Characteristics,
-`tPP` (page program, 3 ms maximum) and `tSE` (4 KiB sector erase, 400 ms
-maximum). The family ID does not establish the fitted suffix. Confirm the
-actual part, status layout, permitted partial-page programming and timing
-limits before any physical mutation. These are engineering budgets, not
-measurements on the board.
+FV Rev. D §8.7 specifies 3 ms maximum for `tPP` and 200/400 ms for
+`tSE` depending on cycling (note 5). Budget for the slower erase case.
+These are engineering budgets, not measurements on the board.
 
 | Deadline | Budget | Starts at |
 |---|---:|---|

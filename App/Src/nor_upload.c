@@ -10,6 +10,14 @@
 #include "nor_loader.h"
 #include "upload_lifecycle.h"
 
+#ifdef NOR_REPAIR_SIM
+#include "nor_repair.h"
+
+static bool repairing;
+static uint8_t sectorPage[10U + NOR_REPAIR_PAGE_SIZE];
+static uint8_t nextPage;
+#endif
+
 #define NOR_UPLOAD_READY_MS 60000U
 
 static ScenarioPlayer_TypeDef *player;
@@ -32,6 +40,9 @@ static bool inhibited;
 /** @brief Clear the current token without rewinding the session counter. */
 static void norUpload_Clear(void)
 {
+#ifdef NOR_REPAIR_SIM
+    repairing = false;
+#endif
     memset(backup, 0, UPLOAD_COMMAND_NONCE_SIZE);
     state = UPLOAD_COMMAND_STATE_IDLE;
 }
@@ -109,12 +120,72 @@ static void norUpload_Expire(uint32_t nowMs)
     }
 }
 
+#ifdef NOR_REPAIR_SIM
+/** @brief Admit a named inactive target, sharing the normal session counter. */
+static bool norUpload_BeginRepair(const UploadProtocolParser_TypeDef *request, uint32_t nowMs,
+                                  UploadCommandResponse_TypeDef *response)
+{
+    uint8_t type = request->type;
+    const ScenarioImage_TypeDef *active = NorLoader_GetImage();
+    ScenarioSlotChoice_TypeDef choice = NorLoader_GetChoice();
+    static const uint8_t zero[8] = {0};
+    if (!active || !norUpload_CanStage()
+        || (choice != SCENARIO_SLOT_A && choice != SCENARIO_SLOT_B)
+        || request->payload[8] != (choice == SCENARIO_SLOT_A ? 'B' : 'A')) {
+        return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
+    }
+    if (memcmp(request->payload, zero, sizeof(zero)) == 0) {
+        return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_NONCE);
+    }
+    repairing = true;
+    nextPage = 0U;
+    destination = choice; /* Recovery must reload the retained slot. */
+    memcpy(staged, active->bytes, sizeof(staged));
+    ++counter;
+    for (unsigned int i = 0U; i < 8U; ++i) {
+        backup[i] = (uint8_t)(counter >> (8U * i));
+    }
+    memcpy(sectorPage, backup, 8U);
+    sectorPage[8] = request->payload[8];
+    sequence = request->sequence;
+    state = UPLOAD_COMMAND_STATE_BACKING_UP;
+    NorRepair_Start(choice, staged, transfer, nowMs);
+    return false;
+}
+
+/** @brief Check the entire export, not just the embedded 512-byte image. */
+static UploadCommandError_TypeDef norUpload_ConfirmRepair(const uint8_t *payload)
+{
+    if (nextPage != NOR_REPAIR_PAGES) {
+        return UPLOAD_COMMAND_ERROR_INVALID_STATE;
+    }
+    uint32_t crc = ScenarioImage_CalculateCrc32(NorRepair_Backup(), SCENARIO_SLOT_SECTOR_SIZE);
+    for (unsigned int i = 0U; i < 4U; ++i) {
+        if (payload[9U + i] != (uint8_t)(crc >> (8U * i))) {
+            return UPLOAD_COMMAND_ERROR_BACKUP_CRC_MISMATCH;
+        }
+    }
+    return 0;
+}
+#endif
+
 bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowMs,
                       uint32_t errors, UploadCommandResponse_TypeDef *response)
 {
     uint8_t type = request->type;
     uint16_t expected = type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE ? sizeof(backup)
                         : type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP ? 12U : 0U;
+    bool confirm = type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP;
+#ifdef NOR_REPAIR_SIM
+    if (type == NOR_REPAIR_BEGIN) {
+        expected = 9U;
+    } else if (type == NOR_REPAIR_READ) {
+        expected = 10U;
+    } else if (type == NOR_REPAIR_CONFIRM) {
+        expected = 13U;
+        confirm = true;
+    }
+#endif
     response->sequence = request->sequence;
     norUpload_Expire(nowMs);
     if (request->payloadLength != expected) {
@@ -140,6 +211,35 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     if (phase != NOR_UPLOAD_NORMAL) {
         return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
     }
+#ifdef NOR_REPAIR_SIM
+    if (type == NOR_REPAIR_BEGIN && state == UPLOAD_COMMAND_STATE_IDLE) {
+        return norUpload_BeginRepair(request, nowMs, response);
+    }
+    if (type == NOR_REPAIR_READ || type == NOR_REPAIR_CONFIRM) {
+        if (!repairing || state != UPLOAD_COMMAND_STATE_BACKUP_READY) {
+            return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
+        }
+        if (memcmp(request->payload, sectorPage, 9U) != 0) {
+            return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_SESSION_MISMATCH);
+        }
+        if (type == NOR_REPAIR_READ) {
+            if (nextPage >= NOR_REPAIR_PAGES || request->payload[9] != nextPage) {
+                return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
+            }
+            sectorPage[9] = nextPage;
+            memcpy(sectorPage + 10, NorRepair_Backup() + nextPage * NOR_REPAIR_PAGE_SIZE,
+                   NOR_REPAIR_PAGE_SIZE);
+            ++nextPage;
+            return norUpload_Reply(response, NOR_REPAIR_PAGE, sectorPage, sizeof(sectorPage));
+        }
+        UploadCommandError_TypeDef error = norUpload_ConfirmRepair(request->payload);
+        if (error != 0) {
+            return norUpload_Error(response, type, error);
+        }
+    } else if (repairing && (confirm || type == UPLOAD_PROTOCOL_TYPE_GET_BACKUP)) {
+        return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
+    }
+#endif
     if (type == UPLOAD_PROTOCOL_TYPE_ABORT) {
         if (state == UPLOAD_COMMAND_STATE_BACKING_UP) {
             (void)transfer(NULL);
@@ -147,10 +247,12 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
         norUpload_Clear();
     } else if (type == UPLOAD_PROTOCOL_TYPE_GET_BACKUP && state == UPLOAD_COMMAND_STATE_BACKUP_READY) {
         return norUpload_Reply(response, UPLOAD_PROTOCOL_TYPE_BACKUP_READY, backup, sizeof(backup));
-    } else if (type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP && state == UPLOAD_COMMAND_STATE_BACKUP_READY) {
-        UploadCommandError_TypeDef error = norUpload_Confirm(request->payload);
-        if (error != 0) {
-            return norUpload_Error(response, type, error);
+    } else if (confirm && state == UPLOAD_COMMAND_STATE_BACKUP_READY) {
+        if (type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP) {
+            UploadCommandError_TypeDef error = norUpload_Confirm(request->payload);
+            if (error != 0) {
+                return norUpload_Error(response, type, error);
+            }
         }
         if (errors != observedErrors || player->state == SCENARIO_PLAYER_STATE_OUTPUT_UNAVAILABLE
             || player->state == SCENARIO_PLAYER_STATE_ERROR) {
@@ -253,7 +355,15 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
         return false;
     }
     if (phase == NOR_UPLOAD_UPDATING) {
-        NorInstallResult_TypeDef status = NorInstall_Process(nowMs);
+        NorInstallResult_TypeDef status;
+#ifdef NOR_REPAIR_SIM
+        if (repairing) {
+            status = NorRepair_Process(nowMs);
+        } else
+#endif
+        {
+            status = NorInstall_Process(nowMs);
+        }
         if (status == NOR_INSTALL_LOCKED) {
             phase = NOR_UPLOAD_LOCKED;
             state = UPLOAD_COMMAND_STATE_ERROR;
@@ -273,13 +383,36 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
             || nowMs - sinceMs >= UPLOAD_LIFECYCLE_MAINTENANCE_TIMEOUT_MS) {
             norUpload_Reload(nowMs, false);
         } else if (playback == SCENARIO_PLAYER_STATE_STOPPED) {
-            NorInstall_Start(&audit, backup + 8, staged, transfer, nowMs);
+#ifdef NOR_REPAIR_SIM
+            if (repairing) {
+                NorRepair_Recheck(nowMs);
+            } else
+#endif
+            {
+                NorInstall_Start(&audit, backup + 8, staged, transfer, nowMs);
+            }
             phase = NOR_UPLOAD_UPDATING;
         }
         return false;
     }
     norUpload_Expire(nowMs);
     if (state == UPLOAD_COMMAND_STATE_BACKING_UP) {
+#ifdef NOR_REPAIR_SIM
+        if (repairing) {
+            W25Q64Result_TypeDef scan = NorRepair_Scan(nowMs);
+            response->sequence = sequence;
+            if (scan == W25Q64_PENDING) {
+                return false;
+            }
+            if (scan != W25Q64_DONE) {
+                state = UPLOAD_COMMAND_STATE_ERROR;
+                return norUpload_Error(response, NOR_REPAIR_BEGIN, UPLOAD_COMMAND_ERROR_STORAGE);
+            }
+            state = UPLOAD_COMMAND_STATE_BACKUP_READY;
+            sinceMs = nowMs;
+            return norUpload_Reply(response, NOR_REPAIR_READY, sectorPage, 9U);
+        }
+#endif
         W25Q64Result_TypeDef status = NorAudit_Process(transfer, nowMs);
         response->sequence = sequence;
         if (status == W25Q64_DONE) {

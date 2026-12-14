@@ -56,11 +56,12 @@ class NorUploadTests(unittest.TestCase):
         process = subprocess.Popen([str(SIM), str(master), str(self.media), fault,
                                     str(secrets.randbits(64) or 1), str(int(first))],
                                    pass_fds=(master,), stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE)
+                                   stderr=subprocess.PIPE, bufsize=0)
         os.close(master)
         try:
             self.assertTrue(select.select([process.stdout], [], [], 3)[0])
             self.assertEqual(process.stdout.readline(), b'ready\n')
+            self.events = process.stdout
             yield u.UploadClient(serial, timeout=1.5)
         finally:
             serial.close()
@@ -73,6 +74,10 @@ class NorUploadTests(unittest.TestCase):
                 process.communicate()
                 raise
             self.assertEqual(process.returncode, cut or -signal.SIGTERM, errors.decode())
+
+    def event(self):
+        self.assertTrue(select.select([self.events], [], [], 2)[0], 'missing simulator event')
+        return self.events.readline().strip()
 
     def stage(self, client):
         frame = client.request(u.STAGE_IMAGE, {u.BACKUP_READY}, b'nonce123' + self.new)
@@ -120,6 +125,52 @@ class NorUploadTests(unittest.TestCase):
                 with self.assertRaises(u.UploadError):
                     client.request(op, {u.ACK, u.IMAGE, u.BACKUP_READY}, data)
             self.assertEqual(client.get_status()['state'], u.STATE_UPDATING)
+
+    def test_audit_rechecks_media_after_boot(self):
+        active = slot(self.old, 7)
+        cases = {
+            'resealed active payload': slot(self.new, 7) + EMPTY,
+            'newer peer': active + slot(self.new, 8),
+            'equal generation': active + slot(self.new, 7),
+            'half-range generation': active + slot(self.new, 0x80000007),
+        }
+        for offset in (24, 255, 772, 4095):
+            peer = bytearray(slot(self.new, 6))
+            peer[offset] = 0
+            cases[f'nonblank peer padding {offset}'] = active + peer
+        for label, changed in cases.items():
+            self.media.write_bytes(self.original)
+            with self.subTest(case=label), self.device('reload-media') as client:
+                self.assertEqual(client.read_image(), self.old)
+                self.media.write_bytes(changed)
+                with self.assertRaisesRegex(u.UploadError, 'storage failure'):
+                    self.stage(client)
+                self.assertEqual(client.get_status()['state'], u.STATE_ERROR)
+                client.abort()
+                self.assertEqual(client.get_status()['state'], u.STATE_IDLE)
+                self.assertEqual(self.media.read_bytes(), changed)
+
+    def test_next_rejected_during_backup_and_before_confirmation(self):
+        with self.device('trace-start') as client:
+            # Exclude startup black as an independent reason for rejecting NEXT.
+            self.assertEqual(self.event(), b'playback 5')
+            # Leave STAGE outstanding while checking the pre-confirmation gate.
+            client.transport.write(u.encode_frame(u.STAGE_IMAGE, 200, b'nonce123' + self.new))
+            self.assertEqual(client.get_status()['state'], u.STATE_BACKING_UP)
+            with self.assertRaisesRegex(u.UploadError, 'invalid in current state'):
+                client.request(u.NEXT_SCENARIO, {u.ACK})
+            self.assertEqual(client.get_status()['state'], u.STATE_BACKING_UP)
+            deadline = time.monotonic() + 2
+            while client.get_status()['state'] == u.STATE_BACKING_UP:
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            self.assertEqual(client.get_status()['state'], u.STATE_BACKUP_READY)
+            with self.assertRaisesRegex(u.UploadError, 'invalid in current state'):
+                client.request(u.NEXT_SCENARIO, {u.ACK})
+            self.assertEqual(client.request(u.GET_BACKUP, {u.BACKUP_READY}).payload[8:], self.old)
+            client.abort()
+            client.next_scenario()
+            self.assertEqual(self.media.read_bytes(), self.original)
 
     def test_refuse_unsafe_media(self):
         for pair in [slot(self.old, 3) * 2, slot(self.old, 3) + slot(self.new, 0x80000003),
@@ -187,12 +238,35 @@ class NorUploadTests(unittest.TestCase):
         with self.device() as client:
             self.assertEqual(client.read_image(), self.new)
 
-    def test_prewrite_failures(self):
-        for fault in ['black-timeout', 'black-error', 'changed']:
+    def test_maintenance_entry_cancels_and_resumes_playback(self):
+        for fault in ['black-timeout', 'black-error', 'black-unavailable']:
             with self.subTest(fault=fault), self.device(fault) as client:
-                with self.assertRaises(u.UploadError):
-                    client.upload(self.new, self.root / fault)
+                backup = self.stage(client)
+                client.request(u.CONFIRM_BACKUP, {u.ACK}, self.confirmation(backup))
+                event, elapsed = self.event().split()
+                self.assertEqual(event, b'cancel')
+                if fault == 'black-timeout':
+                    self.assertEqual(int(elapsed), 5000)
+                else:
+                    self.assertLessEqual(int(elapsed), 5)
+                deadline = time.monotonic() + 2
+                while client.get_status()['state'] == u.STATE_UPDATING:
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.01)
+                status = client.get_status()
+                self.assertEqual(status['state'], u.STATE_ERROR)
+                self.assertEqual(status['session_token'], backup[:8].hex())
+                client.abort()
+                self.assertEqual(client.get_status()['state'], u.STATE_IDLE)
+                self.assertEqual(self.event(), b'playback 5')
+                self.assertEqual(client.read_image(), self.old)
                 self.assertEqual(self.media.read_bytes(), self.original)
+
+    def test_changed_header_after_confirmation(self):
+        with self.device('changed') as client:
+            with self.assertRaises(u.UploadError):
+                client.upload(self.new, self.root / 'changed')
+            self.assertEqual(self.media.read_bytes(), self.original)
 
     def test_faults_never_commit(self):
         for fault in ['bad-stage', 'lost-write', 'busy']:

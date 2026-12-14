@@ -123,6 +123,13 @@ Each audit has a 15 s deadline, each read frame 100 ms. The writer has separate
 hardware have not been measured. The simulator accelerates 32 virtual 1 ms
 passes per host loop; its wall-clock times are not target timing evidence.
 
+## Interrupted commit recovery (host prototype only)
+
+A valid active slot permits playback even when its peer is torn. The normal
+upload audit still refuses that pair. The [recovery experiment](nor-repair.md)
+handles only a missing or incomplete final commit in the simulator. No RET6
+profile accepts its commands.
+
 ## Tests and remaining gates
 
 `make test` starts `Tests/nor_upload_sim.c` on pseudo-terminals using disposable

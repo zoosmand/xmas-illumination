@@ -11,6 +11,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "nor_upload.h"
+#include "nor_repair.h"
 #include "nor_loader.h"
 #include "scenario_fallback.h"
 
@@ -25,6 +26,8 @@ static uint32_t busy;
 static uint32_t target;
 static unsigned int programs;
 static unsigned int remaining;
+static bool repair;
+static bool erased;
 static bool enabled;
 static bool black;
 static bool confirmed;
@@ -110,6 +113,9 @@ static W25Q64Result_TypeDef sim_Transfer(W25Q64Frame_TypeDef *frame)
     }
     if (op == 0x05) {
         p[1] = (uint8_t)((enabled ? 2 : 0) | (busy ? 1 : 0));
+        if (repair && confirmed && sim_Fault("protected")) {
+            p[1] |= 0x04U;
+        }
         if (busy) {
             --busy;
         }
@@ -125,6 +131,9 @@ static W25Q64Result_TypeDef sim_Transfer(W25Q64Frame_TypeDef *frame)
         assert(confirmed && black && tick - blackMs >= 100U);
         assert(NorUpload_GetPhase() == NOR_UPLOAD_UPDATING);
         assert(player.state == SCENARIO_PLAYER_STATE_STOPPED);
+        if (repair && op == 0x06) {
+            assert(!sim_Fault("changed") && !sim_Fault("changed-peer") && !sim_Fault("protected"));
+        }
         enabled = op == 0x06;
     } else {
         assert(op == 0x03 || op == 0x02 || op == 0x20);
@@ -146,10 +155,22 @@ static W25Q64Result_TypeDef sim_Transfer(W25Q64Frame_TypeDef *frame)
                     p[24 + i] = (uint8_t)(crc >> (8U * i));
                 }
             }
+            if (repair && erased && addr == SCENARIO_SLOT_A_BASE && target == SCENARIO_SLOT_B_BASE
+                && NorUpload_GetPhase() == NOR_UPLOAD_UPDATING && sim_Fault("verify-active-change")) {
+                p[4] ^= 1U; /* Corrupt only the final audit's retained header sample. */
+            }
+            if (repair && confirmed && addr == target + SCENARIO_SLOT_COMMIT_OFFSET
+                && sim_Fault("changed-peer")) {
+                p[4] = 0xFF; /* A different but still repairable marker. */
+            }
             if (programs == 17 && !committed && pos == 0 && sim_Fault("bad-stage")) {
                 p[4] ^= 1U;
             }
             return W25Q64_DONE;
+        }
+        if (repair) {
+            assert(op == 0x20 && !erased);
+            erased = true;
         }
         assert(enabled && addr - pos == target && !committed);
         assert(NorUpload_GetPhase() == NOR_UPLOAD_UPDATING);
@@ -158,6 +179,9 @@ static W25Q64Result_TypeDef sim_Transfer(W25Q64Frame_TypeDef *frame)
         if (op == 0x20) {
             assert(pos == 0 && size == 0 && programs == 0);
             memset(bytes, 0xFF, 4096);
+            if (sim_Fault("erase-residue")) {
+                bytes[4095] = 0;
+            }
         } else {
             assert(op == 0x02 && size && addr % 256U + size <= 256U);
             if (programs == 0) {
@@ -200,7 +224,8 @@ static void sim_Send(int fd)
 {
     if (!dropped && ((sim_Fault("drop-backup") && response.type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY)
         || (sim_Fault("drop-ack") && response.type == UPLOAD_PROTOCOL_TYPE_ACK
-            && response.payload[0] == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP))) {
+            && (response.payload[0] == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP
+                || response.payload[0] == NOR_REPAIR_CONFIRM)))) {
         dropped = true;
         return;
     }
@@ -209,7 +234,8 @@ static void sim_Send(int fd)
     assert(n);
     ssize_t sent = write(fd, wire, n);
     assert(sent == (ssize_t)n || (sent < 0 && errno == EIO));
-    if (sim_Fault("expire") && response.type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY) {
+    if (sim_Fault("expire") && (response.type == UPLOAD_PROTOCOL_TYPE_BACKUP_READY
+        || response.type == NOR_REPAIR_READY)) {
         tick += 60000U;
     }
 }
@@ -252,11 +278,13 @@ int main(int argc, char **argv)
                     /* Refresh only the chip model; the boot cache must stay unchanged. */
                     assert(pread(fileno(file), media, sizeof(media), 0) == (ssize_t)sizeof(media));
                 }
-                if (parser.type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP && NorUpload_GetPhase() == NOR_UPLOAD_NORMAL) {
-                    target = NorLoader_GetChoice() == SCENARIO_SLOT_A ? 0x7FF000U : 0x7FE000U;
-                }
+                bool confirm = parser.type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP
+                               || parser.type == NOR_REPAIR_CONFIRM;
                 if (NorUpload_Handle(&parser, tick, errors, &response)) {
-                    if (response.type == UPLOAD_PROTOCOL_TYPE_ACK && parser.type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP) {
+                    if (response.type == UPLOAD_PROTOCOL_TYPE_ACK && confirm) {
+                        repair = parser.type == NOR_REPAIR_CONFIRM;
+                        erased = false;
+                        target = NorLoader_GetChoice() == SCENARIO_SLOT_A ? 0x7FF000U : 0x7FE000U;
                         confirmed = true;
                         confirmedMs = tick;
                         black = committed = false;

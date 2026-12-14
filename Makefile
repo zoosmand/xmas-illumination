@@ -161,8 +161,10 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR)
 	$(PYTHON) Tests/test_scenario_uploader_pty.py
 	@echo "Running Tests/test_nor_upload_pty.py"
 	NOR_SIMULATOR=$(NOR_SIMULATOR) $(PYTHON) Tests/test_nor_upload_pty.py
+	NOR_SIMULATOR=$(NOR_SIMULATOR) $(PYTHON) Tests/test_nor_repair_pty.py
 
-$(NOR_SIMULATOR): Tests/nor_upload_sim.c $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
+$(NOR_SIMULATOR): HOST_TEST_CFLAGS += -DNOR_REPAIR_SIM -ITests
+$(NOR_SIMULATOR): Tests/nor_repair.c Tests/nor_repair.h Tests/nor_upload_sim.c $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
         App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
         $(filter App/%,$(PLAYBACK_SOURCES)) $(wildcard App/Inc/*.h)
 	@mkdir -p $(@D)

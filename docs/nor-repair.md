@@ -28,6 +28,24 @@ headers, damaged images, unexpected padding and unrelated data. A cut during
 erase, header or payload programming may leave media outside this policy;
 there is **no** automatic repair or general-purpose sector erase.
 
+### Operator decision after an interruption
+
+Start with read-only evidence. Preserve both full sectors, the loaded image
+and the last transaction log before deciding what happened. Do not retry an
+uncertain erase or confirmation.
+
+| Observed state | Action |
+|---|---|
+| Two valid records, unambiguous | Use normal generation selection. A completed commit is not a repair candidate. |
+| Valid active, completely erased peer | No repair needed. A separately authorized new replacement can use the normal path. |
+| Valid active, complete next image, missing or torn marker | Only this case can enter the host experiment below. |
+| Partial erase (possibly still marked DONE), incomplete header or payload, invalid CRC, unexpected bytes or ambiguous selection | Stop. Preserve evidence and escalate for a separately reviewed, explicitly authorized offline recovery procedure. |
+
+A backup does not establish that unknown data belongs to this format. Widening
+eligibility would also invalidate the lossless encoding below. No installed
+firmware can run this experiment; do not deliberately interrupt the board on
+the assumption that this procedure will restore it.
+
 ## Experimental XMUP exchange
 
 Only the file-backed `nor_upload_sim` build defines `NOR_REPAIR_SIM`.
@@ -94,11 +112,65 @@ verification, lockout, reboot and subsequent ordinary replacement. They do not
 simulate physical brownout, retention, actual timing or a physically attached
 serial device.
 
-The host model retains two static 4 KiB snapshots and a 266-byte page reply
-in addition to audit state. Do not copy this budget into the MCU by default.
-Before any target integration, independently review memory, CRC work per
-service pass, protocol negotiation, stale sessions, board-level opcode and
-address restrictions, maintenance timing and physical recovery evidence.
-The experiment assumes one storage owner; sequential reads cannot detect
-another writer changing already sampled bytes. No physical interruption,
-erase, program or firmware installation is authorized here.
+## Compact snapshot and RET6 integration design (#134)
+
+The simulator still reads all 8,192 bytes at capture and again before erase.
+It no longer allocates two sector-sized snapshots. Only the following bytes
+can vary in an eligible record:
+
+| Sector offset | Bytes | Retained representation |
+|---|---:|---|
+| 0–23 | 24 | Exact header |
+| 24–255 | 232 | Require FF on both passes |
+| 256–767 | 512 | Entire image including bytes beyond the inner length |
+| 768–771 | 4 | Exact marker, including partially cleared bits |
+| 772–4095 | 3,324 | Require FF on both passes |
+
+The application task owns this state exclusively. During repair the ordinary
+upload buffers are idle: `staged` holds the retained image for comparison
+after reload and the 512 bytes after the token in `backup` hold the peer.
+Neither aliases the immutable loader cache. No ordinary backup or installation
+command can use these buffers until the repair session ends. The two headers
+and markers cost 56 bytes total, plus pointers, CRC and control state. The
+266-byte page reply and the final audit remain separately allocated.
+
+Compute the peer CRC over the **raw** 32-byte reads, not the reconstructed
+export. Each request reconstructs only one 256-byte page. A reserved byte
+may be synthesized as FF only because the first pass checked it; the second
+pass checks it again. Compare every variable byte directly before erase.
+The CRC binds confirmation to the export, never substitutes for comparison.
+The design assumes a single writer; sequential reads cannot detect another
+writer changing bytes already checked.
+
+On the same arm64 macOS host with the default host compiler and flags,
+`size -m build/Tests/nor_upload_sim` reported 21,117 → 13,005 bytes in
+`__bss` (8,112 bytes saved). This includes the simulated chip. It is not
+a target RAM measurement. The ARM exclusion guard remains in effect.
+
+### Gates before any device enablement
+
+1. **Build and protocol.** Keep all existing profiles disabled for repair.
+   Review a separate opt-in profile, capability negotiation and client
+   refusal on unsupported firmware. Reject unavailable boot seeds, exhausted
+   counters, stale sessions and cross-command confirmations. Verify the
+   board service copies borrowed replies before reuse and continues servicing
+   confirmed work during TX stalls or disconnection.
+2. **Independent SPI policy.** Give the board adapter an explicit repair
+   operation and retained choice, not just the shared UPDATING phase. During
+   repair deny provisioning and every page program. Permit WREN and one
+   aligned erase only after exact recheck, only opposite the retained A/B
+   loader choice. Consume the erase permission on submission, not ACK;
+   preserve frame identity across pending passes. Allow only the necessary
+   reads and bounded latch cleanup after uncertainty. Exercise invalid opcodes,
+   target changes, replays and timeouts with fake registers before deployment.
+3. **Resources and timing.** Inspect the linked map, stack usage and measured
+   task/MSP margins. Each 4 KiB export has 16 replies of 279 wire bytes each
+   (about 24.2 ms per reply at 115200 8N1), so use progress-based TX deadlines.
+   Bound the scans and stopped-black entry separately. Measure validation,
+   page reconstruction and UART service under DMA load, including the 30 µs
+   refill deadline and watchdog progress. Test the actual adapter, not only
+   the accelerated simulator.
+4. **Qualification.** Require independent review, complete verified backups
+   and operation-specific authorization for MCU installation, physical NOR
+   operations and any interruption or restoration test. Plan a recovery path
+   for excluded states first. No hardware operation is authorized here.

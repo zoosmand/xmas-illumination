@@ -95,6 +95,14 @@ static void testCrc32(void)
     assert(ScenarioImage_CalculateCrc32(check, 9U) == 0xCBF43926UL);
     assert(ScenarioImage_CalculateCrc32(NULL, 0U) == 0U);
     assert(ScenarioImage_CalculateCrc32(NULL, 1U) == 0U);
+    for (uint16_t split = 0U; split <= 9U; ++split) {
+        uint32_t first = ScenarioImage_ExtendCrc32(0U, check, split);
+        assert(first == ScenarioImage_CalculateCrc32(check, split));
+        assert(ScenarioImage_ExtendCrc32(first, NULL, 0U) == first);
+        assert(ScenarioImage_ExtendCrc32(first, check + split, (uint16_t)(9U - split))
+               == 0xCBF43926UL);
+    }
+    assert(ScenarioImage_ExtendCrc32(123U, NULL, 1U) == 0U);
 }
 
 static void testDocumentedImage(void)

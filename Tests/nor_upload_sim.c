@@ -274,7 +274,8 @@ int main(int argc, char **argv)
         assert(count >= 0 || errno == EAGAIN || errno == EWOULDBLOCK || errno == EIO || errno == EINTR);
         for (ssize_t i = 0; i < count; ++i) {
             if (UploadProtocolParser_Consume(&parser, input[i]) == UPLOAD_PROTOCOL_PARSE_FRAME_READY) {
-                if (parser.type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE && sim_Fault("reload-media")) {
+                if ((parser.type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE || parser.type == NOR_REPAIR_BEGIN)
+                    && sim_Fault("reload-media")) {
                     /* Refresh only the chip model; the boot cache must stay unchanged. */
                     assert(pread(fileno(file), media, sizeof(media), 0) == (ssize_t)sizeof(media));
                 }

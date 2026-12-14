@@ -140,7 +140,6 @@ static bool norUpload_BeginRepair(const UploadProtocolParser_TypeDef *request, u
     repairing = true;
     nextPage = 0U;
     destination = choice; /* Recovery must reload the retained slot. */
-    memcpy(staged, active->bytes, sizeof(staged));
     ++counter;
     for (unsigned int i = 0U; i < 8U; ++i) {
         backup[i] = (uint8_t)(counter >> (8U * i));
@@ -149,7 +148,9 @@ static bool norUpload_BeginRepair(const UploadProtocolParser_TypeDef *request, u
     sectorPage[8] = request->payload[8];
     sequence = request->sequence;
     state = UPLOAD_COMMAND_STATE_BACKING_UP;
-    NorRepair_Start(choice, staged, transfer, nowMs);
+    /* Repair and ordinary upload are mutually exclusive. Keep the token separate. */
+    NorRepair_Start(choice, active->bytes, staged, backup + UPLOAD_COMMAND_NONCE_SIZE,
+                    transfer, nowMs);
     return false;
 }
 
@@ -159,7 +160,7 @@ static UploadCommandError_TypeDef norUpload_ConfirmRepair(const uint8_t *payload
     if (nextPage != NOR_REPAIR_PAGES) {
         return UPLOAD_COMMAND_ERROR_INVALID_STATE;
     }
-    uint32_t crc = ScenarioImage_CalculateCrc32(NorRepair_Backup(), SCENARIO_SLOT_SECTOR_SIZE);
+    uint32_t crc = NorRepair_BackupCrc();
     for (unsigned int i = 0U; i < 4U; ++i) {
         if (payload[9U + i] != (uint8_t)(crc >> (8U * i))) {
             return UPLOAD_COMMAND_ERROR_BACKUP_CRC_MISMATCH;
@@ -227,8 +228,9 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
                 return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
             }
             sectorPage[9] = nextPage;
-            memcpy(sectorPage + 10, NorRepair_Backup() + nextPage * NOR_REPAIR_PAGE_SIZE,
-                   NOR_REPAIR_PAGE_SIZE);
+            if (!NorRepair_CopyPage(nextPage, sectorPage + 10)) {
+                return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_STORAGE);
+            }
             ++nextPage;
             return norUpload_Reply(response, NOR_REPAIR_PAGE, sectorPage, sizeof(sectorPage));
         }

@@ -3,7 +3,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 TARGET := xmas_illumination
+NOR_PROFILE ?= readonly
 BUILD_DIR := build
+ifneq ($(filter readonly update provision,$(NOR_PROFILE)),$(NOR_PROFILE))
+$(error NOR_PROFILE must be readonly, update or provision)
+endif
+ifneq ($(words $(NOR_PROFILE)),1)
+$(error Select exactly one NOR_PROFILE)
+endif
+ifneq ($(NOR_PROFILE),readonly)
+BUILD_DIR := build/$(NOR_PROFILE)
+endif
 
 PREFIX ?= arm-none-eabi-
 CC := $(PREFIX)gcc
@@ -39,7 +49,8 @@ LDFLAGS := $(CPUFLAGS) -T$(LINKER_SCRIPT) \
 	-Wl,--gc-sections -Wl,--no-warn-rwx-segments \
 	-Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
-# Bring-up image: no C8 button, EEPROM or storage update paths.
+NOR_UPDATE_SOURCES := App/Src/nor_audit.c App/Src/nor_install.c App/Src/nor_upload.c
+# The default image has no mutation or EEPROM path.
 C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
              Core/Src/system_stm32f1xx.c Core/Src/watchdog.c App/Src/heartbeat.c \
              $(PLAYBACK_SOURCES) Core/Src/ws2812.c App/Src/ws2812_encoder.c \
@@ -47,13 +58,19 @@ C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
              Core/Src/upload_usart1.c Core/Src/xmup_control.c \
              App/Src/byte_queue.c App/Src/uart_baud.c App/Src/upload_protocol.c \
              $(KERNEL)/tasks.c $(KERNEL)/list.c $(KERNEL_PORT)/port.c
+ifneq ($(NOR_PROFILE),readonly)
+CFLAGS += -DNOR_UPDATE_PROFILE -fstack-usage
+ifeq ($(NOR_PROFILE),provision)
+CFLAGS += -DNOR_FIRST_INSTALL
+endif
+C_SOURCES += Core/Src/xmup_epoch.c App/Src/nor_writer.c $(NOR_UPDATE_SOURCES)
+endif
 ASM_SOURCES := startup_stm32f103xe.s
 C_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SOURCES))
 ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
 # Compile inactive drivers too, but never add them to the firmware link list.
 CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
-NOR_UPDATE_SOURCES := App/Src/nor_audit.c App/Src/nor_install.c App/Src/nor_upload.c
 NOR_UPDATE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(NOR_UPDATE_SOURCES))
 WRITER_OBJECT := $(BUILD_DIR)/App/Src/nor_writer.o
 DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d) $(NOR_UPDATE_OBJECTS:.o=.d))
@@ -63,6 +80,9 @@ HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_ret6_nor \
+	$(HOST_TEST_DIR)/test_spi1_update \
+	$(HOST_TEST_DIR)/test_spi1_provision \
 	$(HOST_TEST_DIR)/test_nor_writer \
 	$(HOST_TEST_DIR)/test_nor_loader \
 	$(HOST_TEST_DIR)/test_nor_spi1 \
@@ -98,7 +118,7 @@ check-writer: $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)
 check-core: $(CORE_OBJECTS)
 
 check-firmware: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o
+	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o $(NOR_PROFILE)
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(LINKER_SCRIPT)
 	@mkdir -p $(@D)
@@ -158,6 +178,22 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Inc/nor_loader.h App/Inc/w25q64.h App/Inc/scenario_slot.h App/Inc/scenario_image.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_spi1_provision: HOST_TEST_CFLAGS += -DNOR_FIRST_INSTALL
+$(HOST_TEST_DIR)/test_spi1_update $(HOST_TEST_DIR)/test_spi1_provision: \
+        Tests/test_spi1_policy.c Core/Src/nor_spi1.c Tests/Fakes/Spi1/board_config.h \
+        Core/Inc/nor_spi1.h $(wildcard App/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
+		-DNOR_UPDATE_PROFILE $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_ret6_nor: Tests/test_ret6_nor.c Core/Src/xmup_control.c Core/Src/xmup_epoch.c \
+        Core/Src/nor_spi1.c $(PLAYBACK_SOURCES) $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
+        App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
+        Tests/Fakes/Spi1/board_config.h $(wildcard App/Inc/*.h Core/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
+		-DNOR_UPDATE_PROFILE -DNOR_FIRST_INSTALL $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_nor_spi1: Tests/test_nor_spi1.c Core/Src/nor_spi1.c App/Src/w25q64.c \
         Tests/Fakes/Spi1/board_config.h Core/Inc/nor_spi1.h App/Inc/w25q64.h

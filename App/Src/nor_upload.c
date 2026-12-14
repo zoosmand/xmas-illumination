@@ -69,6 +69,14 @@ static bool norUpload_Reply(UploadCommandResponse_TypeDef *response, uint8_t typ
     return true;
 }
 
+/** @brief Do not roll the session counter into a different boot's token range. */
+static bool norUpload_CanStage(void)
+{
+    return !inhibited && (uint32_t)counter != UINT32_MAX
+           && NorLoader_GetChoice() != SCENARIO_SLOT_AMBIGUOUS_A
+           && (NorLoader_GetImage() != NULL || firstAllowed);
+}
+
 /** @brief Format the two-byte XMUP error response. */
 static bool norUpload_Error(UploadCommandResponse_TypeDef *response, uint8_t type,
                             UploadCommandError_TypeDef error)
@@ -115,7 +123,7 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     memset(reply, 0, sizeof(reply));
     if (type == UPLOAD_PROTOCOL_TYPE_GET_INFO) {
         reply[0] = UPLOAD_PROTOCOL_VERSION;
-        reply[1] = inhibited ? 2U : 3U;
+        reply[1] = norUpload_CanStage() ? 3U : 2U;
         reply[2] = (uint8_t)UPLOAD_PROTOCOL_MAX_PAYLOAD;
         reply[3] = (uint8_t)(UPLOAD_PROTOCOL_MAX_PAYLOAD >> 8U);
         reply[5] = (uint8_t)(sizeof(staged) >> 8U);
@@ -171,7 +179,7 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     } else if (type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE) {
         const ScenarioImage_TypeDef *active = NorLoader_GetImage();
         ScenarioSlotChoice_TypeDef choice = NorLoader_GetChoice();
-        if (inhibited || choice == SCENARIO_SLOT_AMBIGUOUS_A || (!active && !firstAllowed)) {
+        if (!norUpload_CanStage()) {
             return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_UPDATE_DISABLED);
         }
         static const uint8_t zeroNonce[UPLOAD_COMMAND_NONCE_SIZE] = {0};
@@ -184,9 +192,7 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
             return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_IMAGE);
         }
         memcpy(staged, request->payload + 8, sizeof(staged));
-        if (++counter == 0U) {
-            ++counter;
-        }
+        ++counter;
         for (unsigned int i = 0U; i < 8U; ++i) {
             backup[i] = (uint8_t)(counter >> (8U * i));
         }

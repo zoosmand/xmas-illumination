@@ -192,7 +192,7 @@ class ScenarioUploaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             backup_path = Path(directory) / "backup.bin"
             with self.assertRaisesRegex(
-                uploader.UploadError, "does not support EEPROM updates"
+                uploader.UploadError, "does not currently allow scenario updates"
             ):
                 client.upload(image, backup_path)
             self.assertFalse(backup_path.exists())

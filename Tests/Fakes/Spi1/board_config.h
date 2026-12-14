@@ -12,6 +12,16 @@ extern struct TestSpi { uint32_t CR1, SR, DR; } testSpi;
 extern struct TestGpio { uint32_t CRL, BSRR; } testGpio;
 extern struct TestRcc { uint32_t APB2ENR, APB2RSTR; } testRcc;
 
+extern struct TestDwt { uint32_t CTRL, CYCCNT; } testDwt;
+extern struct TestDebug { uint32_t DEMCR; } testDebug;
+extern uint32_t testUid[3];
+#define DWT (&testDwt)
+#define CoreDebug (&testDebug)
+#define UID_BASE testUid
+#define CoreDebug_DEMCR_TRCENA_Msk (1U << 24)
+#define DWT_CTRL_CYCCNTENA_Msk 1U
+#define DWT_CTRL_NOCYCCNT_Msk (1U << 25)
+
 #define GPIOA (&testGpio)
 #define BOARD_NOR_CS_GPIO GPIOA
 #define BOARD_NOR_CS_PIN 4U

@@ -8,6 +8,12 @@
 
 #include "scenario_vm.h"
 #include "scenario_image.h"
+#ifdef NOR_UPDATE_PROFILE
+#include "scenario_player.h"
+
+/** @brief Transfer exclusive player service to NorUpload after discovery, task only. */
+ScenarioPlayer_TypeDef *ScenarioWs2812_GetPlayer(void);
+#endif
 
 /** Return the static VM transport backed by the production WS2812 driver. */
 const ScenarioFrameTransport_TypeDef *ScenarioWs2812_GetTransport(void);

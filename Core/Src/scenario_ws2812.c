@@ -67,6 +67,13 @@ void ScenarioWs2812_InitPlayback(void)
     ScenarioPlayer_StopAfterBlack(&player);
 }
 
+#ifdef NOR_UPDATE_PROFILE
+ScenarioPlayer_TypeDef *ScenarioWs2812_GetPlayer(void)
+{
+    return &player;
+}
+#endif
+
 void ScenarioWs2812_SelectSource(const ScenarioImage_TypeDef *image)
 {
     if (image != NULL) {

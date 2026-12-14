@@ -1,9 +1,52 @@
 # XMUP NOR transaction profile (Phase 9, #114)
 
-**Host-only integration.** `make check-writer` compiles the portable profile for
-ARM. The production link excludes it and the mutation driver. The physical
-RET6 still reports INFO flags `02` and rejects updates. This is not permission
-to provision a device. No writable board adapter is present.
+## RET6 build profiles (#123)
+
+| Build | Directory | Permitted operation after backup and confirmation |
+|---|---|---|
+| `make` | `build/` | No updates; installed #119 profile |
+| `make NOR_PROFILE=update` | `build/update/` | Replace only the sector opposite an unambiguous active slot |
+| `make NOR_PROFILE=provision` | `build/provision/` | Also allow generation zero in A after two blank-pair audits, without erase |
+
+The two additional ARM images are for review, **not hardware-qualified**.
+Each has separate objects and an ELF profile check. Provision permission is
+a property of the installed binary, not an XMUP command. After reset that
+binary would again permit first installation on a genuinely empty pair.
+Use replacement-only firmware after provisioning. Both larger binaries
+extend past offset `0x4000`, into retained pre-port MCU Flash fragments:
+preserve the entire 512 KiB before any authorized installation, not just
+the previously linked image. No build or test grants
+permission to install firmware or mutate storage.
+
+### Task, SPI and serial ownership
+
+In update builds, `XmupControl_ServiceBoard` runs in the existing application
+task. Playback and read-only discovery run even if USART initialization
+fails. Before discovery finishes the control-only handler rejects updates.
+After discovery the first CRC-valid request samples DWT cycle count and
+the tick, mixes in the MCU UID using [fmix32](upload-command.md), and puts
+the tag in the high 32 bits of the seed. A missing/stopped cycle counter
+or zero tag keeps this boot control-only. Identical host timing can repeat
+a tag: this reduces collisions, not a persistent monotonic counter or
+authentication. The low word cannot wrap into another epoch. ABORT and
+serial errors do not reseed.
+
+Once attached, only `NorUpload` processes the player and any reload.
+The board pass services the physical strip before the owner, even when TX
+stalls or RX stops. The ISR still only moves UART bytes and signals work.
+The [bounded TX buffer](uart-transport.md) accepts an asynchronous backup
+behind one pending control response. Timeout drops unsent bytes, not the
+confirmed transaction. A host should use one outstanding request at a time.
+
+The boot callback remains read-only. The separate FV callback binds the
+in-flight frame and restricts reads to the two sectors. It rejects storage
+traffic during STOPPING_PLAYER and LOCKED. WREN, WRDI, program and erase
+require UPDATING. The inactive address is checked independently of the
+installer. Only exact header, aligned 32-byte image chunks and a separate
+DONE are accepted, never writes to the scratch sector. Erase requires a
+valid opposite slot. SPI RX can request up to 16 extra full passes per
+tick across discovery, audit, installation and reload, without spending
+that budget when serial work already guarantees a pass.
 
 ## Protocol and backup
 
@@ -18,7 +61,7 @@ during maintenance. Error reports use the generic storage failure code.
 1. At boot, finish `NorLoader` and select playback before initializing
    `NorUpload`. Provide a fresh nonzero session seed for every boot and a
    separate first-provisioning permission. The simulator uses a host-generated
-   seed; a future board integration must supply its own. Tokens prevent stale
+   seed; the board uses the timing policy above. Tokens guard against stale
    confirmation, not malicious access. The protocol is not authenticated.
 2. STAGE_IMAGE requires IDLE, an eight-byte nonzero host nonce and a complete
    valid 20-pixel image. The service copies the image, issues a new nonzero
@@ -87,6 +130,12 @@ passes per host loop; its wall-clock times are not target timing evidence.
 parser, update owner, player, writer and loader. Fresh processes reboot from
 persisted bytes before, during and after commit. Process termination models
 loss of volatile state, not electrical brownout or long-term cell retention.
+
+The register-level `test_ret6_nor` runs the application service, including
+the real SPI engine, player and parser. It checks full frames, overlapping
+STATUS and backup, host stalls, first installation, both replacements and
+clock-source failure. Two adapter policy tests cover both opt-in builds.
+These tests do not reproduce the target ISR timing.
 
 Before board enablement, verify the [FV profile](nor-writer.md#fv-command-profile)
 against the applicable revision, including protection, timing and the number

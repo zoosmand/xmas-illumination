@@ -23,7 +23,8 @@ def read_symbols(nm: str, path: str) -> dict[str, int]:
             if len(fields := line.split()) == 3}
 
 
-def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
+def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
+          profile: str = 'readonly') -> None:
     handlers = {VECTORS[index] for index in (11, 14, 15)}
     if not handlers.issubset(port):
         raise ValueError('ARM_CM3 port must define SVC, PendSV and SysTick')
@@ -41,11 +42,23 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
     storage = {'Eeprom_Write', 'Eeprom_Read', 'UploadService_Init',
                'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
     storage.update(s for s in symbols if s.startswith(
-        ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
-         'norAudit_', 'NorUpload_', 'norUpload_', 'W25Q64_Write', 'W25Q64_Erase',
-         'W25Q64_Program', 'W25Q64_SetProtection')))
+        ('W25Q64_Write', 'W25Q64_Erase', 'W25Q64_Program', 'W25Q64_SetProtection')))
+    if profile == 'readonly':
+        storage.update(s for s in symbols if s.startswith(
+            ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
+             'norAudit_', 'NorUpload_', 'norUpload_', 'NorSpi1_Update', 'XmupEpoch_')))
+    elif profile in ('update', 'provision'):
+        mandatory = {'NorSpi1_UpdateTransfer', 'NorWriter_StartProgram', 'NorWriter_StartErase',
+                     'NorWriter_StartRecovery', 'NorUpload_Process', 'NorUpload_Handle',
+                     'NorAudit_Process', 'NorInstall_Process', 'XmupEpoch_Seed'}
+        if mandatory.difference(symbols):
+            raise ValueError('incomplete NOR profile: ' + ', '.join(sorted(mandatory.difference(symbols))))
+        if ('NorSpi1_FirstInstall' in symbols) != (profile == 'provision'):
+            raise ValueError('first-install permission mismatch')
+    else:
+        raise ValueError('unknown NOR profile')
     if storage:
-        raise ValueError('forbidden storage path in read-only build: ' + ', '.join(sorted(storage)))
+        raise ValueError('forbidden storage path: ' + ', '.join(sorted(storage)))
     heap = FORBIDDEN.intersection(symbols)
     if heap:
         raise ValueError('linked heap functions: ' + ', '.join(sorted(heap)))
@@ -66,8 +79,8 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
 
 
 if __name__ == '__main__':
-    nm, elf, binary, port_object = sys.argv[1:]
+    nm, elf, binary, port_object, *options = sys.argv[1:]
     try:
-        check(read_symbols(nm, elf), Path(binary).read_bytes(), read_symbols(nm, port_object))
+        check(read_symbols(nm, elf), Path(binary).read_bytes(), read_symbols(nm, port_object), *options)
     except (KeyError, ValueError) as error:
         sys.exit(f'RET6 image check failed: {error}')

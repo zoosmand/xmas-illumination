@@ -8,7 +8,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** @brief Initialize control-only XMUP once, after playback, in the application task. */
+#ifdef NOR_UPDATE_PROFILE
+/**
+ * @brief Own discovery, playback and XMUP in one cooperative application pass.
+ * @param nowMs Current millisecond tick, wrap permitted.
+ * @param serialReady Result of the single startup XmupControl_Init call.
+ * @retval true Run another pass without sleeping.
+ */
+bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady);
+#endif
+
+/** @brief Initialize XMUP once, after playback, in the application task. */
 bool XmupControl_Init(void);
 
 /**

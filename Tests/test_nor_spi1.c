@@ -62,6 +62,7 @@ static void test_Budget(void)
     assert(!NorSpi1_RequestPass(UINT32_MAX));
     assert(NorSpi1_RequestPass(0U));
     assert(NorSpi1_Transfer(NULL) == W25Q64_IO_ERROR);
+    assert(!NorSpi1_RequestPass(0U));
 }
 
 /**

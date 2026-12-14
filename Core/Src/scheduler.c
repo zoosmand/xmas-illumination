@@ -100,7 +100,9 @@ static void scheduler_RunApplication(void *context)
     ScenarioWs2812_InitPlayback();
     NorSpi1_Init();
     NorLoader_Init(lastMs, BOARD_WS2812_PIXEL_COUNT);
+#ifndef NOR_UPDATE_PROFILE
     bool loading = true;
+#endif
     /* Keep local illumination running even if the serial adapter cannot start. */
     bool serialReady = XmupControl_Init();
     if (serialReady) {
@@ -113,12 +115,16 @@ static void scheduler_RunApplication(void *context)
         BOARD_HEARTBEAT_GPIO->BSRR = (on == BOARD_HEARTBEAT_ACTIVE_LOW)
                                     ? (bit << 16U) : bit;
 
+#ifdef NOR_UPDATE_PROFILE
+        bool moreWork = XmupControl_ServiceBoard(nowMs, serialReady);
+#else
         ScenarioWs2812_ProcessPlayback(nowMs);
         bool moreWork = serialReady && XmupControl_Process(nowMs);
         if (loading && NorLoader_Process(nowMs, NorSpi1_Transfer)) {
             loading = false;
             ScenarioWs2812_SelectSource(NorLoader_GetImage());
         }
+#endif
 
         if ((uint32_t)(nowMs - sampleMs) >= 1000U) {
             applicationStackFreeWords = uxTaskGetStackHighWaterMark(NULL);
@@ -129,10 +135,12 @@ static void scheduler_RunApplication(void *context)
             lastMs = nowMs;
             Watchdog_Refresh();
         }
+#ifndef NOR_UPDATE_PROFILE
         /* Serial work already guarantees a pass; charge only SPI wakeups. */
         if (loading && !moreWork) {
             moreWork = NorSpi1_RequestPass(nowMs);
         }
+#endif
         if (!moreWork) {
             (void)ulTaskNotifyTake(pdTRUE, 1U);
         }

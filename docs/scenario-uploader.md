@@ -10,6 +10,11 @@ The client checks INFO bit 1 and
 sends the command once. A lost ACK is ambiguous: verify the strip before
 repeating the request. Status describes the updater, not playback.
 
+For the [optional RET6 NOR builds](nor-upload.md), wait for discovery, check
+INFO bit 0, and use only a validated 20-pixel image. The backup is the logical
+512-byte image, not a sector dump. A lost confirmation ACK is ambiguous:
+query status and preserve the backup; never repeat the mutation blindly.
+
 The original v0.0.1 firmware serves backup-gated XMUP over the confirmed 3.3 V USART1
 PA9/PA10 interface. `info`, `status`, `abort`, `read`, and explicitly authorized
 `upload` operate on the target. `INFO` capability bit 0 is set only when the

@@ -33,6 +33,12 @@ SR1/SR2 samples were `00 02` (QE set). Its additional `15h` sample of zero
 is not evidence of a third register. See the [FV profile](nor-writer.md#fv-command-profile)
 for the scope of the host implementation and remaining qualification gates.
 
+In [#122](https://github.com/zoosmand/xmas-illumination/issues/122#issuecomment-7690576192)
+an SRAM diagnostic verified eight disjoint 32-byte programs per erased page
+on three scratch pages of this part, including readback after MCU reset.
+Both complete slot sectors read erased before and after the test. This is
+not an endurance, power-loss, retention or production updater qualification.
+
 The W25Q64 contains no data that the maintainer requires preserving. This does
 not authorize erase or programming; write testing still requires an explicit
 operation-specific authorization.
@@ -298,9 +304,10 @@ with no other wakeups. At both 72 and 8 MHz the model occupies 37 tick
 intervals without extra passes, 8 with passes spaced 128 cycles apart, and
 3 with passes spaced 512 cycles apart. Shorter passes can use up the budget
 before the next byte arrives. These are assumed spacings, not CPU measurements
-or end-to-end loader or update times. Only the read-only loader uses this
-policy today. Measure discovery time, idle margin and peripheral latency on
-target under load before adopting the policy for maintenance.
+or end-to-end loader or update times. The default firmware applies this only
+during discovery. The optional [NOR profiles](nor-upload.md) also apply it
+during audit, maintenance and reload. Measure idle margin, DMA latency and
+maintenance duration on target before deployment.
 
 ## Phase 7: read-only scenario loader (issue #110)
 

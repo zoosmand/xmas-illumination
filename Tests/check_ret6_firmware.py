@@ -43,14 +43,21 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
                'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
     storage.update(s for s in symbols if s.startswith(
         ('W25Q64_Write', 'W25Q64_Erase', 'W25Q64_Program', 'W25Q64_SetProtection')))
+    if profile != 'recovery':
+        storage.update(s for s in symbols if s.startswith(
+            ('NorRepair_', 'norRepair_', 'NorUpload_Repair', 'norUpload_BeginRepair')))
     if profile == 'readonly':
         storage.update(s for s in symbols if s.startswith(
             ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
              'norAudit_', 'NorUpload_', 'norUpload_', 'NorSpi1_Update', 'XmupEpoch_')))
-    elif profile in ('update', 'provision'):
+    elif profile in ('update', 'provision', 'recovery'):
         mandatory = {'NorSpi1_UpdateTransfer', 'NorWriter_StartProgram', 'NorWriter_StartErase',
                      'NorWriter_StartRecovery', 'NorUpload_Process', 'NorUpload_Handle',
                      'NorAudit_Process', 'NorInstall_Process', 'XmupEpoch_Seed'}
+        if profile == 'recovery':
+            mandatory.update({'NorRepair_Start', 'NorRepair_Scan', 'NorRepair_CopyPage',
+                              'NorRepair_Recheck', 'NorRepair_Process', 'NorRepair_EraseTarget',
+                              'NorUpload_RepairSession', 'ScenarioImage_ExtendCrc32'})
         if mandatory.difference(symbols):
             raise ValueError('incomplete NOR profile: ' + ', '.join(sorted(mandatory.difference(symbols))))
         if ('NorSpi1_FirstInstall' in symbols) != (profile == 'provision'):

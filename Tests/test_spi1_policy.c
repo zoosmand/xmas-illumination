@@ -16,6 +16,17 @@ struct TestRcc testRcc;
 static ScenarioSlotChoice_TypeDef active;
 static NorUploadPhase_TypeDef phase;
 
+#ifdef NOR_REPAIR_PROFILE
+#include "nor_repair.h"
+static uint64_t session;
+static uint32_t recheckedTarget;
+static bool cleanup;
+
+uint64_t NorUpload_RepairSession(void) { return session; }
+uint32_t NorRepair_EraseTarget(void) { return recheckedTarget; }
+bool NorRepair_IsCleaningUp(void) { return cleanup; }
+#endif
+
 ScenarioSlotChoice_TypeDef NorLoader_GetChoice(void) { return active; }
 const ScenarioImage_TypeDef *NorLoader_GetImage(void) { return NULL; }
 NorUploadPhase_TypeDef NorUpload_GetPhase(void) { return phase; }
@@ -41,6 +52,95 @@ static void test_Frame(uint8_t op, uint32_t address, uint8_t length, const char 
     }
     assert(GPIOA->BSRR == (1U << 4));
 }
+
+#ifdef NOR_REPAIR_PROFILE
+/** @brief Delay TXE and complete exactly one authorized WREN. */
+static void test_Enable(uint8_t sr1)
+{
+    W25Q64Frame_TypeDef enable = {{6}, 1};
+    SPI1->SR = 0;
+    assert(NorSpi1_UpdateTransfer(&enable) == W25Q64_PENDING);
+    SPI1->SR = SPI_SR_TXE;
+    assert(NorSpi1_UpdateTransfer(&enable) == W25Q64_PENDING && SPI1->DR == 6);
+    SPI1->SR |= SPI_SR_RXNE;
+    assert(NorSpi1_UpdateTransfer(&enable) == W25Q64_DONE);
+    W25Q64Frame_TypeDef status = {{5, 0xFF}, 2};
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
+    SPI1->DR = sr1;
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_DONE);
+}
+
+/** @brief Start erase, then try changing the target, owner or command under CS. */
+static void test_Interrupt(unsigned fault)
+{
+    W25Q64Frame_TypeDef erase = {{0x20, 0x7F, 0xF0, 0}, 4};
+    ++session;
+    active = SCENARIO_SLOT_A;
+    recheckedTarget = SCENARIO_SLOT_B_BASE;
+    test_Enable(2);
+    SPI1->SR = SPI_SR_TXE;
+    assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_PENDING && SPI1->DR == 0x20);
+    switch (fault) {
+    case 0: erase.bytes[2] = 0xE0; break;
+    case 1: active = SCENARIO_SLOT_B; break;
+    case 2: recheckedTarget = 0; break;
+    case 3: phase = NOR_UPLOAD_LOCKED; break;
+    default: ++session; break;
+    }
+    SPI1->SR |= SPI_SR_RXNE;
+    assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_IO_ERROR);
+    assert(GPIOA->BSRR == (1U << 4) && SPI1->DR == 0x20);
+    phase = NOR_UPLOAD_UPDATING;
+    active = SCENARIO_SLOT_A;
+    recheckedTarget = SCENARIO_SLOT_B_BASE;
+}
+
+/** @brief Rechecking and a successful enable are both required; neither is replayable. */
+static void test_RepairPolicy(void)
+{
+    session = 10;
+    phase = NOR_UPLOAD_UPDATING;
+    active = SCENARIO_SLOT_A;
+    test_Frame(6, 0, 1, NULL, false);
+    test_Frame(4, 0, 1, NULL, false);
+    cleanup = true;
+    test_Frame(4, 0, 1, NULL, true);
+    cleanup = false;
+    recheckedTarget = SCENARIO_SLOT_A_BASE;
+    test_Frame(6, 0, 1, NULL, false);
+    recheckedTarget = SCENARIO_SLOT_B_BASE;
+    test_Frame(2, recheckedTarget, 28, "XNOR", false);
+    test_Frame(2, recheckedTarget + 256, 36, NULL, false);
+    test_Frame(2, recheckedTarget + 768, 8, "DONE", false);
+    test_Frame(0x20, recheckedTarget, 4, NULL, false);
+    for (unsigned fault = 0; fault < 5; ++fault) test_Interrupt(fault);
+    W25Q64Frame_TypeDef erase = {{0x20, 0x7F, 0xF0, 0}, 4};
+    const uint8_t invalid[] = {0, 3, 6};
+    for (unsigned i = 0; i < sizeof(invalid); ++i) {
+        ++session;
+        test_Enable(invalid[i]);
+        assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_IO_ERROR);
+    }
+    ++session;
+    test_Enable(2);
+    SPI1->SR = SPI_SR_TXE;
+    for (unsigned i = 0; i < 4; ++i) {
+        assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_PENDING);
+        SPI1->SR |= SPI_SR_RXNE;
+    }
+    assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_DONE);
+    W25Q64Frame_TypeDef replay = {{0x20, 0x7F, 0xF0, 0}, 4};
+    assert(NorSpi1_UpdateTransfer(&replay) == W25Q64_IO_ERROR);
+    NorSpi1_Init();
+    test_Frame(0x20, recheckedTarget, 4, NULL, false);
+    test_Frame(6, 0, 1, NULL, false);
+    ++session;
+    test_Frame(6, 0, 1, NULL, true); /* Abort after sending WREN. */
+    test_Frame(6, 0, 1, NULL, false);
+    test_Frame(0x20, recheckedTarget, 4, NULL, false);
+}
+#endif
 
 int main(void)
 {
@@ -105,6 +205,9 @@ int main(void)
 #else
     test_Frame(6, 0, 1, NULL, false);
     test_Frame(2, a, 28, "XNOR", false);
+#endif
+#ifdef NOR_REPAIR_PROFILE
+    test_RepairPolicy();
 #endif
     return 0;
 }

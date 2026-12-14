@@ -1,18 +1,18 @@
 /*
- * Simulator-only recovery of an interrupted final commit.
+ * Opt-in recovery of an interrupted final commit.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#ifndef XMAS_TEST_NOR_REPAIR_H
-#define XMAS_TEST_NOR_REPAIR_H
+#ifndef XMAS_NOR_REPAIR_H
+#define XMAS_NOR_REPAIR_H
 
 #include "nor_install.h"
 
-#if !defined(NOR_REPAIR_SIM) || defined(__arm__) || defined(__thumb__)
-#error "NOR repair is a host simulation only"
+#if !defined(NOR_REPAIR_PROFILE) || defined(NOR_FIRST_INSTALL)
+#error "NOR repair requires the recovery profile without provisioning"
 #endif
 
-/* Experimental XMUP types, not part of the production protocol. */
+/* Recovery-only XMUP requests and responses. */
 #define NOR_REPAIR_BEGIN 0x70U
 #define NOR_REPAIR_READ 0x71U
 #define NOR_REPAIR_CONFIRM 0x72U
@@ -64,5 +64,11 @@ void NorRepair_Recheck(uint32_t nowMs);
  * @retval NOR_INSTALL_VERIFIED Only after erase and full post-erase audit.
  */
 NorInstallResult_TypeDef NorRepair_Process(uint32_t nowMs);
+
+/** @brief Return the rechecked inactive base only during the writer erase step, else zero. */
+uint32_t NorRepair_EraseTarget(void);
+
+/** @brief True only while recovering the writer after an uncertain operation. */
+bool NorRepair_IsCleaningUp(void);
 
 #endif

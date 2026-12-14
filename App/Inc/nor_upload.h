@@ -54,4 +54,9 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
 /** @brief Report current storage/playback ownership for diagnostics and tests. */
 NorUploadPhase_TypeDef NorUpload_GetPhase(void);
 
+#ifdef NOR_REPAIR_PROFILE
+/** @brief Return the nonzero current repair token, or zero for ordinary operations. */
+uint64_t NorUpload_RepairSession(void);
+#endif
+
 #endif

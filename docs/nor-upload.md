@@ -4,15 +4,16 @@
 
 | Build | Directory | Permitted operation after backup and confirmation |
 |---|---|---|
-| `make` | `build/` | No updates; installed #119 profile |
+| `make` | `build/` | No updates; default #119 profile |
 | `make NOR_PROFILE=update` | `build/update/` | Replace only the sector opposite an unambiguous active slot |
 | `make NOR_PROFILE=provision` | `build/provision/` | Also allow generation zero in A after two blank-pair audits, without erase |
+| `make NOR_PROFILE=recovery` | `build/recovery/` | Replace and explicitly [recover a torn commit](nor-repair.md); no provisioning |
 
-The two additional ARM images are for review, **not hardware-qualified**.
+The recovery profile is for review only, **not hardware-qualified**.
 Each has separate objects and an ELF profile check. Provision permission is
 a property of the installed binary, not an XMUP command. After reset that
 binary would again permit first installation on a genuinely empty pair.
-Use replacement-only firmware after provisioning. Both larger binaries
+Use replacement-only firmware after provisioning. All writable binaries
 extend past offset `0x4000`, into retained pre-port MCU Flash fragments:
 preserve the entire 512 KiB before any authorized installation, not just
 the previously linked image. No build or test grants
@@ -51,8 +52,9 @@ that budget when serial work already guarantees a pass.
 ## Protocol and backup
 
 `NorUpload` accepts CRC-checked [XMUP v1 frames](upload-protocol.md). The host
-simulator reports INFO flags `03` (selection and backup-gated updates) or `02`
-when inhibited. The host uses the existing `UploadClient`. Reads return the
+simulator and recovery build add bit 2 to INFO flags `03` (selection and
+backup-gated updates) for `07` when an active image permits recovery requests.
+Inhibited updates leave `02`. The host uses the existing `UploadClient`. Reads return the
 active 512-byte logical image, not raw sectors. With no valid image, READ_IMAGE
 fails. The NOR profile uses the original command state and session token in
 STATUS; EEPROM-specific progress bytes are zero. STATUS remains available
@@ -123,12 +125,12 @@ Each audit has a 15 s deadline, each read frame 100 ms. The writer has separate
 hardware have not been measured. The simulator accelerates 32 virtual 1 ms
 passes per host loop; its wall-clock times are not target timing evidence.
 
-## Interrupted commit recovery (host prototype only)
+## Interrupted commit recovery (#137)
 
 A valid active slot permits playback even when its peer is torn. The normal
-upload audit still refuses that pair. The [recovery experiment](nor-repair.md)
-handles only a missing or incomplete final commit in the simulator. No RET6
-profile accepts its commands.
+upload audit still refuses that pair. The [opt-in recovery profile](nor-repair.md)
+handles only a missing or incomplete final commit. Its adapter denies page
+programs during repair and allows at most one rechecked inactive erase.
 
 ## Tests and remaining gates
 
@@ -141,7 +143,9 @@ loss of volatile state, not electrical brownout or long-term cell retention.
 The register-level `test_ret6_nor` runs the application service, including
 the real SPI engine, player and parser. It checks full frames, overlapping
 STATUS and backup, host stalls, first installation, both replacements and
-clock-source failure. Two adapter policy tests cover both opt-in builds.
+clock-source failure. The recovery variant covers both
+repair directions, stalled replies and writer latch cleanup. Three policy
+tests cover all writable builds.
 These tests do not reproduce the target ISR timing.
 
 Before board enablement, verify the [FV profile](nor-writer.md#fv-command-profile)

@@ -10,7 +10,7 @@
 #include "nor_loader.h"
 #include "upload_lifecycle.h"
 
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
 #include "nor_repair.h"
 
 static bool repairing;
@@ -40,7 +40,7 @@ static bool inhibited;
 /** @brief Clear the current token without rewinding the session counter. */
 static void norUpload_Clear(void)
 {
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
     repairing = false;
 #endif
     memset(backup, 0, UPLOAD_COMMAND_NONCE_SIZE);
@@ -54,6 +54,11 @@ bool NorUpload_Init(ScenarioPlayer_TypeDef *owner, W25Q64Transfer_TypeDef adapte
         || owner->blackFramebuffer.pixelCount != 20U) {
         return false;
     }
+#if defined(NOR_REPAIR_PROFILE) && defined(NOR_UPDATE_PROFILE)
+    if (allowFirst) {
+        return false;
+    }
+#endif
     player = owner;
     transfer = adapter;
     counter = seed;
@@ -120,7 +125,12 @@ static void norUpload_Expire(uint32_t nowMs)
     }
 }
 
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
+uint64_t NorUpload_RepairSession(void)
+{
+    return repairing ? counter : 0U;
+}
+
 /** @brief Admit a named inactive target, sharing the normal session counter. */
 static bool norUpload_BeginRepair(const UploadProtocolParser_TypeDef *request, uint32_t nowMs,
                                   UploadCommandResponse_TypeDef *response)
@@ -177,7 +187,7 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     uint16_t expected = type == UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE ? sizeof(backup)
                         : type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP ? 12U : 0U;
     bool confirm = type == UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP;
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
     if (type == NOR_REPAIR_BEGIN) {
         expected = 9U;
     } else if (type == NOR_REPAIR_READ) {
@@ -196,6 +206,11 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     if (type == UPLOAD_PROTOCOL_TYPE_GET_INFO) {
         reply[0] = UPLOAD_PROTOCOL_VERSION;
         reply[1] = norUpload_CanStage() ? 3U : 2U;
+#ifdef NOR_REPAIR_PROFILE
+        if (reply[1] == 3U && NorLoader_GetImage() != NULL) {
+            reply[1] |= UPLOAD_PROTOCOL_CAP_NOR_REPAIR;
+        }
+#endif
         reply[2] = (uint8_t)UPLOAD_PROTOCOL_MAX_PAYLOAD;
         reply[3] = (uint8_t)(UPLOAD_PROTOCOL_MAX_PAYLOAD >> 8U);
         reply[5] = (uint8_t)(sizeof(staged) >> 8U);
@@ -212,7 +227,7 @@ bool NorUpload_Handle(const UploadProtocolParser_TypeDef *request, uint32_t nowM
     if (phase != NOR_UPLOAD_NORMAL) {
         return norUpload_Error(response, type, UPLOAD_COMMAND_ERROR_INVALID_STATE);
     }
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
     if (type == NOR_REPAIR_BEGIN && state == UPLOAD_COMMAND_STATE_IDLE) {
         return norUpload_BeginRepair(request, nowMs, response);
     }
@@ -358,7 +373,7 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
     }
     if (phase == NOR_UPLOAD_UPDATING) {
         NorInstallResult_TypeDef status;
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
         if (repairing) {
             status = NorRepair_Process(nowMs);
         } else
@@ -385,7 +400,7 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
             || nowMs - sinceMs >= UPLOAD_LIFECYCLE_MAINTENANCE_TIMEOUT_MS) {
             norUpload_Reload(nowMs, false);
         } else if (playback == SCENARIO_PLAYER_STATE_STOPPED) {
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
             if (repairing) {
                 NorRepair_Recheck(nowMs);
             } else
@@ -399,7 +414,7 @@ bool NorUpload_Process(uint32_t nowMs, uint32_t errors, UploadCommandResponse_Ty
     }
     norUpload_Expire(nowMs);
     if (state == UPLOAD_COMMAND_STATE_BACKING_UP) {
-#ifdef NOR_REPAIR_SIM
+#ifdef NOR_REPAIR_PROFILE
         if (repairing) {
             W25Q64Result_TypeDef scan = NorRepair_Scan(nowMs);
             response->sequence = sequence;

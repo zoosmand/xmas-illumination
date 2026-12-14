@@ -12,6 +12,9 @@
 #ifdef NOR_UPDATE_PROFILE
 #include "nor_loader.h"
 #include "nor_upload.h"
+#ifdef NOR_REPAIR_PROFILE
+#include "nor_repair.h"
+#endif
 #include <string.h>
 #endif
 
@@ -26,6 +29,78 @@ static uint8_t offset;
 static bool receiving;
 static bool resetRequired;
 
+#ifdef NOR_REPAIR_PROFILE
+/* SPI resets and uncertain transfers must never replenish a consumed grant. */
+static uint64_t lastEnableSession;
+static uint32_t armedTarget;
+static bool welVerified;
+static bool bound;
+static uint64_t ownerSession;
+static uint8_t ownerPrefix[4];
+
+/** @brief Require both the rechecked target and the live loader's opposite slot. */
+static bool norSpi1_RepairTarget(uint32_t address)
+{
+    ScenarioSlotChoice_TypeDef active = NorLoader_GetChoice();
+    return address == NorRepair_EraseTarget()
+           && ((active == SCENARIO_SLOT_A && address == SCENARIO_SLOT_B_BASE)
+               || (active == SCENARIO_SLOT_B && address == SCENARIO_SLOT_A_BASE));
+}
+
+/** @brief Consume permission on submission, never on a potentially lost completion. */
+static bool norSpi1_RepairMutation(uint8_t op, uint32_t address, uint32_t length)
+{
+    if (op == 0x04U) {
+        return length == 1U && NorRepair_IsCleaningUp();
+    }
+    uint32_t target = NorRepair_EraseTarget();
+    if (!norSpi1_RepairTarget(target)) {
+        return false;
+    }
+    if (op == 0x06U && length == 1U && lastEnableSession != ownerSession) {
+        lastEnableSession = ownerSession;
+        armedTarget = target;
+        welVerified = false;
+        return true;
+    }
+    if (op == 0x20U && length == 4U && welVerified && lastEnableSession == ownerSession
+        && address == target && address == armedTarget) {
+        armedTarget = 0U;
+        return true;
+    }
+    return false;
+}
+
+/** @brief Guard pending command bytes before SPI RX overwrites them in place. */
+static bool norSpi1_RepairContinuation(const W25Q64Frame_TypeDef *frame)
+{
+    if (ownerSession != NorUpload_RepairSession()) {
+        return false;
+    }
+    for (unsigned int i = offset; i < frame->length && i < sizeof(ownerPrefix); ++i) {
+        if (frame->bytes[i] != ownerPrefix[i]) {
+            return false;
+        }
+    }
+    if (!ownerSession) {
+        return true;
+    }
+    NorUploadPhase_TypeDef phase = NorUpload_GetPhase();
+    if (phase == NOR_UPLOAD_STOPPING_PLAYER || phase == NOR_UPLOAD_LOCKED) {
+        return false;
+    }
+    if (ownerPrefix[0] == 0x06U) {
+        return phase == NOR_UPLOAD_UPDATING && norSpi1_RepairTarget(armedTarget);
+    }
+    if (ownerPrefix[0] == 0x20U) {
+        uint32_t address = ((uint32_t)ownerPrefix[1] << 16U)
+                           | ((uint32_t)ownerPrefix[2] << 8U) | ownerPrefix[3];
+        return phase == NOR_UPLOAD_UPDATING && norSpi1_RepairTarget(address);
+    }
+    return ownerPrefix[0] != 0x04U || (phase == NOR_UPLOAD_UPDATING && NorRepair_IsCleaningUp());
+}
+#endif
+
 /**
  * @brief Deselect before disabling SPI1. Reset the peripheral before reuse.
  * @retval W25Q64_IO_ERROR for the loader.
@@ -35,6 +110,10 @@ static W25Q64Result_TypeDef norSpi1_Abort(void)
     BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
     SPI1->CR1 = 0U;
     resetRequired = true;
+#ifdef NOR_REPAIR_PROFILE
+    bound = false;
+    armedTarget = 0U;
+#endif
     return W25Q64_IO_ERROR;
 }
 
@@ -93,6 +172,11 @@ static bool norSpi1_Allowed(const W25Q64Frame_TypeDef *frame)
     if (phase != NOR_UPLOAD_UPDATING) {
         return false;
     }
+#ifdef NOR_REPAIR_PROFILE
+    if (ownerSession) {
+        return norSpi1_RepairMutation(p[0], address, length);
+    }
+#endif
     ScenarioSlotChoice_TypeDef active = NorLoader_GetChoice();
     uint32_t target;
     if (active == SCENARIO_SLOT_A) {
@@ -141,14 +225,31 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
     }
     /* RX overwrites the command byte, so check only before asserting CS. */
 #ifdef NOR_UPDATE_PROFILE
+#ifdef NOR_REPAIR_PROFILE
+    if (!bound) {
+        ownerSession = NorUpload_RepairSession();
+        if (!update && ownerSession) {
+            return norSpi1_Abort();
+        }
+#else
     if (!receiving && offset == 0U) {
+#endif
         if (update && !norSpi1_Allowed(frame)) {
             return norSpi1_Abort();
         }
         owner = frame;
         ownerLength = frame->length;
         ownerUpdate = update;
-    } else if (frame != owner || ownerUpdate != update || frame->length != ownerLength) {
+#ifdef NOR_REPAIR_PROFILE
+        bound = true;
+        memcpy(ownerPrefix, frame->bytes,
+               ownerLength < sizeof(ownerPrefix) ? ownerLength : sizeof(ownerPrefix));
+#endif
+    } else if (frame != owner || ownerUpdate != update || frame->length != ownerLength
+#ifdef NOR_REPAIR_PROFILE
+               || !norSpi1_RepairContinuation(frame)
+#endif
+    ) {
         return norSpi1_Abort();
     }
 #endif
@@ -182,6 +283,13 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
         }
         BOARD_NOR_CS_GPIO->BSRR = NOR_CS_BIT;
         offset = 0U;
+#ifdef NOR_REPAIR_PROFILE
+        if (ownerSession && armedTarget && ownerPrefix[0] == 0x05U) {
+            /* Observe the completed SR1 reply ourselves: WEL set, BP and BUSY clear. */
+            welVerified = (frame->bytes[1] & 0x1FU) == 0x02U;
+        }
+        bound = false;
+#endif
         return W25Q64_DONE;
     }
     if (offset == 0U) {
@@ -219,4 +327,8 @@ void NorSpi1_Init(void)
     offset = 0U;
     receiving = false;
     resetRequired = false;
+#ifdef NOR_REPAIR_PROFILE
+    bound = false;
+    armedTarget = 0U;
+#endif
 }

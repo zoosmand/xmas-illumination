@@ -7,6 +7,9 @@
 #include <string.h>
 #include "board_config.h"
 #include "nor_loader.h"
+#ifdef NOR_REPAIR_PROFILE
+#include "nor_repair.h"
+#endif
 #include "nor_spi1.h"
 #include "nor_upload.h"
 #include "scenario_ws2812.h"
@@ -26,6 +29,10 @@ static uint32_t now = UINT32_MAX - 100U;
 static uint8_t media[8192], wire[36], rx[1024], tx[1024];
 static unsigned count, rxSize, rxPos, txSize, txWait, programs, erases, passes;
 static bool wel, stalled, stoppedBlack;
+#ifdef NOR_REPAIR_PROFILE
+static bool failEnableCheck;
+static unsigned disables;
+#endif
 static uint32_t blackMs;
 static UploadProtocolParser_TypeDef response;
 
@@ -83,6 +90,16 @@ static void test_Spi(void)
         SPI1->DR = id[count - 1];
     } else if (op == 0x05 || op == 0x35) {
         SPI1->DR = (op == 0x35 || wel) ? 2 : 0;
+#ifdef NOR_REPAIR_PROFILE
+        if (failEnableCheck && wel && op == 0x05 && count == 2) {
+            SPI1->DR = 0; /* Lost WEL sample; the actual latch remains set. */
+            failEnableCheck = false;
+        }
+    } else if (op == 4) {
+        assert(wel && NorRepair_IsCleaningUp());
+        wel = false;
+        ++disables;
+#endif
     } else if (op == 0x06) {
         assert(!wel && stoppedBlack && now - blackMs >= 100U);
         assert(NorUpload_GetPhase() == NOR_UPLOAD_UPDATING);
@@ -95,6 +112,11 @@ static void test_Spi(void)
         unsigned base = addr - 0x7FE000U;
         if (op != 3) {
             assert(wel && NorUpload_GetPhase() == NOR_UPLOAD_UPDATING);
+#ifdef NOR_REPAIR_PROFILE
+            if (NorUpload_RepairSession()) {
+                assert(op == 0x20 && NorRepair_EraseTarget() == addr);
+            }
+#endif
             assert(base / 4096 == (NorLoader_GetChoice() == SCENARIO_SLOT_A ? 1U : 0U));
         }
         if (op == 0x20) {
@@ -225,9 +247,94 @@ static void test_Install(uint8_t pad)
     assert(response.payloadLength == 512 && !memcmp(response.payload, stage + 8, 512));
 }
 
+#ifdef NOR_REPAIR_PROFILE
+/** @brief Prepare a complete XNOR record, optionally interrupted halfway through DONE. */
+static void test_Record(unsigned base, uint32_t generation, bool torn)
+{
+    uint8_t stage[520];
+    test_Image(stage, (uint8_t)(generation + 10U));
+    uint8_t *sector = media + base;
+    memset(sector, 255, 4096);
+    memcpy(sector, "XNOR\x01\x00\x00\x02", 8);
+    test_Write32(sector + 8, generation);
+    test_Write32(sector + 12, ~generation);
+    memcpy(sector + 256, stage + 8, 512);
+    test_Write32(sector + 16, ScenarioImage_CalculateCrc32(sector + 256, 512));
+    test_Write32(sector + 20, ScenarioImage_CalculateCrc32(sector, 20));
+    memcpy(sector + 768, "DONE", torn ? 2U : 4U);
+}
+
+/** @brief Exercise a full backup across the short TX queue, then lose the confirmation ACK. */
+static void test_Repair(unsigned target, bool fail)
+{
+    unsigned keep = 4096U - target;
+    failEnableCheck = fail;
+    unsigned beforePrograms = programs, beforeErases = erases;
+    uint8_t retained[4096], request[13] = {1};
+    memcpy(retained, media + keep, sizeof(retained));
+    request[8] = target ? 'B' : 'A';
+    test_Send(NOR_REPAIR_BEGIN, request, 9);
+    test_Tick();
+    test_Send(5, NULL, 0);
+    test_Receive(5, 0x84);
+    assert(response.payload[0] == UPLOAD_COMMAND_STATE_BACKING_UP);
+    test_Receive(NOR_REPAIR_BEGIN, NOR_REPAIR_READY);
+    assert(response.payloadLength == 9 && response.payload[8] == request[8]);
+    memcpy(request, response.payload, 8);
+    for (unsigned page = 0; page < 16; ++page) {
+        request[9] = (uint8_t)page;
+        test_Send(NOR_REPAIR_READ, request, 10);
+        test_Receive(NOR_REPAIR_READ, NOR_REPAIR_PAGE);
+        assert(response.payloadLength == 266 && !memcmp(response.payload, request, 10));
+        assert(!memcmp(response.payload + 10, media + target + page * 256, 256));
+    }
+    assert(programs == beforePrograms && erases == beforeErases);
+    test_Write32(request + 9, ScenarioImage_CalculateCrc32(media + target, 4096));
+    stoppedBlack = false;
+    stalled = true;
+    test_Send(NOR_REPAIR_CONFIRM, request, 13);
+    test_Tick();
+    assert(NorUpload_GetPhase() == NOR_UPLOAD_STOPPING_PLAYER);
+    for (unsigned n = 0; n < 5000 && NorUpload_GetPhase() != NOR_UPLOAD_NORMAL; ++n) test_Tick();
+    stalled = false;
+    assert(NorUpload_GetPhase() == NOR_UPLOAD_NORMAL && !txSize && !wel);
+    if (fail) {
+        assert(stoppedBlack && disables == 1 && erases == beforeErases && programs == beforePrograms);
+        assert(!memcmp(retained, media + keep, 4096));
+        test_Send(5, NULL, 0);
+        test_Receive(5, 0x84);
+        assert(response.payload[0] == UPLOAD_COMMAND_STATE_ERROR);
+        test_Send(6, NULL, 0);
+        test_Receive(6, 0x85);
+        test_Send(1, NULL, 0);
+        test_Receive(1, 0x81);
+        assert(response.payload[1] == 2);
+        return;
+    }
+    assert(stoppedBlack && erases == beforeErases + 1U && programs == beforePrograms);
+    assert(!memcmp(retained, media + keep, 4096));
+    for (unsigned i = 0; i < 4096; ++i) assert(media[target + i] == 255);
+    assert(NorLoader_GetChoice() == (target ? SCENARIO_SLOT_A : SCENARIO_SLOT_B));
+    test_Send(5, NULL, 0);
+    test_Receive(5, 0x84);
+    assert(response.payload[0] == UPLOAD_COMMAND_STATE_COMPLETE);
+    assert(!memcmp(response.payload + 8, request, 8));
+    test_Send(6, NULL, 0);
+    test_Receive(6, 0x85);
+    assert(!NorUpload_RepairSession());
+    test_Send(2, NULL, 0);
+    test_Receive(2, 0x82);
+    assert(response.payloadLength == 512 && !memcmp(response.payload, retained + 256, 512));
+}
+#endif
+
 int main(void)
 {
     memset(media, 255, sizeof(media));
+#ifdef NOR_REPAIR_PROFILE
+    test_Record(0, 2, false);
+    test_Record(4096, 3, true);
+#endif
     XmupEpoch_Start();
     assert(!XmupEpoch_Seed(now));
     ++DWT->CYCCNT;
@@ -244,6 +351,17 @@ int main(void)
     for (unsigned i = 0; i < 200; ++i) test_Tick();
     test_Send(1, NULL, 0);
     test_Receive(1, 0x81);
+#ifdef NOR_REPAIR_PROFILE
+    assert(response.payload[1] == 7);
+    test_Repair(4096, false);
+    test_Install(2);
+    test_Record(0, 4, true);
+    test_Repair(0, false);
+    test_Install(4);
+    assert(programs == 36 && erases == 4 && NorLoader_GetChoice() == SCENARIO_SLOT_A);
+    test_Record(4096, 5, true);
+    test_Repair(4096, true);
+#else
     assert(response.payload[1] == 3);
     test_Install(1);
     assert(programs == 18 && !erases && NorLoader_GetChoice() == SCENARIO_SLOT_A);
@@ -251,6 +369,7 @@ int main(void)
     assert(programs == 36 && erases == 1 && NorLoader_GetChoice() == SCENARIO_SLOT_B);
     test_Install(3);
     assert(programs == 54 && erases == 2 && NorLoader_GetChoice() == SCENARIO_SLOT_A);
+#endif
     /* A failed cycle source leaves control/playback operational but cannot
      * attach a writable session, even if timing later resumes. */
     NorSpi1_Init();

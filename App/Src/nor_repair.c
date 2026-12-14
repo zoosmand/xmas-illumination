@@ -1,5 +1,5 @@
 /*
- * Host-only full-sector evidence and recovery policy. No program operation.
+ * Opt-in full-sector evidence and recovery policy. No program operation.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -197,6 +197,20 @@ void NorRepair_Recheck(uint32_t nowMs)
     }
     step = REPAIR_COMPARE;
     norRepair_ResetScan(nowMs);
+}
+
+uint32_t NorRepair_EraseTarget(void)
+{
+    if (step != REPAIR_ERASE) {
+        return 0U;
+    }
+    return selection == SCENARIO_SLOT_A ? SCENARIO_SLOT_B_BASE
+           : selection == SCENARIO_SLOT_B ? SCENARIO_SLOT_A_BASE : 0U;
+}
+
+bool NorRepair_IsCleaningUp(void)
+{
+    return step == REPAIR_RECOVER;
 }
 
 NorInstallResult_TypeDef NorRepair_Process(uint32_t nowMs)

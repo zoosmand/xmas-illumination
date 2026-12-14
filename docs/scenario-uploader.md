@@ -1,5 +1,10 @@
 # Scenario uploader host tool
 
+The normal uploader never discards torn NOR records. The separate
+[recovery client](nor-repair.md#host-workflow) requires an opt-in RET6
+profile, explicit inactive slot, fresh raw backup and independent digest.
+`--authorize-write` does not authorize recovery.
+
 ## Status and safety boundary
 
 `tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.

@@ -53,12 +53,15 @@ ASM_OBJECTS := $(patsubst %.s,$(BUILD_DIR)/%.o,$(ASM_SOURCES))
 OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
 # Compile inactive drivers too, but never add them to the firmware link list.
 CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
+NOR_UPDATE_SOURCES := App/Src/nor_audit.c App/Src/nor_install.c App/Src/nor_upload.c
+NOR_UPDATE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(NOR_UPDATE_SOURCES))
 WRITER_OBJECT := $(BUILD_DIR)/App/Src/nor_writer.o
-DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d))
+DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d) $(NOR_UPDATE_OBJECTS:.o=.d))
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
+NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_nor_writer \
 	$(HOST_TEST_DIR)/test_nor_loader \
@@ -90,7 +93,7 @@ HOST_TESTS := \
 all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer
 
 # Compile the portable mutation driver for ARM, never link it into the read-only ELF.
-check-writer: $(WRITER_OBJECT)
+check-writer: $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)
 
 check-core: $(CORE_OBJECTS)
 
@@ -108,7 +111,7 @@ $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
-$(sort $(OBJECTS) $(CORE_OBJECTS) $(WRITER_OBJECT)): Makefile
+$(sort $(OBJECTS) $(CORE_OBJECTS) $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)): Makefile
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
@@ -121,7 +124,7 @@ $(BUILD_DIR)/%.o: %.s
 size: $(BUILD_DIR)/$(TARGET).elf
 	$(SIZE) $<
 
-test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
+test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR)
 	@set -e; for test_binary in $(HOST_TESTS); do \
 		echo "Running $$test_binary"; \
 		$$test_binary; \
@@ -136,6 +139,14 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR)
 	$(PYTHON) Tests/test_scenario_uploader.py
 	@echo "Running Tests/test_scenario_uploader_pty.py"
 	$(PYTHON) Tests/test_scenario_uploader_pty.py
+	@echo "Running Tests/test_nor_upload_pty.py"
+	NOR_SIMULATOR=$(NOR_SIMULATOR) $(PYTHON) Tests/test_nor_upload_pty.py
+
+$(NOR_SIMULATOR): Tests/nor_upload_sim.c $(NOR_UPDATE_SOURCES) App/Src/nor_writer.c \
+        App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
+        $(filter App/%,$(PLAYBACK_SOURCES)) $(wildcard App/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) -D_DEFAULT_SOURCE $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_nor_writer: Tests/test_nor_writer.c App/Src/nor_writer.c App/Src/w25q64.c \
         App/Inc/nor_writer.h App/Inc/scenario_slot.h App/Inc/scenario_image.h App/Inc/w25q64.h

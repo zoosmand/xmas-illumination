@@ -4,7 +4,8 @@
 ARM, but the object is absent from the firmware link. `make check-firmware`
 rejects writer symbols. The production SPI1 adapter still permits only 03, 05
 and 9F. Neither a mutation-capable board adapter nor an XMUP update path is
-enabled. Do not use the test model as evidence of physical device behavior.
+enabled on the board. The [Phase 9 host profile](nor-upload.md) exercises the
+transaction owner against simulated media. Do not use the test model as evidence of physical device behavior.
 
 ## Ownership and scope
 

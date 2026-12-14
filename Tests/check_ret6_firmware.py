@@ -41,7 +41,8 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int]) -> None:
     storage = {'Eeprom_Write', 'Eeprom_Read', 'UploadService_Init',
                'ScenarioUpdater_Init', 'ScenarioUpdater_Continue', 'ScenarioUpdater_Process'}.intersection(symbols)
     storage.update(s for s in symbols if s.startswith(
-        ('NorWriter_', 'norWriter_', 'W25Q64_Write', 'W25Q64_Erase',
+        ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
+         'norAudit_', 'NorUpload_', 'norUpload_', 'W25Q64_Write', 'W25Q64_Erase',
          'W25Q64_Program', 'W25Q64_SetProtection')))
     if storage:
         raise ValueError('forbidden storage path in read-only build: ' + ', '.join(sorted(storage)))

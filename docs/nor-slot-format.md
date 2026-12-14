@@ -108,6 +108,12 @@ and any individual locks before provisioning: top-sector protection may
 cover both slots. Refuse protected targets; never silently change protection.
 After an uncertain commit, resolve durability before reclaiming the previous
 copy. An exact marker read is not proof of long-term cell retention.
+We do not reinforce an existing `DONE`: the writer only programs erased bytes,
+and retrying a marginal commit would modify the active sector. A failed
+installation inhibits subsequent mutations for the session. After a power
+cut the device cannot infer prior uncertainty from an exact marker alone;
+retaining the archived backup and resolving uncertainty before allowing
+another replacement remain operator responsibilities.
 
 1. Validate the complete source image and prepare the final header in RAM.
 2. Erase only the destination sector. Wait for bounded completion and verify

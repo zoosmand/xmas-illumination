@@ -15,8 +15,9 @@ If neither qualifies, the built-in scenario runs. Recompile older sources
 with `--pixels 20`; 16-pixel images are not stretched or patched. XMUP
 storage commands remain disabled, and the board has no physical button.
 
-The [inactive-slot writer](docs/nor-writer.md) is compiled separately for ARM
-and exercised against a host model. It is not linked into this firmware.
+The [inactive-slot writer](docs/nor-writer.md) and [NOR XMUP update profile](docs/nor-upload.md)
+are compiled separately for ARM and tested against a host model. Neither is
+linked into this firmware. The installed controller cannot update NOR over XMUP.
 
 ## RET6 serial control
 

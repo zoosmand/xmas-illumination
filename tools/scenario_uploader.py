@@ -356,7 +356,7 @@ class UploadClient:
                stage_timeout: float = 30.0,
                poll_interval: float = 0.05,
                expected_pixels: int | None = None) -> None:
-        parsed = scenario_disassembler.parse_image(image, "upload image")
+        parsed = scenario_disassembler.parse_image(image, "upload image", required_version=1)
         if expected_pixels is not None and parsed.pixels != expected_pixels:
             raise UploadError(
                 f"image requires {parsed.pixels} pixels, expected "
@@ -565,7 +565,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         image = None
         if args.command == "upload":
             image = args.image.read_bytes()
-            parsed = scenario_disassembler.parse_image(image, str(args.image))
+            parsed = scenario_disassembler.parse_image(image, str(args.image), required_version=1)
             if args.pixels is not None and parsed.pixels != args.pixels:
                 raise UploadError(
                     f"image requires {parsed.pixels} pixels, expected "

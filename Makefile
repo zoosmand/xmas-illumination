@@ -157,6 +157,8 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR)
 	done
 	@echo "Running Tests/test_show_image_v2_vectors.py"
 	$(PYTHON) Tests/test_show_image_v2_vectors.py
+	@echo "Running Tests/test_show_image_v2_tools.py"
+	$(PYTHON) Tests/test_show_image_v2_tools.py
 	@echo "Running Tests/test_scenario_compiler.py"
 	$(PYTHON) Tests/test_scenario_compiler.py
 	@echo "Running Tests/test_scenario_disassembler.py"

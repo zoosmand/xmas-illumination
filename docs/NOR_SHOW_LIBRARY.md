@@ -57,8 +57,9 @@ could use 4,076 bytes including END. All six existing programs would fit in
 one show with 3,056 bytes left, or be independently replaceable across six
 shows. Upload replaces one whole show, not an individual directory entry.
 
-Keep v1 compilation, readback and boot semantics intact. Add explicit
-versioned compilation and disassembly, not a global change to
+The [offline compiler and disassembler](scenario-compiler.md#build-a-v2-show-offline)
+support v2 while keeping v1 the default compilation format. Keep v1 readback
+and boot semantics intact. Do not make a global change to
 `SCENARIO_IMAGE_CAPACITY`. Reject unsupported versions before staging.
 Check full-width arithmetic before narrowing offsets. Do not overload
 reserved v1 fields. Wider pixel operands for [future strip scaling](SCALING_TO_2048_PIXELS.md)

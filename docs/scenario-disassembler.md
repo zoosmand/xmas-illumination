@@ -1,7 +1,7 @@
 # Scenario disassembler
 
-`tools/scenario_disassembler.py` validates and converts a complete 512-byte
-version-1 EEPROM image into canonical scenario source files. It requires Python
+`tools/scenario_disassembler.py` converts a validated 512-byte v1 image or
+4,096-byte [v2 show](show-image-v2.md) into canonical sources. It requires Python
 3.10 or later and uses only the standard library.
 
 The disassembler performs no hardware or EEPROM access. Capture or obtain the
@@ -49,7 +49,9 @@ anything.
 
 The tool rejects, on the first failure:
 
-- files that are not exactly 512 bytes;
+- files whose size and version do not match (512 bytes for v1, 4,096 for v2);
+- v2 images with a pixel count other than 20, a nonzero reserved byte or
+  any padding byte other than `0xFF`;
 - incorrect magic, completion marker, versions, counts, lengths, or directory
   entry size;
 - CRC mismatch;
@@ -59,10 +61,11 @@ The tool rejects, on the first failure:
 - unmatched loops or nesting deeper than four levels;
 - `END` inside a loop, before the final byte, or missing at the final byte.
 
-Bytes at or beyond the declared `imageLength` are ignored, as required by the
-storage-format specification. Recompiling disassembled source therefore
-canonicalizes outside-image bytes to `0xFF`; compiler-generated images already
-round-trip byte-for-byte.
+Only v1 ignores bytes beyond the packed length; recompilation normalizes
+that padding to `0xFF`. For v2 every byte must round-trip exactly. Use the
+manifest's `storageVersion` to choose the [compiler format](scenario-compiler.md#build-a-v2-show-offline)
+when rebuilding: `--format v2` for version 2. The disassembler never retries
+an invalid image as another format.
 
 ## Canonical source
 

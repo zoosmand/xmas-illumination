@@ -48,6 +48,26 @@ def main() -> None:
                 data.append(valid)
                 data.extend(bank(image, 1, 0, 42))
     subprocess.run([sys.argv[1]], input=data, check=True)
+    if len(sys.argv) > 2:
+        # Distinct looping programs keep emitting frames throughout a long scan.
+        loop = vectors._fixture(*(bytes.fromhex(f'07 00 02 {i:02x} 00 00 04 08 00')
+                                  for i in range(1, 17)))
+        blank = b'\xff' * 8192
+        fixtures = [
+            bank(loop, 1, 0, 42), bank(good['mixed'], 1, 1, 41),
+            bank(good['minimum'], 2, 0, 0xffffffff), bank(loop, 2, 1, 0),
+            blank, blank,
+            bank(loop, 4, 0, 7), bank(loop, 4, 1, 7),
+            bank(loop, 5, 0, 10), blank,
+            bank(vectors.invalid_vectors()['bad-crc'], 6, 0, 8), blank,
+            bank(good['4096'], 7, 0, 1), blank,
+            blank, bank(good['mixed'], 8, 1, 3),
+            bank(loop, 1, 0, 43), bank(good['mixed'], 1, 0, 42),
+        ]
+        boot, _ = compiler.compile_files(files[1:3], 20, storage_version=1)
+        fixtures.append(boot)
+        for mode in ('normal', 'dma-error', 'timeout', 'clock', 'fallback', 'lost-binding'):
+            subprocess.run([sys.argv[2], mode], input=b''.join(fixtures), check=True)
 
 
 if __name__ == '__main__':

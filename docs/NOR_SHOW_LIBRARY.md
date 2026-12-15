@@ -127,6 +127,39 @@ disjoint aligned 32-byte image chunks, not arbitrary serial fragment sizes.
 Never replay an uncertain program. This is the [qualified project envelope](nor-writer.md),
 not a manufacturer retention guarantee. A change requires new qualification.
 
+## Portable playback model (#157)
+
+[ShowLibrary](../App/Inc/show_library.h) is an offline prototype of the
+selection rules below. `make check-show` compiles it for ARM; **no firmware
+profile links it**. It adds no NOR addresses, commands or XMUP capability.
+
+- Attach once after normal v1 boot or fallback. The application task retains
+  the boot source and services the player through `ShowLibrary_Process`.
+  Boot performs no library reads. Selection is RAM-only; ID 0 explicitly
+  returns to boot entry 0. A cold reset uses the unchanged boot path.
+- `List` and `Select` accept one ID at a time. Acceptance is not VM start.
+  Poll `GetStatus` for both bank records, pair choice, last started show and
+  zero-based entry. A completed list may report empty, damaged or ambiguous
+  media. On equal or half-range generations A wins for playback only.
+- The adapter supplies a non-reused view token and exact, bounded logical
+  reads. Keep the pair stable through the final validation. A changed token,
+  read failure, lost receipt or timeout discards both observations. Exclude
+  maintenance in both directions: the owner must check `CanMaintain` before
+  reserving storage and report view zero until maintenance finishes.
+- Each pass services playback and at most one 32-byte read or one validator
+  step. A full list reads 512 chunks; selection reads 768 including the
+  winner reread. Match committed identity, generation, full-sector CRC,
+  packed length and entry count before stopping. Reject out-of-range entries
+  without switching. The two private 4 KiB buffers alternate roles; the
+  playing buffer stays pinned even at END so `Next` never reads storage.
+- Wait for DMA release, black transmission, completion with no new transport
+  errors and the normal 100 ms hold. Only then start the VM and publish the
+  new active record. A failed transfer or 1 s transition timeout latches
+  output unavailable until reset. STARTED means VM start, not frame delivery.
+- `make test` drives [the host model](../Tests/test_show_library.c) with
+  logical banks, retained frames and simulated serial queue traffic. These
+  are service-step bounds, **not** target latency, DMA or USART qualification.
+
 ## Selection without writes
 
 1. Boot through the existing loader, unchanged. Do not scan 32 extra sectors

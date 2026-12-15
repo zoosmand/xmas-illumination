@@ -44,6 +44,11 @@ transition before sending another. The ACK means accepted, not finished.
 Do not retry automatically after a timeout. `status` describes the inactive
 updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
+For a new show, follow the [20-pixel NOR upload guide](docs/scenario-uploader.md#ret6-replace-a-scenario-image).
+The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
+covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
+required for normal strip operation.
+
 ## RET6 playback
 
 The current target is 20 pixels. The [single-chain scaling plan](docs/SCALING_TO_2048_PIXELS.md)

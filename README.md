@@ -23,8 +23,8 @@ are excluded from the default image. For offline qualification, build
 hardware-qualified. Building does not authorize flashing or NOR changes.
 For offline qualification of [interrupted commit recovery](docs/nor-repair.md),
 `make NOR_PROFILE=recovery` builds `build/recovery/` with replacement and
-explicit recovery, **without** first provisioning. The controller last
-tested in #133 runs the provisioning profile, not recovery.
+explicit recovery, **without** first provisioning. The [#137 installation](docs/nor-recovery-qualification.md)
+runs recovery firmware. Physical interrupted-commit recovery remains untested.
 
 ## RET6 serial control
 

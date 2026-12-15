@@ -169,6 +169,10 @@ valid image survives interrupted updates and successful updates survive reboot.
 
 ### 10. Qualify the integrated firmware
 
+Use the [interrupted-commit qualification and restoration plan](nor-recovery-qualification.md)
+before any physical interruption trial. Keep fixture recovery separate from
+actual power-loss evidence.
+
 Run cold boots, clock and peripheral failures, long playback, scenario
 selection, sustained USART traffic and repeated authorized updates. Record
 worst-case task stack use, interrupt stack margin, CPU idle time, DMA latency,

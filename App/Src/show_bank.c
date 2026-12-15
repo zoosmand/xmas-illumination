@@ -1,0 +1,194 @@
+/*
+ * Streaming classification of an immutable library bank, not a writer.
+ * Copyright (C) 2026 Dmitry Slobodchikov
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "show_bank.h"
+#include "show_image.h"
+#include "scenario_slot.h"
+#include <string.h>
+
+#define SHOW_BANK_MARKER_OFFSET (SHOW_IMAGE_CAPACITY + 256U)
+#define SHOW_BANK_CACHE_INDEX   1U
+
+_Static_assert(SHOW_BANK_SIZE == 2U * SHOW_IMAGE_CAPACITY, "two sectors per bank");
+_Static_assert(SHOW_BANK_CHUNK == 32U, "one full metadata header per chunk");
+
+/* The single candidate buffer is private. No fill API once validation starts. */
+static uint8_t candidate[SHOW_IMAGE_CAPACITY];
+static uint32_t lastScan;
+static uint32_t scan;
+static uint32_t startedMs;
+static uint32_t imageTicket;
+static uint32_t validationMs;
+static uint32_t imageCrc;
+static uint16_t received;
+static uint8_t header[SHOW_BANK_CHUNK];
+static uint8_t marker[4];
+static uint8_t expectedShow;
+static ShowBankSide_TypeDef expectedSide;
+static bool blankImage;
+static bool blankMetadata;
+static bool cleanPadding;
+
+/** @brief Decode one unaligned, little-endian metadata word. */
+static uint32_t showBank_Read32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8U) | ((uint32_t)p[2] << 16U)
+           | ((uint32_t)p[3] << 24U);
+}
+
+/** @brief Check at most one chunk of erased bytes. */
+static bool showBank_Blank(const uint8_t *p, size_t length)
+{
+    for (size_t i = 0; i < length; ++i) {
+        if (p[i] != 0xFFU) return false;
+    }
+    return true;
+}
+
+uint32_t ShowBank_Begin(uint8_t show, ShowBankSide_TypeDef side, uint32_t nowMs)
+{
+    if (scan != 0U || lastScan == UINT32_MAX || show == 0U || show > SHOW_BANK_SHOW_COUNT
+        || (side != SHOW_BANK_A && side != SHOW_BANK_B)) {
+        return 0U;
+    }
+    expectedShow = show;
+    expectedSide = side;
+    startedMs = nowMs;
+    received = 0U;
+    imageCrc = 0U;
+    blankImage = true;
+    blankMetadata = true;
+    cleanPadding = true;
+    /* Every byte must arrive again before any retained data can be used. */
+    scan = ++lastScan;
+    return scan;
+}
+
+void ShowBank_Cancel(uint32_t ticket)
+{
+    if (ticket != 0U && ticket == scan) {
+        if (imageTicket != 0U) {
+            /* This private binding is never used to start a VM. */
+            (void)ShowImage_Release(imageTicket);
+            imageTicket = 0U;
+        }
+        scan = 0U;
+    }
+}
+
+bool ShowBank_Feed(uint32_t ticket, size_t offset, const uint8_t *bytes,
+                   size_t length, uint32_t nowMs)
+{
+    if (ticket == 0U || ticket != scan) return false;
+    if (bytes == NULL || length != SHOW_BANK_CHUNK || offset != received
+        || received == SHOW_BANK_SIZE || nowMs - startedMs >= SHOW_BANK_TIMEOUT_MS) {
+        ShowBank_Cancel(ticket);
+        return false;
+    }
+    if (offset < SHOW_IMAGE_CAPACITY) {
+        memcpy(candidate + offset, bytes, length);
+        blankImage = blankImage && showBank_Blank(bytes, length);
+        imageCrc = ScenarioImage_ExtendCrc32(imageCrc, bytes, SHOW_BANK_CHUNK);
+    } else {
+        blankMetadata = blankMetadata && showBank_Blank(bytes, length);
+        if (offset == SHOW_IMAGE_CAPACITY) {
+            memcpy(header, bytes, sizeof(header));
+        } else {
+            if (offset == SHOW_BANK_MARKER_OFFSET) {
+                memcpy(marker, bytes, sizeof(marker));
+                bytes += sizeof(marker);
+                length -= sizeof(marker);
+            }
+            cleanPadding = cleanPadding && showBank_Blank(bytes, length);
+        }
+    }
+    received += SHOW_BANK_CHUNK;
+    return true;
+}
+
+/** @brief Require physical expectation, protected metadata and image to agree. */
+static bool showBank_HeaderValid(void)
+{
+    return cleanPadding && memcmp(header, "XBNK", 4U) == 0 && header[4] == 1U
+           && header[5] == expectedShow && header[6] == expectedSide && header[7] == 2U
+           && showBank_Read32(header + 12) == ~showBank_Read32(header + 8)
+           && memcmp(header + 16, candidate + 8, 2U) == 0
+           && header[18] == candidate[6] && header[19] == candidate[7]
+           && showBank_Read32(header + 20) == imageCrc && showBank_Blank(header + 24, 4U)
+           && showBank_Read32(header + 28) == ScenarioImage_CalculateCrc32(header, 28U);
+}
+
+/** @brief Distinguish exact DONE, a possible incomplete program, and other data. */
+static ShowBankState_TypeDef showBank_Marker(void)
+{
+    static const uint8_t done[] = {'D', 'O', 'N', 'E'};
+    for (size_t i = 0; i < sizeof(done); ++i) {
+        if ((marker[i] & done[i]) != done[i]) return SHOW_BANK_INVALID;
+    }
+    return memcmp(marker, done, sizeof(done)) == 0 ? SHOW_BANK_COMMITTED : SHOW_BANK_INCOMPLETE;
+}
+
+bool ShowBank_Process(uint32_t ticket, uint32_t nowMs, ShowBankRecord_TypeDef *record)
+{
+    if (record != NULL) *record = (ShowBankRecord_TypeDef){0};
+    if (ticket == 0U || ticket != scan) return true;
+    if (record == NULL || received != SHOW_BANK_SIZE || nowMs - startedMs >= SHOW_BANK_TIMEOUT_MS) {
+        ShowBank_Cancel(ticket);
+        return true;
+    }
+    ShowBankState_TypeDef state;
+    if (imageTicket == 0U) {
+        if (blankMetadata) {
+            state = blankImage ? SHOW_BANK_BLANK : SHOW_BANK_ORPHAN;
+        } else if (!showBank_HeaderValid()) {
+            state = SHOW_BANK_INVALID;
+        } else {
+            imageTicket = ShowImage_Begin(SHOW_BANK_CACHE_INDEX, candidate, sizeof(candidate), nowMs);
+            if (imageTicket != 0U) {
+                validationMs = nowMs;
+                return false;
+            }
+            state = SHOW_BANK_UNKNOWN;
+        }
+    } else if (nowMs - validationMs >= SHOW_IMAGE_TIMEOUT_MS) {
+        /* An expired validation is not evidence that the bank is corrupt. */
+        state = SHOW_BANK_UNKNOWN;
+    } else {
+        ShowImageResult_TypeDef result = ShowImage_Process(imageTicket, nowMs);
+        if (result == SHOW_IMAGE_PENDING) return false;
+        state = result == SHOW_IMAGE_READY ? showBank_Marker() : SHOW_BANK_INVALID;
+    }
+    record->show = expectedShow;
+    record->side = expectedSide;
+    record->state = state;
+    if (state == SHOW_BANK_COMMITTED || state == SHOW_BANK_INCOMPLETE) {
+        record->generation = showBank_Read32(header + 8);
+        record->imageCrc = imageCrc;
+    }
+    ShowBank_Cancel(ticket);
+    return true;
+}
+
+ShowBankChoice_TypeDef ShowBank_Select(uint8_t show, const ShowBankRecord_TypeDef *a,
+                                      const ShowBankRecord_TypeDef *b)
+{
+    if (show == 0U || show > SHOW_BANK_SHOW_COUNT || a == NULL || b == NULL
+        || a->show != show || b->show != show || a->side != SHOW_BANK_A || b->side != SHOW_BANK_B
+        || a->state < SHOW_BANK_BLANK || a->state > SHOW_BANK_COMMITTED
+        || b->state < SHOW_BANK_BLANK || b->state > SHOW_BANK_COMMITTED) {
+        return SHOW_BANK_UNRESOLVED;
+    }
+    if (a->state == SHOW_BANK_BLANK && b->state == SHOW_BANK_BLANK) return SHOW_BANK_EMPTY;
+    if (a->state != SHOW_BANK_COMMITTED) {
+        return b->state == SHOW_BANK_COMMITTED ? SHOW_BANK_SELECT_B : SHOW_BANK_NO_VALID;
+    }
+    if (b->state != SHOW_BANK_COMMITTED) return SHOW_BANK_SELECT_A;
+    switch (ScenarioSlot_Order(a->generation, b->generation)) {
+    case SCENARIO_SLOT_A: return SHOW_BANK_SELECT_A;
+    case SCENARIO_SLOT_B: return SHOW_BANK_SELECT_B;
+    case SCENARIO_SLOT_AMBIGUOUS_A: return SHOW_BANK_AMBIGUOUS_A;
+    default: return SHOW_BANK_UNRESOLVED;
+    }
+}

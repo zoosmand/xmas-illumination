@@ -48,7 +48,7 @@ The outer bank must protect all 4,096 bytes including the stored CRC and
 padding. CRC is not authentication.
 
 The image has no validity or commit marker. Only the separately specified
-outer metadata can bind a show ID, bank, generation and committed state.
+[outer metadata](show-bank-format.md) can bind a show ID, bank, generation and committed state.
 A valid image alone never authorizes playback from a bank or a write.
 
 ### Directory and programs
@@ -160,7 +160,7 @@ interrupt latency and DMA timing remain unmeasured for this path.
 `invalid_vectors()` without importing any project codecs. Run with
 `python3 -B Tests/test_show_image_v2_vectors.py` or `make test`. It checks
 fixture integrity. `Tests/test_show_image_v2_tools.py` checks the host codecs.
-`Tests/check_show_image.py` and `Tests/test_show_image.c` compare all 40
+`Tests/check_show_image.py` and `Tests/test_show_image.c` compare all 42
 fixtures, the six-example bundle and additional boundary cases against the
 host verdict, including loops and operands spanning validation passes.
 

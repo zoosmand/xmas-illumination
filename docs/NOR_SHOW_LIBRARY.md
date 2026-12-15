@@ -47,7 +47,8 @@ replaceable shows. Remove the 512-byte ceiling for the new shows from the
 start. Revisit the count only after measuring the integrated REST build.
 Do not require REST to use this library.
 
-**Proposed sizing:** allow 4,096 bytes per library image, including its
+**Proposed sizing:** the [v2 image specification](show-image-v2.md) allows
+4,096 bytes per library image, including its
 header and directory. This is a working budget, not a finalized format.
 Use a new image version with explicit little-endian lengths, bounded offsets,
 CRC and 1–16 entries. Retain the current instruction set and exact 20-pixel
@@ -89,6 +90,38 @@ states. Erase and verify the inactive **metadata sector first** to invalidate
 the previous marker before touching its image sector. Never accept a stale
 DONE over new bytes. Stop on any uncertain result; do not assume one erased
 sector means the bank is blank.
+
+### Gates for the future bank record and writer
+
+One aligned sector per image lets the host, cache and NOR use the same
+4,096 bytes without splitting an image around metadata. This is worth the
+extra 64 KiB and second erase versus the 3,584-byte alternative for now.
+Keep the second sector exclusive to its bank, not a shared settings store.
+
+Specify interrupted states and their recovery **with** the bank record
+before enabling writes. Never classify a bank from its image alone:
+
+| Observed state | Required behavior |
+|---|---|
+| Entire bank FF | Blank, not playable; still require an explicit transaction |
+| Metadata erased, image intact, partially erased or partially programmed | Uncommitted; preserve both sectors, retain the valid peer, inhibit replacement |
+| Complete record except missing or torn DONE | Uncommitted; do not complete DONE in place |
+| Partially erased or malformed metadata, wrong ID, or inconsistent CRC | Reject invalid record; stop for independent classification |
+| Two valid records | Apply generation ordering within the show; inhibit writes on ambiguity |
+
+No invalid state grants erase permission. A future discard procedure needs
+proven ownership in an approved map, a validated retained bank, an exact
+durable 8 KiB backup of the affected bank, independent recheck and a separate
+operator decision. Missing metadata alone does not establish provenance.
+If no valid peer survives, do not auto-provision. Interrupt the host model
+during each erase, program and commit, including a stale marker surviving a
+partial metadata erase. Never let a damaged bank displace a valid peer.
+
+For the fitted FV part require **at most eight page-program operations per
+256-byte page per erase cycle**, including metadata and commit pages. Use
+disjoint aligned 32-byte image chunks, not arbitrary serial fragment sizes.
+Never replay an uncertain program. This is the [qualified project envelope](nor-writer.md),
+not a manufacturer retention guarantee. A change requires new qualification.
 
 ## Selection without writes
 

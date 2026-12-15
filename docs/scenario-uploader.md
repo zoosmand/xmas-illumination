@@ -5,6 +5,64 @@ The normal uploader never discards torn NOR records. The separate
 profile, explicit inactive slot, fresh raw backup and independent digest.
 `--authorize-write` does not authorize recovery.
 
+## RET6: replace a scenario image
+
+The installed #137 recovery firmware supports **ordinary replacement**.
+Use this uploader, not the repair client. No MCU reflash is needed. The
+default read-only build cannot upload. Use Python 3.10+ from the repository
+root and the [3.3 V USART1 connection](../README.md#ret6-serial-control).
+Close other serial clients and wait until playback has started.
+
+First compile locally. This example packs two scenarios into one 512-byte
+image (193 bytes used). Use a new directory outside the repository:
+
+```sh
+SHOW=$(mktemp -d "$HOME/ret6-show.XXXXXX")
+echo "$SHOW"
+python3 tools/scenario_compiler.py --pixels 20 -o "$SHOW/show.bin" \
+    scenarios/red-green-blue.asm scenarios/rainbow-flow.asm
+```
+
+For Slow Smooth Mist use just `scenarios/mist.asm` instead of both source
+paths. It uses 510 of 512 bytes. Keep your sources and compiled images.
+**An upload replaces the entire active show, not one entry.** A and B are
+redundant storage slots, not a playlist. `next` cycles entries in one image.
+
+Check the device first (replace the example port as needed):
+
+```sh
+PORT=/dev/cu.usbserial-0001
+python3 tools/scenario_uploader.py --port "$PORT" info
+python3 tools/scenario_uploader.py --port "$PORT" status
+```
+
+Require update capability (flags bit 0; normally 7 on the #137 board), idle
+state 0 and no errors. Stop if anything is unexpected. The next command
+**erases and programs the inactive NOR sector** after saving the active
+logical image. It does not back up the old inactive sector. Preserve that
+sector separately first if needed. Only run for a specifically authorized
+replacement, with a new backup path on durable storage:
+
+```sh
+python3 tools/scenario_uploader.py --port "$PORT" upload "$SHOW/show.bin" \
+    --backup "$SHOW/before.bin" --pixels 20 --authorize-write
+```
+
+Expect a black transition and `upload verified` after readback. Keep the
+backup. For a second check, read the active image into a new file and compare:
+
+```sh
+python3 tools/scenario_uploader.py --port "$PORT" read "$SHOW/after.bin"
+cmp "$SHOW/show.bin" "$SHOW/after.bin"
+```
+
+Once playback is running, use `python3 tools/scenario_uploader.py --port "$PORT" next`
+to switch between the two examples. Wait for each transition to finish.
+If an upload times out or fails, preserve the files and inspect `status`.
+Do not repeat a write or clear an uncertain transaction automatically.
+A later authorized upload of `before.bin` restores the previous **show** as
+a new generation, not the original physical sector layout.
+
 ## Status and safety boundary
 
 `tools/scenario_uploader.py` is the dependency-free version-1 XMUP host client.

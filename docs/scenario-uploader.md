@@ -8,8 +8,11 @@ profile, explicit inactive slot, fresh raw backup and independent digest.
 ## RET6: replace a scenario image
 
 The installed #137 recovery firmware supports **ordinary replacement**.
-Use this uploader, not the repair client. No MCU reflash is needed. The
-default read-only build cannot upload. Use Python 3.10+ from the repository
+Use this uploader, not the repair client. No MCU reflash is needed.
+Use **v1 only** (the compiler default). The 4 KiB v2 format is for offline
+tools; the uploader rejects it before opening the port. Never truncate a
+v2 file to make it fit. The default read-only build cannot upload.
+Use Python 3.10+ from the repository
 root and the [3.3 V USART1 connection](../README.md#ret6-serial-control).
 Close other serial clients and wait until playback has started.
 

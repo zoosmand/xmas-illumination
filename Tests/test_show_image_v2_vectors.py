@@ -8,6 +8,7 @@ import zlib
 
 # Packed length, CRC and full-file SHA-256 from a separate bitwise CRC calculation.
 REFERENCE = {
+    'control': (58, 0x64584885, '6c196280300130e900a02cc7c812ca949bc655bd859405af1a345200dc85b586'),
     'minimum': (21, 0xF83EC7F4, '2fee441c7fd3c6fddfd3c035083046b927fd1e4d3cad0ed428c7321cf256eab5'),
     'mixed': (40, 0xF79FE704, '3ac019bcd9c7f6dffb8a21378d61a92fb4df43e6cd7c65f80c89da487a1c3307'),
     'sixteen': (96, 0x3354956B, '070786d65fc3140e91d0c8353fc81088ccaf7321451534140bd19e8e3c509586'),
@@ -41,6 +42,9 @@ def _fixture(*entries: bytes) -> bytes:
 
 def valid_vectors() -> dict[str, bytes]:
     return {
+        # Carry four open loops across both the instruction and byte budgets.
+        'control': _fixture(bytes.fromhex('07 00 07 01 07 02 07 FF 09 00 06 00 06 01 09 FF')
+                            + b'\x01' * 17 + bytes.fromhex('08 08 08 08 00')),
         'minimum': _fixture(b'\x00'),
         'mixed': _fixture(bytes.fromhex('02 12 34 56 04 05 34 12 00'),
                           bytes.fromhex('03 13 01 02 03 04 00')),
@@ -60,6 +64,11 @@ def invalid_vectors() -> dict[str, bytes]:
         'dirty-tail': mixed[:-1] + b'\x00',
         'oversized-length': mixed[:8] + b'\x01\x10' + mixed[10:],
         'too-many-entries': _fixture(*([b'\x00'] * 17)),
+        'below-minimum': _fixture(b'', b'\x00'),
+        'unmatched-loop-end': _fixture(b'\x08\x00'),
+        'end-in-loop': _fixture(b'\x07\x01\x00'),
+        'unknown-middle': _fixture(b'\x01\x0a\x00'),
+        'truncated-at-capacity': _fixture(b'\x01' * 4074 + b'\x05\x00'),
         'early-end': _fixture(b'\x00\x00'),
         'missing-end': _fixture(b'\x01'),
         'truncated-wait': _fixture(b'\x05\x00', b'\x00'),
@@ -71,6 +80,7 @@ def invalid_vectors() -> dict[str, bytes]:
         ('magic', 0, b'Y'), ('version', 4, b'\x01'), ('instruction', 5, b'\x02'),
         ('zero-count', 6, b'\x00'), ('pixels', 7, b'\x10'), ('stride', 10, b'\x05'),
         ('v1-marker', 11, b'\xa5'), ('inside-directory', 16, b'\x17'),
+        ('offset-past-end', 20, b'\x29'),
         ('zero-length', 18, b'\x00'), ('overlap', 20, b'\x20'), ('gap', 20, b'\x22'),
         ('overflow', 22, b'\xff\xff'), ('unclaimed-end', 22, b'\x06'),
         ('pixel-index', 34, b'\x14'),

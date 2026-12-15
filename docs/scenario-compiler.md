@@ -1,8 +1,8 @@
 # Scenario compiler
 
 `tools/scenario_compiler.py` compiles instruction-set version-1 source files
-into one deterministic 512-byte EEPROM image. It requires Python 3.10 or later,
-uses only the standard library, and does not access hardware.
+into a 512-byte v1 image (default) or a 4,096-byte v2 library show. It uses
+Python 3.10+ and the standard library only, without hardware access.
 
 ## Usage
 
@@ -16,13 +16,39 @@ The output is the inner image, not a complete NOR slot.
 python3 tools/scenario_compiler.py \
     --pixels 20 \
     --output build/scenarios.bin \
-    scenarios/red.asm scenarios/green.asm
+    scenarios/red-green-blue.asm scenarios/rainbow-flow.asm
 ```
 
-On success, the compiler reports each bytecode size, total EEPROM utilization,
-and the complete image SHA-256. The output is always exactly 512 bytes and uses
+On success, the compiler reports each bytecode size, packed utilization,
+and the complete image SHA-256. Both formats use
 `0xFF` after `imageLength`. On failure, it prints a source path and line number
 and does not create the requested output file.
+
+## Build a v2 show offline
+
+Use `--format v2` explicitly. The [v2 image](show-image-v2.md) requires exactly
+20 pixels and still uses instruction set v1. The default `--format v1` never
+upgrades an oversized image. **Only v1 works with the current uploader and
+installed firmware.** These commands create local files only. Use a fresh
+output directory for disassembly.
+
+```sh
+mkdir -p build
+python3 tools/scenario_compiler.py --format v2 --pixels 20 \
+    -o build/christmas-show.bin scenarios/mist.asm scenarios/christmas-lights.asm \
+    scenarios/rainbow-breathe.asm scenarios/rainbow-flow.asm \
+    scenarios/red-green-blue.asm scenarios/snowfall.asm
+python3 tools/scenario_disassembler.py build/christmas-show.bin -o build/show-sources
+python3 tools/scenario_compiler.py --format v2 --pixels 20 \
+    -o build/rebuilt.bin build/show-sources/scenario-*.asm
+cmp build/christmas-show.bin build/rebuilt.bin
+```
+
+The six entries use 1,040 of 4,096 bytes with 3,056 free. The header and
+directory use 40 bytes. A single entry can use 4,076 bytes including END.
+The [disassembler](scenario-disassembler.md) checks the entire file before
+export, even when printing just one entry. Keep original sources outside
+`build/`; `make clean` removes generated files.
 
 ## Source syntax
 
@@ -51,12 +77,12 @@ END
 
 A ready-to-compile single-scenario example is available at
 [`scenarios/red-green-blue.asm`](../scenarios/red-green-blue.asm). It cycles all
-16 pixels through dim red, green, and blue at one-second intervals.
+configured pixels through dim red, green, and blue at one-second intervals.
 
 The supported mnemonics and argument semantics are authoritative in
 [`instruction-set.md`](instruction-set.md). The compiler enforces the four-level
 loop limit, target pixel range, fixed instruction lengths, 16-scenario limit,
-and 512-byte EEPROM capacity.
+and selected storage capacity before packing directory offsets.
 
 ## Testing
 

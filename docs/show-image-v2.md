@@ -1,10 +1,11 @@
 # RET6 library show image v2 (#147)
 
-**Format specification for review.** This is the portable image inside a
+**Offline host format.** This is the portable image inside a
 [show library](NOR_SHOW_LIBRARY.md) bank, not a NOR record, wire message or
-firmware upgrade. The installed controller, compiler and uploader still use
-[v1](eeprom-image-format.md). Never send v2 through legacy STAGE. The v1 boot
-pair, its loader, and `XNOR` have no new interpretation.
+firmware upgrade. The [compiler](scenario-compiler.md#build-a-v2-show-offline) and
+[disassembler](scenario-disassembler.md) support v2 offline. The installed
+controller and uploader still require [v1](eeprom-image-format.md). Never send
+v2 through legacy STAGE. The v1 boot pair, its loader, and `XNOR` have no new interpretation.
 
 ## Byte layout
 
@@ -74,8 +75,8 @@ those not selected and instructions after infinite loops. Preserve the VM's
   transport/file size. Reject unknown combinations. A v2 image with `L=512`
   remains a 4 KiB file. A v1 file padded to 4 KiB is not v2. Never fall back
   to a different decoder on validation failure.
-- Keep existing v1 outputs byte-identical by default. Future compilation of
-  v2 requires an explicit format choice. Validate count, pixels and packed
+- Keep existing v1 outputs byte-identical by default. Compilation of
+  v2 requires an explicit `--format v2`. Validate count, pixels and packed
   size before emission. Reject oversize input, never truncate or split it.
   Rebuild from source to change storage version; do not patch header bytes.
 - The first v2 tools target exactly 20 pixels. Disassembly must preserve entry
@@ -121,9 +122,12 @@ The existing 16 extra SPI passes per tick are not a guaranteed byte rate.
 `Tests/test_show_image_v2_vectors.py` supplies `valid_vectors()` and
 `invalid_vectors()` without importing any project codecs. Run with
 `python3 -B Tests/test_show_image_v2_vectors.py` or `make test`. It checks
-fixture integrity, not a production v2 decoder. Future host and firmware tests
-must accept every positive and reject every negative. CRCs below are numeric
-values, not their serialized order. Append FF through byte 4,095 to each
+fixture integrity. `Tests/test_show_image_v2_tools.py` checks the host codecs.
+The future C validator must match the host verdict on every fixture, both
+in whole-file tests and under the cooperative limits above. Exercise CRC,
+operand and loop boundaries across yields; check counters on each pass.
+
+CRCs below are numeric values, not their serialized order. Append FF through byte 4,095 to each
 short example.
 
 Minimum (one END, `L=21`, CRC `F83EC7F4`):
@@ -144,11 +148,17 @@ second SET_PIXEL at index 19, SHOW, END. The second offset is 33 decimal.
 
 | Other positive vectors | `L` | CRC-32 |
 |---|---:|---|
+| Four nested loops across validation yields | 58 | `64584885` |
 | 16 independent END entries | 96 | `3354956B` |
 | 491 CLEARs then END | 512 | `40203360` |
 | 492 CLEARs then END | 513 | `24FDA821` |
 | 4,074 CLEARs then END | 4,095 | `93E72334` |
 | 4,075 CLEARs then END | 4,096 | `634E09B3` |
+
+The control vector uses LOOP counts 0, 1, 2 and 255, BRIGHTNESS 0, SHIFT 0,
+SHIFT 1, BRIGHTNESS 255, 17 CLEARs, four END_LOOPs and END. Its open loops
+span both validation budgets. Validate the bytes; do not execute the infinite
+outer loop to completion.
 
 Negative cases include physical length 4,095/4,097, declared length 4,097,
 CRC mismatch, non-FF padding, unsupported fields, invalid directory ranges,

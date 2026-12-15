@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile instruction-set v1 scenario sources into a 512-byte EEPROM image."""
+"""Compile instruction-set v1 sources into a v1 image or a v2 library show."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ import sys
 import tempfile
 from typing import Iterable, Sequence
 
-CAPACITY = 512
+CAPACITY = 512  # Legacy v1 image, including the RET6 boot pair.
+V2_CAPACITY = 4096
+V2_PIXELS = 20
 HEADER_SIZE = 16
 ENTRY_SIZE = 4
 MAX_SCENARIOS = 16
@@ -23,6 +25,7 @@ MAX_PIXELS = 32
 MAX_LOOP_DEPTH = 4
 MAGIC = b"XMAS"
 STORAGE_VERSION = 1
+V2_STORAGE_VERSION = 2
 INSTRUCTION_VERSION = 1
 VALID_MARKER = 0xA5
 INTEGER_PATTERN = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)\Z", re.ASCII)
@@ -136,14 +139,30 @@ def compile_scenario(text: str, pixels: int, source: str = "<memory>") -> bytes:
     return bytes(output)
 
 
-def build_image(scenarios: Sequence[bytes], pixels: int) -> bytes:
-    """Build and pad one storage-format v1 image."""
+def build_image(scenarios: Sequence[bytes], pixels: int, *,
+                storage_version: int = STORAGE_VERSION) -> bytes:
+    """Pack already compiled programs. Never upgrade an oversized v1 implicitly."""
+    if storage_version == STORAGE_VERSION:
+        capacity, marker = CAPACITY, VALID_MARKER
+    elif storage_version == V2_STORAGE_VERSION:
+        if pixels != V2_PIXELS:
+            raise CompileError(f"v2 requires exactly {V2_PIXELS} pixels")
+        capacity, marker = V2_CAPACITY, 0  # Reserved; commit is external.
+    else:
+        raise CompileError(f"unsupported storage version {storage_version}")
     if not 1 <= len(scenarios) <= MAX_SCENARIOS:
         raise CompileError(f"scenario count must be 1..{MAX_SCENARIOS}")
     if not 1 <= pixels <= MAX_PIXELS:
         raise CompileError(f"target pixel count must be 1..{MAX_PIXELS}")
 
     directory_end = HEADER_SIZE + len(scenarios) * ENTRY_SIZE
+    # Check before packing any u16, including for very large source files.
+    image_length = directory_end + sum(map(len, scenarios))
+    if image_length > capacity:
+        raise CompileError(
+            f"image requires {image_length} bytes, exceeds {capacity} by "
+            f"{image_length - capacity}"
+        )
     offset = directory_end
     directory = bytearray()
     for index, scenario in enumerate(scenarios):
@@ -151,28 +170,24 @@ def build_image(scenarios: Sequence[bytes], pixels: int) -> bytes:
             raise CompileError(f"scenario {index} is empty")
         directory.extend(struct.pack("<HH", offset, len(scenario)))
         offset += len(scenario)
-    image_length = offset
-    if image_length > CAPACITY:
-        raise CompileError(
-            f"image requires {image_length} bytes, exceeds {CAPACITY} by "
-            f"{image_length - CAPACITY}"
-        )
 
     header_without_crc = bytearray(MAGIC)
-    header_without_crc.extend((STORAGE_VERSION, INSTRUCTION_VERSION,
+    header_without_crc.extend((storage_version, INSTRUCTION_VERSION,
                                len(scenarios), pixels))
     header_without_crc.extend(struct.pack("<H", image_length))
-    header_without_crc.extend((ENTRY_SIZE, VALID_MARKER))
+    header_without_crc.extend((ENTRY_SIZE, marker))
     body = bytes(directory) + b"".join(scenarios)
     crc = binascii.crc32(bytes(header_without_crc) + body) & 0xFFFFFFFF
     image = bytes(header_without_crc) + struct.pack("<I", crc) + body
-    return image + bytes((0xFF,)) * (CAPACITY - len(image))
+    return image.ljust(capacity, b"\xff")
 
 
-def compile_files(paths: Sequence[Path], pixels: int) -> tuple[bytes, list[int]]:
+def compile_files(paths: Sequence[Path], pixels: int, *,
+                  storage_version: int = STORAGE_VERSION) -> tuple[bytes, list[int]]:
     scenarios = [compile_scenario(path.read_text(encoding="utf-8-sig"), pixels,
                                   str(path)) for path in paths]
-    return build_image(scenarios, pixels), [len(scenario) for scenario in scenarios]
+    image = build_image(scenarios, pixels, storage_version=storage_version)
+    return image, [len(scenario) for scenario in scenarios]
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -181,13 +196,17 @@ def main(argv: Iterable[str] | None = None) -> int:
                         help="scenario source files in directory order")
     parser.add_argument("--pixels", required=True, type=int,
                         help="target physical pixel count (20 for RET6, 16 for v0.0.1)")
+    versions = {"v1": STORAGE_VERSION, "v2": V2_STORAGE_VERSION}
+    parser.add_argument("--format", choices=versions, default="v1",
+                        help="v1: 512 bytes (default); v2: offline 4096-byte, 20-pixel show")
     parser.add_argument("-o", "--output", required=True, type=Path,
-                        help="512-byte output image")
+                        help="output image")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     temporary_name: str | None = None
     try:
-        image, sizes = compile_files(args.scenarios, args.pixels)
+        image, sizes = compile_files(args.scenarios, args.pixels,
+                                     storage_version=versions[args.format])
         with tempfile.NamedTemporaryFile(
             mode="wb", dir=args.output.parent, prefix=args.output.name + ".",
             delete=False,
@@ -207,7 +226,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     used = int.from_bytes(image[8:10], "little")
     for index, (path, size) in enumerate(zip(args.scenarios, sizes)):
         print(f"scenario {index}: {path}: {size} bytes")
-    print(f"image: {used}/{CAPACITY} bytes used, {CAPACITY - used} bytes free")
+    print(f"image: {used}/{len(image)} bytes used, {len(image) - used} bytes free")
     print(f"sha256: {hashlib.sha256(image).hexdigest()}")
     return 0
 

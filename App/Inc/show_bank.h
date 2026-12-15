@@ -36,6 +36,8 @@ typedef enum {
  * @param state Result of an independent scan.
  * @param generation Valid only for committed and incomplete records.
  * @param imageCrc Full-sector CRC for the same two states.
+ * @param length Validated packed image length in bytes for those states.
+ * @param count Validated entry count for those states.
  */
 typedef struct {
     uint8_t show;
@@ -43,6 +45,8 @@ typedef struct {
     ShowBankState_TypeDef state;
     uint32_t generation;
     uint32_t imageCrc;
+    uint16_t length;
+    uint8_t count;
 } ShowBankRecord_TypeDef;
 
 typedef enum {

@@ -87,16 +87,16 @@ firmware profile. The single cooperative owner must:
    record. Call `ShowBank_Cancel` on read failure, owner loss or abandonment.
 3. After the last chunk, call `ShowBank_Process` once per pass until terminal.
    Supply an output record on every call. Pending calls clear it to UNKNOWN.
-   A plausible header binds the private bytes to `ShowImage` position 1;
+   A plausible header binds the private bytes to the nonplaying `ShowImage` position;
    the inner validator advances by at most one bounded phase per pass. The
    15 s overall and 4 s inner deadlines are wrap-safe software bounds, not
    measured timings. The owner must keep servicing or cancel outstanding work.
-4. Store the summary only. Completion releases the private inner binding;
-   neither its ticket nor writable cache bytes are exported. The next scan
-   can overwrite the candidate. A later selection service must re-read and
-   revalidate the winner against a stable pair, retain immutable ownership
-   through playback and perform the stopped-black transition before VM start.
-   Reuse this workspace in that design, not a third 4 KiB buffer.
+4. Ordinary `ShowBank_Process` releases the private binding. Store the summary
+   only; neither its ticket nor writable cache bytes are exported. Lost
+   validator ownership is UNKNOWN, not a failed media check. Only the
+   [playback owner](NOR_SHOW_LIBRARY.md#portable-playback-model-157) can
+   retain the validated winner reread via the private preparation path.
+   A prepared image excludes further scans until acquired or discarded.
 
 ## Replacement and recovery boundaries
 

@@ -44,9 +44,10 @@ uncertain erase or confirmation.
 | Partial erase (possibly still marked DONE), incomplete header or payload, invalid CRC, unexpected bytes or ambiguous selection | Stop. Preserve evidence and escalate for a separately reviewed, explicitly authorized offline recovery procedure. |
 
 A backup does not establish that unknown data belongs to this format. Widening
-eligibility would also invalidate the lossless encoding below. The installed
-provisioning firmware has no recovery command. Do not deliberately interrupt
-a board on the assumption that this procedure will restore it.
+eligibility would also invalidate the lossless encoding below. The #137 board now runs the
+recovery profile, but only boot, playback and read-only communication have
+been checked on hardware. See the [qualification and restoration plan](nor-recovery-qualification.md)
+before proposing any interruption. Recovery does not restore the discarded slot.
 
 ## Host workflow
 

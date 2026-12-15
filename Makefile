@@ -77,7 +77,8 @@ OBJECTS := $(C_OBJECTS) $(ASM_OBJECTS)
 CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
 NOR_UPDATE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(NOR_UPDATE_SOURCES))
 WRITER_OBJECT := $(BUILD_DIR)/App/Src/nor_writer.o
-DEPFILES := $(sort $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d) $(NOR_UPDATE_OBJECTS:.o=.d))
+SHOW_OBJECT := $(BUILD_DIR)/App/Src/show_image.o
+DEPFILES := $(sort $(SHOW_OBJECT:.o=.d) $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d) $(NOR_UPDATE_OBJECTS:.o=.d))
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
 HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
@@ -114,9 +115,13 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_xmup_control \
 	$(HOST_TEST_DIR)/test_ws2812_encoder
 
-.PHONY: all clean size test check-firmware check-core check-writer
+.PHONY: all clean size test check-firmware check-core check-writer check-show
 
-all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer
+all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer check-show
+
+# ARM compile only. No library cache or v2 code in the four firmware profiles.
+check-show: $(SHOW_OBJECT)
+$(SHOW_OBJECT): Makefile
 
 # Compile the portable mutation driver for ARM, never link it into the read-only ELF.
 check-writer: $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)
@@ -150,11 +155,18 @@ $(BUILD_DIR)/%.o: %.s
 size: $(BUILD_DIR)/$(TARGET).elf
 	$(SIZE) $<
 
-test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR)
+# The test includes show_image.c to inspect the private validation cursors.
+$(HOST_TEST_DIR)/test_show_image: Tests/test_show_image.c App/Src/show_image.c \
+        App/Src/scenario_vm.c App/Src/scenario_image.c App/Src/framebuffer.c $(wildcard App/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter-out App/Src/show_image.c,$(filter %.c,$^)) -o $@
+
+test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR) $(HOST_TEST_DIR)/test_show_image
 	@set -e; for test_binary in $(HOST_TESTS); do \
 		echo "Running $$test_binary"; \
 		$$test_binary; \
 	done
+	$(PYTHON) Tests/check_show_image.py $(HOST_TEST_DIR)/test_show_image
 	@echo "Running Tests/test_show_image_v2_vectors.py"
 	$(PYTHON) Tests/test_show_image_v2_vectors.py
 	@echo "Running Tests/test_show_image_v2_tools.py"

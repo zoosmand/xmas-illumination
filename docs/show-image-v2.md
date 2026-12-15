@@ -1,6 +1,6 @@
 # RET6 library show image v2 (#147)
 
-**Offline host format.** This is the portable image inside a
+**Offline host tools and portable C validation only.** This is the image inside a
 [show library](NOR_SHOW_LIBRARY.md) bank, not a NOR record, wire message or
 firmware upgrade. The [compiler](scenario-compiler.md#build-a-v2-show-offline) and
 [disassembler](scenario-disassembler.md) support v2 offline. The installed
@@ -106,9 +106,8 @@ Retain the phase, CRC, byte/entry cursors, expected offset, current entry end,
 loop depth and owner identity across yields. Do not reset loop depth at a
 chunk boundary. Invalidate the context on cancellation, timeout, cache reuse
 or ownership change. Publication requires all phases to succeed for the same
-bytes. The current synchronous `ScenarioVm_Start` bytecode validation is not
-a bounded v2 startup path. Design a validated immutable handoff or a resumable
-start, including NEXT and restart; do not add an unchecked raw-byte bypass.
+bytes. The synchronous `ScenarioVm_Start` bytecode validation remains a v1
+path. Do not call it on large programs or add an unchecked raw-byte bypass.
 
 These are work limits, not timing measurements. Before target acceptance,
 measure worst-case cycles and IRQ masking under USART and SPI load, RX queue
@@ -117,15 +116,53 @@ within 30 µs; this is an interrupt deadline, not a whole-task time slice.
 Include SPI command overhead, metadata reads and validation in deadlines.
 The existing 16 extra SPI passes per tick are not a guaranteed byte rate.
 
+## Portable integration (#151)
+
+`make check-show` ARM-compiles [ShowImage](../App/Inc/show_image.h) separately.
+No current firmware profile links it. The module checks **inner image bytes**,
+not bank provenance, selection, authorization or outer commit state. Those
+remain the responsibility of the future library owner. Nothing here changes
+boot, `next`, XMUP or the physical strip.
+
+1. The single application owner supplies a fully populated, dedicated, static
+   4 KiB cache to `ShowImage_Begin` with position 0 or 1. Treat the entire
+   buffer as immutable from then until release: no DMA writes, aliases or
+   refills. The two positions hold private validation state, not the image
+   bytes. A zero ticket means refusal; tickets are local and never wrap.
+2. Advance only the current candidate with `ShowImage_Process(ticket, nowMs)`
+   once per application pass. Continue servicing playback and communications.
+   Validation expires at 4,000 ms from binding using unsigned tick subtraction;
+   this is a software limit, not a measured latency. Ready bindings do not
+   expire. A failed or expired ticket remains unusable until released.
+3. Only after a ready verdict, bank verification, player stop and the normal
+   black transition may the owner call `ShowImage_StartVm(ticket, index, vm)`.
+   The checked entry boundaries are private. Start, restart and switching
+   reuse them without reading a new directory or walking the program again.
+   A busy transport or running VM blocks the handoff. Keep the VM object
+   alive and exclusively owned until stopped and detached. A successful switch
+   of the same VM detaches its prior binding, not the prior cache itself.
+4. Use `ShowImage_Release` on cancellation, failure or retirement. Release
+   fails while the bound VM is not stopped. Confirm release **before**
+   reassigning storage; stale tickets cannot act on a new binding. A failed
+   candidate never takes ownership of playback. The API does not detect
+   unauthorized in-place writes to a caller's immutable buffer.
+
+`make test` feeds the host verdicts to a whole-buffer C test oracle and the
+cooperative implementation. The oracle uses the existing synchronous v1
+instruction checker; it is not linked into firmware. Tests inspect private
+cursors to verify work limits, interrupt validation at each phase, exercise
+wraparound, and play a 4,076-byte program into a fake transport. Target stack,
+interrupt latency and DMA timing remain unmeasured for this path.
+
 ## Independent reference vectors
 
 `Tests/test_show_image_v2_vectors.py` supplies `valid_vectors()` and
 `invalid_vectors()` without importing any project codecs. Run with
 `python3 -B Tests/test_show_image_v2_vectors.py` or `make test`. It checks
 fixture integrity. `Tests/test_show_image_v2_tools.py` checks the host codecs.
-The future C validator must match the host verdict on every fixture, both
-in whole-file tests and under the cooperative limits above. Exercise CRC,
-operand and loop boundaries across yields; check counters on each pass.
+`Tests/check_show_image.py` and `Tests/test_show_image.c` compare all 40
+fixtures, the six-example bundle and additional boundary cases against the
+host verdict, including loops and operands spanning validation passes.
 
 CRCs below are numeric values, not their serialized order. Append FF through byte 4,095 to each
 short example.

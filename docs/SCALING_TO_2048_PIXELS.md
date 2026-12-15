@@ -135,7 +135,9 @@ validation and its original instruction decoding intact. Reject mismatches
 before staging, committing or playing. A 20-pixel image is not a 512-pixel
 image merely because the source uses `FILL`.
 
-Design v2 separately: distinguish exact-length scenes from length-independent
+The [4 KiB library image v2](show-image-v2.md) still uses exact 20-pixel
+instruction set v1. Design scalable instructions separately: distinguish
+exact-length scenes from length-independent
 ones, use 16-bit addressing and define endpoint rounding (including `N = 1`).
 Specify bounded image sizes, cache needs and migration before changing the
 compiler, disassembler, VM, uploader, [XMUP](upload-protocol.md) or
@@ -179,7 +181,7 @@ Use separate issues and reviewed PRs from synchronized `dev` for each step.
 3. **Configuration and power.** Test grow/shrink, invalid settings, interrupted
    saves, incompatible images, limiter rounding and worst-case white frames
    offline. Review electrical limits before connecting longer chains.
-4. **VM and tools.** Round-trip v1 fixtures unchanged. Test v2 validation,
+4. **VM and tools.** Round-trip v1 fixtures unchanged. Test scalable instruction validation,
    malformed ranges, bounded rendering, backup and recovery before migration.
 5. **Effects and qualification.** Compare spatial output and animation duration
    across lengths. On authorized hardware measure first/last pixel behavior,

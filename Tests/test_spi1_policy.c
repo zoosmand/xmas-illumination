@@ -10,6 +10,10 @@
 #include "nor_spi1.h"
 #include "nor_upload.h"
 
+/* Inspect the grant immediately after abort, before automatic SPI reinit
+ * independently clears it. Keep this visibility local to the policy test. */
+#include "../Core/Src/nor_spi1.c"
+
 struct TestSpi testSpi;
 struct TestGpio testGpio;
 struct TestRcc testRcc;
@@ -55,7 +59,7 @@ static void test_Frame(uint8_t op, uint32_t address, uint8_t length, const char 
 
 #ifdef NOR_REPAIR_PROFILE
 /** @brief Delay TXE and complete exactly one authorized WREN. */
-static void test_Enable(uint8_t sr1)
+static void test_WriteEnable(void)
 {
     W25Q64Frame_TypeDef enable = {{6}, 1};
     SPI1->SR = 0;
@@ -64,11 +68,65 @@ static void test_Enable(uint8_t sr1)
     assert(NorSpi1_UpdateTransfer(&enable) == W25Q64_PENDING && SPI1->DR == 6);
     SPI1->SR |= SPI_SR_RXNE;
     assert(NorSpi1_UpdateTransfer(&enable) == W25Q64_DONE);
+}
+
+/** @brief Supply a complete SR1 response, including after a transport reset. */
+static void test_Status(uint8_t sr1)
+{
+    SPI1->SR = SPI_SR_TXE | SPI_SR_RXNE;
     W25Q64Frame_TypeDef status = {{5, 0xFF}, 2};
     assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
     assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
     SPI1->DR = sr1;
     assert(NorSpi1_UpdateTransfer(&status) == W25Q64_DONE);
+}
+
+static void test_Enable(uint8_t sr1)
+{
+    test_WriteEnable();
+    test_Status(sr1);
+}
+
+/** @brief Even a valid boot status read cannot borrow a live repair session. */
+static void test_RejectBootRead(void)
+{
+    W25Q64Frame_TypeDef status = {{5, 0xFF}, 2};
+    SPI1->SR = SPI_SR_TXE;
+    SPI1->DR = 0x100;
+    assert(NorSpi1_Transfer(&status) == W25Q64_IO_ERROR);
+    assert(SPI1->DR == 0x100 && GPIOA->BSRR == (1U << 4));
+}
+
+/** @brief Revoke a read mid-frame without relying on mutation-specific guards. */
+static void test_StopRead(NorUploadPhase_TypeDef blocked)
+{
+    W25Q64Frame_TypeDef status = {{5, 0xFF}, 2};
+    SPI1->SR = SPI_SR_TXE;
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
+    assert(SPI1->DR == 5 && GPIOA->BSRR == (1U << 20));
+    phase = blocked;
+    SPI1->SR |= SPI_SR_RXNE;
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_IO_ERROR);
+    assert(SPI1->DR == 5 && GPIOA->BSRR == (1U << 4));
+    phase = NOR_UPLOAD_UPDATING;
+}
+
+/** @brief A late WEL sample must not revive an aborted erase grant. */
+static void test_AbortEnableCheck(void)
+{
+    W25Q64Frame_TypeDef status = {{5, 0xFF}, 2};
+    W25Q64Frame_TypeDef erase = {{0x20, 0x7F, 0xF0, 0}, 4};
+    ++session;
+    test_WriteEnable();
+    assert(armedTarget == SCENARIO_SLOT_B_BASE);
+    assert(NorSpi1_UpdateTransfer(&status) == W25Q64_PENDING);
+    assert(SPI1->DR == 5 && GPIOA->BSRR == (1U << 20));
+    assert(NorSpi1_UpdateTransfer(NULL) == W25Q64_IO_ERROR);
+    assert(armedTarget == 0U && GPIOA->BSRR == (1U << 4));
+    test_Status(2);
+    SPI1->DR = 0x100;
+    assert(NorSpi1_UpdateTransfer(&erase) == W25Q64_IO_ERROR);
+    assert(SPI1->DR == 0x100 && GPIOA->BSRR == (1U << 4));
 }
 
 /** @brief Start erase, then try changing the target, owner or command under CS. */
@@ -110,6 +168,10 @@ static void test_RepairPolicy(void)
     recheckedTarget = SCENARIO_SLOT_A_BASE;
     test_Frame(6, 0, 1, NULL, false);
     recheckedTarget = SCENARIO_SLOT_B_BASE;
+    test_RejectBootRead();
+    test_StopRead(NOR_UPLOAD_STOPPING_PLAYER);
+    test_StopRead(NOR_UPLOAD_LOCKED);
+    test_AbortEnableCheck();
     test_Frame(2, recheckedTarget, 28, "XNOR", false);
     test_Frame(2, recheckedTarget + 256, 36, NULL, false);
     test_Frame(2, recheckedTarget + 768, 8, "DONE", false);

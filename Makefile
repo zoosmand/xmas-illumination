@@ -194,7 +194,7 @@ $(HOST_TEST_DIR)/test_spi1_update $(HOST_TEST_DIR)/test_spi1_provision $(HOST_TE
         Core/Inc/nor_spi1.h $(wildcard App/Inc/*.h)
 	@mkdir -p $(@D)
 	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
-		-DNOR_UPDATE_PROFILE $(filter %.c,$^) -o $@
+		-DNOR_UPDATE_PROFILE $< -o $@
 
 $(HOST_TEST_DIR)/test_ret6_nor: HOST_TEST_CFLAGS += -DNOR_FIRST_INSTALL
 $(HOST_TEST_DIR)/test_ret6_recovery: HOST_TEST_CFLAGS += -DNOR_REPAIR_PROFILE

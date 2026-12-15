@@ -59,6 +59,20 @@ STM32F103RET6 port (512 KiB Flash, 64 KiB SRAM) with an 8 MiB W25Q64 SPI NOR,
   Flash and SRAM usage, and run host tests.
 - Never report hardware verification that did not actually run.
 
+## Session handoff and token efficiency
+
+- Read [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) for the current
+  milestone and next steps. Verify branch and PR state before acting.
+- Keep that handoff short at milestone boundaries. Link to evidence instead
+  of copying logs, historical hashes or completed roadmaps. Prefer a fresh
+  session for the next milestone.
+- Inspect relevant sections and filter verbose output locally. Preserve full
+  verification, review warnings and investigate failures before summarizing.
+- Record detailed evidence in the issue. Keep routine replies concise: outcome,
+  test totals, exceptions, links and any decision needed from the maintainer.
+  Expand when requested or needed for correctness or safety.
+- These preferences never relax project rules or approval requirements.
+
 ## Hardware safety
 
 - Do not erase, overwrite, or disable readout protection of the MCU without

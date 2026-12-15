@@ -67,6 +67,9 @@ are a separate instruction-set decision.
 
 ### NOR layout trade-off
 
+The [offline two-sector bank model](show-bank-format.md) defines the logical
+record and pair classification. It reserves no physical addresses.
+
 Use logical IDs, never caller-supplied physical addresses. Each show gets
 two independently erasable **banks**, each spanning two 4 KiB sectors.
 The 4 KiB image cannot share one 4 KiB sector with outer metadata and a

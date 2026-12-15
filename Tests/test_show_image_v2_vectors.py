@@ -76,11 +76,17 @@ def invalid_vectors() -> dict[str, bytes]:
         'bad-shift': _fixture(b'\x06\x02\x00'),
         'last-opcode': _fixture(b'\x01' * 4075 + b'\xff'),
     }
+    # Keep both program boundaries valid if either directory check is skipped.
+    extra = bytearray(mixed)
+    extra[8] = 41
+    extra[40] = 0
+    bad['unclaimed-after-end'] = _seal(extra)
     for name, pos, value in [
         ('magic', 0, b'Y'), ('version', 4, b'\x01'), ('instruction', 5, b'\x02'),
         ('zero-count', 6, b'\x00'), ('pixels', 7, b'\x10'), ('stride', 10, b'\x05'),
         ('v1-marker', 11, b'\xa5'), ('inside-directory', 16, b'\x17'),
         ('offset-past-end', 20, b'\x29'),
+        ('compensated-overlap', 20, b'\x20\x00\x08\x00'),
         ('zero-length', 18, b'\x00'), ('overlap', 20, b'\x20'), ('gap', 20, b'\x22'),
         ('overflow', 22, b'\xff\xff'), ('unclaimed-end', 22, b'\x06'),
         ('pixel-index', 34, b'\x14'),

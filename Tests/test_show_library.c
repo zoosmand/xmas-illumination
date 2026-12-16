@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "show_library.h"
-#include "show_transfer.h"
+#include "show_install_sim.h"
 #include "byte_queue.h"
 #include "show_image.h"
 #include <assert.h>
@@ -53,6 +53,7 @@ static bool test_Read(void *context, uint32_t view, uint8_t show, ShowBankSide_T
     const uint8_t *bank = media[show - 1][side];
     if (replacement && status->state == SHOW_LIBRARY_VERIFYING) bank = media[8][replacement - 1];
     memcpy(bytes, bank + offset, SHOW_BANK_CHUNK);
+    InstallSim_Observe(side, offset, bytes);
     return true;
 }
 
@@ -252,19 +253,24 @@ static void test_Switches(void)
     assert(status->active.show == 7 && !status->entry);
 }
 
-/** @brief Run each latched fault in a fresh process, like a cold boot. */
 /** @brief Drive a virtual UART with scripted idle ticks and connection events.
  *         The five-byte test envelope is outside XMUP and never sent on wire.
+ * @param fromBoot Keep the boot selection instead of starting library show 1.
  */
-static void test_Transfer(void)
+static void test_Transfer(bool fromBoot)
 {
     static UploadProtocolParser_TypeDef parser;
     static uint8_t reply[UPLOAD_PROTOCOL_MAX_FRAME_SIZE];
     uint32_t connection = 2;
+    InstallSim_Init(media, &player, &epoch);
     assert(ShowTransfer_Connect(connection));
-    assert(ShowLibrary_Select(1, 0, now));
-    test_Until(SHOW_LIBRARY_STARTED);
+    if (!fromBoot) {
+        assert(ShowLibrary_Select(1, 0, now));
+        test_Until(SHOW_LIBRARY_STARTED);
+    }
     const uint8_t loop[] = {7, 0, 2, 1, 0, 0, 4, 8, 0};
+    const uint8_t *program = vm.bytecode;
+    uint16_t length = vm.bytecodeLength;
     uint32_t initialFrames = frames;
     uint32_t lastByte = now;
     UploadProtocolParser_Init(&parser);
@@ -274,6 +280,7 @@ static void test_Transfer(void)
         unsigned count = command[2] + 256U * command[3];
         switch (command[4]) {
         case 1:
+            InstallSim_Disconnect();
             assert(!ShowTransfer_Connect(connection));
             assert(ShowTransfer_Connect(++connection));
             UploadProtocolParser_Init(&parser);
@@ -285,6 +292,25 @@ static void test_Transfer(void)
             assert(!ShowLibrary_CanMaintain() && !ShowBank_Begin(1, SHOW_BANK_A, now));
             break;
         case 4: assert(ShowLibrary_List(1)); break;
+        case 5: /* Out-of-band full fixture observation, not an XMUP command. */
+            putchar(0);
+            putchar(0);
+            assert(fwrite(media, 1, sizeof(media), stdout) == sizeof(media));
+            fflush(stdout);
+            continue;
+        case 6: media[7][1][8191] ^= 1; break;
+        case 7: hold = true; break;
+        case 8: hold = false; break;
+        case 10: /* Substitute a different valid generation without changing the image. */
+            {
+                uint8_t *header = media[7][0] + 4096;
+                header[8] ^= 1;
+                header[12] ^= 1;
+                uint32_t crc = ScenarioImage_CalculateCrc32(header, 28);
+                for (unsigned i = 0; i < 4; ++i) header[28 + i] = (uint8_t)(crc >> (8 * i));
+            }
+            break;
+        case 9: break; /* Stop simulated time at the delayed reply. */
         default: assert(!command[4]); break;
         }
         size_t size = 0;
@@ -310,19 +336,22 @@ static void test_Transfer(void)
                 }
             }
             if (!size) {
-                size = ShowTransfer_Process(now, latched ? &parser : NULL, reply);
+                size = InstallSim_Process(now, latched ? &parser : NULL, reply);
                 if (size) assert(UploadProtocolParser_Release(&parser));
             } else {
-                assert(!ShowTransfer_Process(now, NULL, reply));
+                assert(!InstallSim_Process(now, NULL, reply));
             }
-            assert(status->active.show == 1 && vm.bytecodeLength == sizeof(loop));
-            assert(!memcmp(vm.bytecode, loop, sizeof(loop)));
+            assert(status->active.show == (fromBoot ? 0 : 1));
+            assert(vm.bytecode == program && vm.bytecodeLength == length);
+            if (!fromBoot) assert(length == sizeof(loop) && !memcmp(program, loop, length));
+            if (size && command[4] == 9) break;
         }
         putchar((int)(size & 255U));
         putchar((int)(size >> 8));
         assert(fwrite(reply, 1, size, stdout) == size);
         fflush(stdout);
     }
+    InstallSim_Disconnect();
     assert(!ShowTransfer_Connect(0));
     for (unsigned i = 0; i < 100; ++i) test_Pass();
     assert(frames > initialFrames);
@@ -333,8 +362,8 @@ int main(int argc, char **argv)
     assert(argc == 2);
     bool fallback = !strcmp(argv[1], "fallback");
     test_Boot(fallback);
-    if (!strcmp(argv[1], "transfer")) {
-        test_Transfer();
+    if (!strcmp(argv[1], "transfer") || !strcmp(argv[1], "transfer-boot")) {
+        test_Transfer(!strcmp(argv[1], "transfer-boot"));
         return 0;
     }
     if (!strcmp(argv[1], "lost-binding")) {

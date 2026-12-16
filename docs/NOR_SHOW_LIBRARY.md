@@ -186,8 +186,10 @@ profile links it**. It adds no NOR addresses, commands or XMUP capability.
 
 [Phase 7](show-transfer.md) defines the capability, frames and deadlines for
 the Python client and simulated device. The device reuses the non-playing
-cache, with no route from staging to VM start or storage. The installation
-rules below remain future work.
+cache. Ordinary staging cannot start the VM or authorize a write.
+[Phase 8](show-install.md) exercises the separate backup and confirmation
+transaction against disposable simulated banks only. The physical integration
+and qualification gates below remain open.
 
 ## Memory, execution and transfer budget
 

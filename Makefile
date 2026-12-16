@@ -162,7 +162,8 @@ $(HOST_TEST_DIR)/test_show_image: Tests/test_show_image.c App/Src/show_image.c \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter-out App/Src/show_image.c,$(filter %.c,$^)) -o $@
 
-$(HOST_TEST_DIR)/test_show_library: Tests/test_show_library.c App/Src/show_library.c \
+$(HOST_TEST_DIR)/test_show_library: Tests/test_show_library.c Tests/show_install_sim.c \
+        Tests/show_install_sim.h App/Src/show_library.c \
         App/Src/show_transfer.c App/Src/upload_protocol.c \
         App/Src/scenario_player.c App/Src/byte_queue.c
 $(HOST_TEST_DIR)/test_show_bank: Tests/test_show_bank.c

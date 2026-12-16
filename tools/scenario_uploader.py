@@ -38,6 +38,8 @@ GET_BACKUP = 0x07
 NEXT_SCENARIO = 0x08
 CAP_NEXT_SCENARIO = 0x02
 CAP_SHOW_STAGE = 0x08
+CAP_SHOW_INSTALL = 0x10
+SHOW_OPEN, SHOW_SAVE, SHOW_CONFIRM = range(0x24, 0x27)
 SHOW_BEGIN, SHOW_DATA, SHOW_FINISH, SHOW_CANCEL = range(0x20, 0x24)
 INFO = 0x81
 IMAGE = 0x82
@@ -77,6 +79,8 @@ ERROR_NAMES = {
     11: "incomplete or out-of-order show",
     12: "show file CRC mismatch",
     13: "show session expired or lost",
+    14: "unsafe show target or installation failure",
+    15: "show confirmation mismatch",
 }
 
 
@@ -314,6 +318,23 @@ class UploadClient:
 
     def stage_show(self, show: int, image: bytes) -> bytes:
         """Stage a v2 file in simulator RAM only. Return its nine-byte session key."""
+        return self._transfer_show(show, image, None, None)
+
+    def install_show(self, show: int, image: bytes, backup_path: Path | None = None,
+                     *, provision: bool = False) -> None:
+        """Replace a simulated show with a durable bank backup, or explicitly
+        provision a blank pair. Never retry after an uncertain result.
+        """
+        if type(provision) is not bool or provision != (backup_path is None):
+            raise UploadError("provide either a backup path or explicit provisioning")
+        if backup_path is not None and (not backup_path.parent.is_dir()
+                                        or os.path.lexists(backup_path)):
+            raise UploadError("need a new backup in an existing directory")
+        self._transfer_show(show, image, int(provision), backup_path)
+
+    def _transfer_show(self, show: int, image: bytes, mode: int | None,
+                       backup_path: Path | None) -> bytes:
+        """Share negotiation and ordered staging, not installation authority."""
         if not 1 <= show <= 8:
             raise UploadError("show ID must be 1..8")
         try:
@@ -326,7 +347,8 @@ class UploadClient:
         info = self._decode_info(self._wait(sequence, {INFO}, limit - time.monotonic()))
         if time.monotonic() >= limit:
             raise TimeoutError("late show capability response")
-        if (info["version"] != VERSION or not info["flags"] & CAP_SHOW_STAGE
+        required = CAP_SHOW_STAGE | (CAP_SHOW_INSTALL if mode is not None else 0)
+        if (info["version"] != VERSION or info["flags"] & required != required
                 or info["max_payload"] != MAX_PAYLOAD or info["image_size"] != 512):
             raise UploadError("device does not advertise compatible show staging")
 
@@ -341,19 +363,33 @@ class UploadClient:
             start = time.monotonic()
             if start >= deadline:
                 raise TimeoutError("show transfer expired")
-            limit = min(deadline, start + (5.0 if command == SHOW_FINISH else 1.0),
-                        start + self.timeout)
+            seconds = {SHOW_OPEN: 10, SHOW_FINISH: 5, SHOW_CONFIRM: 15}.get(command, 1)
+            limit = min(start + seconds, start + self.timeout)
+            if command != SHOW_CONFIRM:
+                limit = min(limit, deadline)
             sequence = self._send(command, payload)
             frame = self._wait(sequence, {command | 0x80}, limit - time.monotonic())
             if time.monotonic() >= limit:
                 raise TimeoutError("late show response")
             return frame.payload
 
-        begin = exchange(SHOW_BEGIN, nonce + bytes([show]) + manifest)
-        key = begin[8:]
-        if (len(begin) != 17 or begin[:8] != nonce or key[-1] != show
+        opening = nonce + bytes([show]) + manifest
+        if mode is None:
+            begin = exchange(SHOW_BEGIN, opening)
+        else:
+            begin = exchange(SHOW_OPEN, opening + bytes([mode]))
+            deadline = time.monotonic() + 10.0
+        key = begin[8:17]
+        if (len(begin) != (17 if mode is None else 33)
+                or begin[:8] != nonce or key[-1] != show
                 or not any(key[:4]) or not any(key[4:8])):
             raise UploadError("invalid show session")
+        token = begin[8:]
+        if mode is not None:
+            if (token[9] != mode or token[19:] != manifest
+                    or (mode == 0 and token[10] > 1)
+                    or (mode == 1 and token[10:19] != b"\xff" + bytes(8))):
+                raise UploadError("invalid installation offer")
         for offset in range(0, len(image), 256):
             data = image[offset:offset + 256]
             reply = exchange(SHOW_DATA, key + struct.pack("<H", offset) + data)
@@ -361,6 +397,20 @@ class UploadClient:
                 raise UploadError("invalid show progress")
         if exchange(SHOW_FINISH, key + manifest) != key + manifest:
             raise UploadError("invalid staged show receipt")
+        if backup_path is not None:
+            backup = bytearray()
+            for offset in range(0, 8192, 32):
+                prefix = key + struct.pack("<H", offset)
+                part = exchange(SHOW_SAVE, prefix)
+                if len(part) != 43 or not part.startswith(prefix):
+                    raise UploadError("invalid bank backup progress")
+                backup.extend(part[11:])
+            _verify_show_backup(bytes(backup), token)
+            _atomic_create(backup_path, bytes(backup))
+            if backup_path.read_bytes() != backup:
+                raise UploadError("bank backup readback mismatch")
+        if mode is not None and exchange(SHOW_CONFIRM, token) != token:
+            raise UploadError("uncertain installation outcome")
         return key
 
     def read_image(self, timeout: float = 15.0) -> bytes:
@@ -538,6 +588,23 @@ class UploadClient:
         read_back = self.read_image()
         if read_back != image:
             raise UploadError("active scenario does not match uploaded image")
+
+
+def _verify_show_backup(bank: bytes, token: bytes) -> None:
+    """Reconstruct the only canonical committed bank for this offer."""
+    image = bank[:4096]
+    try:
+        scenario_disassembler.parse_image(image, required_version=2)
+    except scenario_disassembler.DisassembleError as exc:
+        raise UploadError("invalid backup image") from exc
+    generation, digest = struct.unpack_from("<II", token, 11)
+    header = struct.pack("<4sBBBBII", b"XBNK", 1, token[8], token[10], 2,
+                         generation, generation ^ 0xffffffff)
+    header += image[8:10] + image[6:8] + struct.pack("<II", binascii.crc32(image), 0xffffffff)
+    header += struct.pack("<I", binascii.crc32(header))
+    metadata = (header.ljust(256, b"\xff") + b"DONE").ljust(4096, b"\xff")
+    if bank[4096:] != metadata or binascii.crc32(bank) != digest:
+        raise UploadError("bank backup identity or integrity mismatch")
 
 
 def _atomic_create(path: Path, data: bytes) -> None:

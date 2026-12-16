@@ -80,6 +80,11 @@ ShowImageResult_TypeDef ShowBank_CheckStage(uint32_t nowMs, uint32_t crc, bool *
     return ShowImage_Process(imageTicket, nowMs);
 }
 
+const uint8_t *ShowBank_GetStage(void)
+{
+    return ShowBank_IsStageFull() && imageTicket ? images[candidateIndex] : NULL;
+}
+
 void ShowBank_ReleaseStage(void)
 {
     if (!staging) return;

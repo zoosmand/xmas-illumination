@@ -52,6 +52,11 @@ ShowImageResult_TypeDef ShowBank_CheckStage(uint32_t nowMs, uint32_t crc, bool *
 /** @brief Drop staging without changing playback or a scanner binding. */
 void ShowBank_ReleaseStage(void);
 
+/** @brief Borrow the candidate only after successful validation by the sole owner.
+ * @retval Read-only file until release, NULL if unbound.
+ */
+const uint8_t *ShowBank_GetStage(void);
+
 /** @brief Like ShowBank_Process, but pin a committed reread until Start or Discard.
  * @param ticket Current winner scan.
  * @param nowMs Current millisecond tick.

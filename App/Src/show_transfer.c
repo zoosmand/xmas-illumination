@@ -27,8 +27,7 @@ static void showTransfer_Write32(uint8_t *p, uint32_t value)
     for (unsigned i = 0; i < 4; ++i) p[i] = (uint8_t)(value >> (8 * i));
 }
 
-/** @brief Invalidate the current key without recycling the serial. */
-static void showTransfer_Drop(void)
+void ShowTransfer_End(void)
 {
     if (phase != IDLE) ShowLibrary_ReleaseStage();
     phase = IDLE;
@@ -36,12 +35,41 @@ static void showTransfer_Drop(void)
 
 bool ShowTransfer_Connect(uint32_t epoch)
 {
-    showTransfer_Drop();
+    ShowTransfer_End();
     connection = 0U;
     if (epoch <= lastEpoch) return false;
     lastEpoch = connection = epoch;
     serial = 0U;
     return true;
+}
+
+uint8_t ShowTransfer_Begin(const uint8_t *p, uint16_t length, uint32_t nowMs, uint8_t *out)
+{
+    if (!connection) return STATE;
+    if (length != 15 || (p[9] | ((uint16_t)p[10] << 8)) != SHOW_IMAGE_CAPACITY)
+        return LENGTH;
+    if (!showTransfer_Read32(p) && !showTransfer_Read32(p + 4)) return NONCE;
+    if (!p[8] || p[8] > SHOW_BANK_SHOW_COUNT || phase != IDLE || serial == UINT32_MAX)
+        return STATE;
+    owner = ShowLibrary_ReserveStage();
+    if (!owner) return STATE;
+    phase = RECEIVING;
+    startedMs = progressMs = nowMs;
+    nextOffset = 0;
+    showTransfer_Write32(key, ++serial);
+    showTransfer_Write32(key + 4, connection);
+    key[8] = p[8];
+    memcpy(manifest, p + 9, sizeof(manifest));
+    memcpy(out, p, 8);
+    memcpy(out + 8, key, sizeof(key));
+    return 0;
+}
+
+const uint8_t *ShowTransfer_GetStage(const uint8_t *session)
+{
+    if (phase != STAGED || memcmp(session, key, sizeof(key))
+        || !ShowLibrary_HasStage(owner)) return NULL;
+    return ShowBank_GetStage();
 }
 
 /** @brief Accept one command. Success payloads are constructed only after checks. */
@@ -59,24 +87,8 @@ static uint8_t showTransfer_Request(const UploadProtocolParser_TypeDef *frame, u
         return 0;
     }
     if (type == BEGIN) {
-        if (length != 15 || (p[9] | ((uint16_t)p[10] << 8)) != SHOW_IMAGE_CAPACITY)
-            return LENGTH;
-        if (!showTransfer_Read32(p) && !showTransfer_Read32(p + 4)) return NONCE;
-        if (!p[8] || p[8] > SHOW_BANK_SHOW_COUNT || phase != IDLE || serial == UINT32_MAX)
-            return STATE;
-        owner = ShowLibrary_ReserveStage();
-        if (!owner) return STATE;
-        phase = RECEIVING;
-        startedMs = progressMs = nowMs;
-        nextOffset = 0;
-        showTransfer_Write32(key, ++serial);
-        showTransfer_Write32(key + 4, connection);
-        key[8] = p[8];
-        memcpy(manifest, p + 9, sizeof(manifest));
-        memcpy(out, p, 8);
-        memcpy(out + 8, key, sizeof(key));
         *size = 17;
-        return 0;
+        return ShowTransfer_Begin(p, length, nowMs, out);
     }
     if (type < DATA || type > CANCEL) return UNSUPPORTED;
     if ((type == DATA && (length < 12 || length > 267))
@@ -84,13 +96,13 @@ static uint8_t showTransfer_Request(const UploadProtocolParser_TypeDef *frame, u
     if (phase == IDLE || memcmp(p, key, sizeof(key))) return SESSION;
     memcpy(out, key, sizeof(key));
     if (type == CANCEL) {
-        showTransfer_Drop();
+        ShowTransfer_End();
         *size = sizeof(key);
         return 0;
     }
     if (phase != RECEIVING) return STATE;
     if (type == DATA) {
-        uint16_t offset = p[9] | ((uint16_t)p[10] << 8);
+        uint16_t offset = (uint16_t)(p[9] | ((uint16_t)p[10] << 8));
         if (offset != nextOffset || !ShowBank_AppendStage(offset, p + 11, length - 11))
             return COVERAGE;
         nextOffset = (uint16_t)(offset + length - 11U);
@@ -117,7 +129,7 @@ size_t ShowTransfer_Process(uint32_t nowMs, const UploadProtocolParser_TypeDef *
     if (phase != IDLE && (!ShowLibrary_HasStage(owner) || nowMs - startedMs >= 10000U
         || (phase == RECEIVING && nowMs - progressMs >= 1000U))) {
         if (phase == CHECKING) error = LOST;
-        showTransfer_Drop();
+        ShowTransfer_End();
     }
     if (!frame) return 0;
     if (!error && phase == CHECKING) {
@@ -127,7 +139,7 @@ size_t ShowTransfer_Process(uint32_t nowMs, const UploadProtocolParser_TypeDef *
         if (result == SHOW_IMAGE_PENDING) return 0;
         if (result != SHOW_IMAGE_READY) {
             error = mismatch ? CHECKSUM : IMAGE;
-            showTransfer_Drop();
+            ShowTransfer_End();
         } else {
             phase = STAGED;
             memcpy(out, key, sizeof(key));

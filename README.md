@@ -46,7 +46,9 @@ updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
 For a new show, follow the [20-pixel NOR upload guide](docs/scenario-uploader.md#ret6-replace-a-scenario-image).
 The [4 KiB show tools](docs/scenario-compiler.md#build-a-v2-show-offline)
-compile and disassemble v2 images **offline only**. Use v1 for uploads.
+compile and disassemble v2 images offline. [Backup-gated v2 installation
+and provisioning](docs/show-install.md) run only in the host simulator.
+**Use v1 for hardware uploads.**
 The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
 required for normal strip operation.

@@ -103,8 +103,10 @@ When updates are integrated, gate selection on normal lifecycle ownership.
 | `0xFF` | `ERROR` | error code and request type, 2 bytes | Valid frame rejected by command/state validation |
 
 The [host-only show transfer model](show-transfer.md) reserves capability
-bit 3 and separate requests 20–23 and replies A0–A3 (hex). No firmware
-profile advertises it or changes the legacy image size.
+bit 3 and separate requests 20–23 and replies A0–A3 (hex). Its optional
+[installation extension](show-install.md) adds bit 4 and requests 24–26,
+replies A4–A6. No firmware profile advertises either or changes the legacy
+image size.
 
 The version-1 `INFO` payload is eight bytes:
 

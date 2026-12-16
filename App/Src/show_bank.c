@@ -33,6 +33,60 @@ static ShowBankSide_TypeDef expectedSide;
 static bool blankImage;
 static bool blankMetadata;
 static bool cleanPadding;
+static bool staging;
+static uint16_t checkedBytes;
+
+bool ShowBank_ReserveStage(void)
+{
+    if (staging || prepared || scan) return false;
+    staging = true;
+    received = checkedBytes = 0U;
+    imageCrc = 0U;
+    return true;
+}
+
+bool ShowBank_AppendStage(uint16_t offset, const uint8_t *data, uint16_t length)
+{
+    if (!staging || !data || offset != received || !length || length > 256U
+        || length > SHOW_IMAGE_CAPACITY - received) return false;
+    memcpy(images[candidateIndex] + received, data, length);
+    received += length;
+    return true;
+}
+
+bool ShowBank_IsStageFull(void)
+{
+    return staging && received == SHOW_IMAGE_CAPACITY;
+}
+
+ShowImageResult_TypeDef ShowBank_CheckStage(uint32_t nowMs, uint32_t crc, bool *mismatch)
+{
+    *mismatch = false;
+    if (!ShowBank_IsStageFull()) return SHOW_IMAGE_INVALID;
+    const uint8_t *file = images[candidateIndex];
+    if (checkedBytes < SHOW_IMAGE_CAPACITY) {
+        imageCrc = ScenarioImage_ExtendCrc32(imageCrc, file + checkedBytes, SHOW_BANK_CHUNK);
+        checkedBytes += SHOW_BANK_CHUNK;
+        return SHOW_IMAGE_PENDING;
+    }
+    if (crc != imageCrc) {
+        *mismatch = true;
+        return SHOW_IMAGE_INVALID;
+    }
+    if (!imageTicket) {
+        imageTicket = ShowImage_Begin(candidateIndex, file, SHOW_IMAGE_CAPACITY, nowMs);
+        return imageTicket ? SHOW_IMAGE_PENDING : SHOW_IMAGE_INVALID;
+    }
+    return ShowImage_Process(imageTicket, nowMs);
+}
+
+void ShowBank_ReleaseStage(void)
+{
+    if (!staging) return;
+    if (imageTicket) (void)ShowImage_Release(imageTicket);
+    imageTicket = 0U;
+    staging = false;
+}
 
 /** @brief Decode one unaligned, little-endian metadata word. */
 static uint32_t showBank_Read32(const uint8_t *p)
@@ -52,7 +106,7 @@ static bool showBank_Blank(const uint8_t *p, size_t length)
 
 uint32_t ShowBank_Begin(uint8_t show, ShowBankSide_TypeDef side, uint32_t nowMs)
 {
-    if (prepared != 0U || scan != 0U || lastScan == UINT32_MAX
+    if (staging || prepared != 0U || scan != 0U || lastScan == UINT32_MAX
         || show == 0U || show > SHOW_BANK_SHOW_COUNT
         || (side != SHOW_BANK_A && side != SHOW_BANK_B)) {
         return 0U;

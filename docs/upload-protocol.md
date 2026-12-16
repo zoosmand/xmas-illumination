@@ -102,6 +102,10 @@ When updates are integrated, gate selection on normal lifecycle ownership.
 | `0x85` | `ACK` | acknowledged request type, 1 byte | Accepted command with no larger immediate response |
 | `0xFF` | `ERROR` | error code and request type, 2 bytes | Valid frame rejected by command/state validation |
 
+The [host-only show transfer model](show-transfer.md) reserves capability
+bit 3 and separate requests 20–23 and replies A0–A3 (hex). No firmware
+profile advertises it or changes the legacy image size.
+
 The version-1 `INFO` payload is eight bytes:
 
 | Offset | Size | Meaning |

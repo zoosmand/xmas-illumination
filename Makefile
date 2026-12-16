@@ -78,7 +78,7 @@ CORE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard Core/Src/*.c))
 NOR_UPDATE_OBJECTS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(NOR_UPDATE_SOURCES))
 WRITER_OBJECT := $(BUILD_DIR)/App/Src/nor_writer.o
 SHOW_OBJECTS := $(BUILD_DIR)/App/Src/show_image.o $(BUILD_DIR)/App/Src/show_bank.o \
-                $(BUILD_DIR)/App/Src/show_library.o
+                $(BUILD_DIR)/App/Src/show_library.o $(BUILD_DIR)/App/Src/show_transfer.o
 DEPFILES := $(sort $(SHOW_OBJECTS:.o=.d) $(C_OBJECTS:.o=.d) $(CORE_OBJECTS:.o=.d) $(WRITER_OBJECT:.o=.d) $(NOR_UPDATE_OBJECTS:.o=.d))
 
 HOST_TEST_DIR := $(BUILD_DIR)/Tests
@@ -163,6 +163,7 @@ $(HOST_TEST_DIR)/test_show_image: Tests/test_show_image.c App/Src/show_image.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter-out App/Src/show_image.c,$(filter %.c,$^)) -o $@
 
 $(HOST_TEST_DIR)/test_show_library: Tests/test_show_library.c App/Src/show_library.c \
+        App/Src/show_transfer.c App/Src/upload_protocol.c \
         App/Src/scenario_player.c App/Src/byte_queue.c
 $(HOST_TEST_DIR)/test_show_bank: Tests/test_show_bank.c
 $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library: \
@@ -180,6 +181,7 @@ test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR) $(HOST_TEST_DIR)/test_s
 	done
 	$(PYTHON) Tests/check_show_image.py $(HOST_TEST_DIR)/test_show_image
 	$(PYTHON) Tests/check_show_bank.py $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library
+	$(PYTHON) Tests/test_show_transfer.py $(HOST_TEST_DIR)/test_show_library
 	@echo "Running Tests/test_show_image_v2_vectors.py"
 	$(PYTHON) Tests/test_show_image_v2_vectors.py
 	@echo "Running Tests/test_show_image_v2_tools.py"

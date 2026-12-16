@@ -37,6 +37,8 @@ ABORT = 0x06
 GET_BACKUP = 0x07
 NEXT_SCENARIO = 0x08
 CAP_NEXT_SCENARIO = 0x02
+CAP_SHOW_STAGE = 0x08
+SHOW_BEGIN, SHOW_DATA, SHOW_FINISH, SHOW_CANCEL = range(0x20, 0x24)
 INFO = 0x81
 IMAGE = 0x82
 BACKUP_READY = 0x83
@@ -72,6 +74,9 @@ ERROR_NAMES = {
     8: "storage failure",
     9: "configuration failure",
     10: "scenario updates disabled",
+    11: "incomplete or out-of-order show",
+    12: "show file CRC mismatch",
+    13: "show session expired or lost",
 }
 
 
@@ -293,7 +298,10 @@ class UploadClient:
                           self.timeout if timeout is None else timeout)
 
     def get_info(self) -> dict[str, int]:
-        frame = self.request(GET_INFO, {INFO})
+        return self._decode_info(self.request(GET_INFO, {INFO}))
+
+    @staticmethod
+    def _decode_info(frame: Frame) -> dict[str, int]:
         if len(frame.payload) != 8:
             raise UploadError("invalid INFO payload length")
         version, flags, maximum, image_size, reserved = struct.unpack(
@@ -303,6 +311,57 @@ class UploadClient:
             raise UploadError("nonzero INFO reserved field")
         return {"version": version, "flags": flags,
                 "max_payload": maximum, "image_size": image_size}
+
+    def stage_show(self, show: int, image: bytes) -> bytes:
+        """Stage a v2 file in simulator RAM only. Return its nine-byte session key."""
+        if not 1 <= show <= 8:
+            raise UploadError("show ID must be 1..8")
+        try:
+            scenario_disassembler.parse_image(image, required_version=2)
+        except scenario_disassembler.DisassembleError as exc:
+            raise UploadError(str(exc)) from exc
+
+        limit = time.monotonic() + min(self.timeout, 1.0)
+        sequence = self._send(GET_INFO)
+        info = self._decode_info(self._wait(sequence, {INFO}, limit - time.monotonic()))
+        if time.monotonic() >= limit:
+            raise TimeoutError("late show capability response")
+        if (info["version"] != VERSION or not info["flags"] & CAP_SHOW_STAGE
+                or info["max_payload"] != MAX_PAYLOAD or info["image_size"] != 512):
+            raise UploadError("device does not advertise compatible show staging")
+
+        nonce = secrets.token_bytes(8)
+        if not any(nonce):
+            raise UploadError("zero show nonce")
+        manifest = struct.pack("<HI", len(image), binascii.crc32(image))
+        deadline = time.monotonic() + 10.0
+
+        def exchange(command: int, payload: bytes) -> bytes:
+            """Include blocking transport writes in both deadlines; never retry."""
+            start = time.monotonic()
+            if start >= deadline:
+                raise TimeoutError("show transfer expired")
+            limit = min(deadline, start + (5.0 if command == SHOW_FINISH else 1.0),
+                        start + self.timeout)
+            sequence = self._send(command, payload)
+            frame = self._wait(sequence, {command | 0x80}, limit - time.monotonic())
+            if time.monotonic() >= limit:
+                raise TimeoutError("late show response")
+            return frame.payload
+
+        begin = exchange(SHOW_BEGIN, nonce + bytes([show]) + manifest)
+        key = begin[8:]
+        if (len(begin) != 17 or begin[:8] != nonce or key[-1] != show
+                or not any(key[:4]) or not any(key[4:8])):
+            raise UploadError("invalid show session")
+        for offset in range(0, len(image), 256):
+            data = image[offset:offset + 256]
+            reply = exchange(SHOW_DATA, key + struct.pack("<H", offset) + data)
+            if reply != key + struct.pack("<H", offset + len(data)):
+                raise UploadError("invalid show progress")
+        if exchange(SHOW_FINISH, key + manifest) != key + manifest:
+            raise UploadError("invalid staged show receipt")
+        return key
 
     def read_image(self, timeout: float = 15.0) -> bytes:
         frame = self.request(READ_IMAGE, {IMAGE}, timeout=timeout)

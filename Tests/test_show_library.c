@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "show_library.h"
+#include "show_transfer.h"
 #include "byte_queue.h"
 #include "show_image.h"
 #include <assert.h>
@@ -252,11 +253,90 @@ static void test_Switches(void)
 }
 
 /** @brief Run each latched fault in a fresh process, like a cold boot. */
+/** @brief Drive a virtual UART with scripted idle ticks and connection events.
+ *         The five-byte test envelope is outside XMUP and never sent on wire.
+ */
+static void test_Transfer(void)
+{
+    static UploadProtocolParser_TypeDef parser;
+    static uint8_t reply[UPLOAD_PROTOCOL_MAX_FRAME_SIZE];
+    uint32_t connection = 2;
+    assert(ShowTransfer_Connect(connection));
+    assert(ShowLibrary_Select(1, 0, now));
+    test_Until(SHOW_LIBRARY_STARTED);
+    const uint8_t loop[] = {7, 0, 2, 1, 0, 0, 4, 8, 0};
+    uint32_t initialFrames = frames;
+    uint32_t lastByte = now;
+    UploadProtocolParser_Init(&parser);
+    uint8_t command[5];
+    while (fread(command, 1, 5, stdin) == 5) {
+        unsigned ticks = command[0] + 256U * command[1];
+        unsigned count = command[2] + 256U * command[3];
+        switch (command[4]) {
+        case 1:
+            assert(!ShowTransfer_Connect(connection));
+            assert(ShowTransfer_Connect(++connection));
+            UploadProtocolParser_Init(&parser);
+            break;
+        case 2: ++epoch; break;
+        case 3:
+            assert(!ShowLibrary_List(1) && !ShowLibrary_Select(0, 0, now));
+            assert(!ShowLibrary_Select(1, 0, now) && !ShowLibrary_Next(now));
+            assert(!ShowLibrary_CanMaintain() && !ShowBank_Begin(1, SHOW_BANK_A, now));
+            break;
+        case 4: assert(ShowLibrary_List(1)); break;
+        default: assert(!command[4]); break;
+        }
+        size_t size = 0;
+        while (ticks || count) {
+            test_Pass();
+            bool latched = parser.state == UPLOAD_PROTOCOL_STATE_FRAME_READY;
+            if (!latched && now - lastByte >= 20U) UploadProtocolParser_Init(&parser);
+            if (ticks) {
+                --ticks;
+            } else {
+                assert(!latched);
+                for (unsigned i = 0; i < 12 && count; ++i) {
+                    int byte = getchar();
+                    assert(byte != EOF);
+                    --count;
+                    lastByte = now;
+                    if (UploadProtocolParser_Consume(&parser, (uint8_t)byte)
+                        == UPLOAD_PROTOCOL_PARSE_FRAME_READY) {
+                        latched = true;
+                        assert(!count);
+                        break;
+                    }
+                }
+            }
+            if (!size) {
+                size = ShowTransfer_Process(now, latched ? &parser : NULL, reply);
+                if (size) assert(UploadProtocolParser_Release(&parser));
+            } else {
+                assert(!ShowTransfer_Process(now, NULL, reply));
+            }
+            assert(status->active.show == 1 && vm.bytecodeLength == sizeof(loop));
+            assert(!memcmp(vm.bytecode, loop, sizeof(loop)));
+        }
+        putchar((int)(size & 255U));
+        putchar((int)(size >> 8));
+        assert(fwrite(reply, 1, size, stdout) == size);
+        fflush(stdout);
+    }
+    assert(!ShowTransfer_Connect(0));
+    for (unsigned i = 0; i < 100; ++i) test_Pass();
+    assert(frames > initialFrames);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     bool fallback = !strcmp(argv[1], "fallback");
     test_Boot(fallback);
+    if (!strcmp(argv[1], "transfer")) {
+        test_Transfer();
+        return 0;
+    }
     if (!strcmp(argv[1], "lost-binding")) {
         assert(ShowLibrary_Select(1, 0, now));
         for (unsigned i = 0; i < 260; ++i) test_Pass();

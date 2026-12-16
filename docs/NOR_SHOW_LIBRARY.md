@@ -182,6 +182,13 @@ profile links it**. It adds no NOR addresses, commands or XMUP capability.
    failure use the existing safe output fault path. Keep `next` local to
    the selected show. Selection and listing never issue WREN or persist state.
 
+## Host-only RAM staging
+
+[Phase 7](show-transfer.md) defines the capability, frames and deadlines for
+the Python client and simulated device. The device reuses the non-playing
+cache, with no route from staging to VM start or storage. The installation
+rules below remain future work.
+
 ## Memory, execution and transfer budget
 
 Show length is not frame size. A 20-pixel RGB frame is still 60 bytes.

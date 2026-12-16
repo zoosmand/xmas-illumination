@@ -16,6 +16,7 @@ static uint32_t scan;
 static uint16_t offset;
 static ShowBankSide_TypeDef side;
 static bool listing;
+static uint32_t stageView;
 static uint8_t targetEntry;
 static ShowBankRecord_TypeDef target;
 static uint8_t chunk[SHOW_BANK_CHUNK];
@@ -28,11 +29,31 @@ const ShowLibraryStatus_TypeDef *ShowLibrary_GetStatus(void)
 /** @brief Accept work only at a stable playback boundary. */
 static bool showLibrary_IsIdle(void)
 {
-    return player != NULL && status.state != SHOW_LIBRARY_SCANNING
+    return player != NULL && !stageView && status.state != SHOW_LIBRARY_SCANNING
            && status.state != SHOW_LIBRARY_VERIFYING && status.state != SHOW_LIBRARY_SWITCHING
            && status.state != SHOW_LIBRARY_FAULT
            && (player->state == SCENARIO_PLAYER_STATE_RUNNING
                || player->state == SCENARIO_PLAYER_STATE_STOPPED);
+}
+
+uint32_t ShowLibrary_ReserveStage(void)
+{
+    if (!showLibrary_IsIdle()) return 0U;
+    uint32_t owner = io.view(io.context);
+    if (owner && ShowBank_ReserveStage()) stageView = owner;
+    return stageView;
+}
+
+bool ShowLibrary_HasStage(uint32_t owner)
+{
+    return owner && stageView == owner && status.state != SHOW_LIBRARY_FAULT
+           && io.view(io.context) == owner;
+}
+
+void ShowLibrary_ReleaseStage(void)
+{
+    ShowBank_ReleaseStage();
+    stageView = 0U;
 }
 
 bool ShowLibrary_CanMaintain(void)

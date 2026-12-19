@@ -18,6 +18,12 @@
 
 #ifdef NOR_LIBRARY_PROFILE
 #include "show_control.h"
+#ifdef NOR_SHOW_PROVISION
+#include "show_provision.h"
+#include "xmup_epoch.h"
+static bool provisionPending;
+_Static_assert(SHOW_CONTROL_STATUS_SIZE >= 33U, "provisioning reply must fit");
+#endif
 #include "show_library.h"
 #define XMUP_RESPONSE_SIZE SHOW_CONTROL_STATUS_SIZE
 _Static_assert(XMUP_RESPONSE_SIZE >= UPLOAD_COMMAND_STATUS_SIZE, "legacy STATUS must fit");
@@ -125,6 +131,18 @@ static void xmupControl_Handle(uint32_t nowMs)
     uint16_t length = sizeof(error);
     uint8_t type = UPLOAD_PROTOCOL_TYPE_ERROR;
 
+#ifdef NOR_SHOW_PROVISION
+    if (ShowControl_IsReady() && parser.type >= 0x21U && parser.type <= 0x26U) {
+        replyLength = (uint16_t)ShowProvision_Process(nowMs, &parser, reply);
+        provisionPending = replyLength == 0U;
+        if (!provisionPending) {
+            replyOffset = 0U;
+            replyStartMs = nowMs;
+            (void)UploadProtocolParser_Release(&parser);
+        }
+        return;
+    }
+#endif
     switch (parser.type) {
     case UPLOAD_PROTOCOL_TYPE_GET_INFO:
     case UPLOAD_PROTOCOL_TYPE_GET_STATUS:
@@ -135,6 +153,9 @@ static void xmupControl_Handle(uint32_t nowMs)
 #ifdef NOR_LIBRARY_PROFILE
             info[1] = UPLOAD_PROTOCOL_CAP_NEXT_SCENARIO
                       | (ShowControl_IsReady() ? SHOW_CONTROL_CAP : 0U);
+#ifdef NOR_SHOW_PROVISION
+            if (ShowControl_IsReady() && ShowProvision_IsAvailable()) info[1] |= SHOW_PROVISION_CAP;
+#endif
 #endif
             type = UPLOAD_PROTOCOL_TYPE_INFO;
             payload = info;
@@ -204,6 +225,9 @@ bool XmupControl_Init(void)
     loading = true;
     XmupEpoch_Start();
 #endif
+#ifdef NOR_SHOW_PROVISION
+    XmupEpoch_Start();
+#endif
     return UploadUsart1_Init();
 }
 
@@ -223,9 +247,21 @@ bool XmupControl_Process(uint32_t nowMs)
     }
 #endif
     if (errors != 0U) {
+#ifdef NOR_SHOW_PROVISION
+        ShowProvision_Abort();
+        provisionPending = false;
+#endif
         transportErrors |= errors;
         UploadProtocolParser_Init(&parser);
     }
+#ifdef NOR_SHOW_PROVISION
+    if (provisionPending) {
+        xmupControl_Handle(nowMs);
+        if (provisionPending) return false;
+    } else {
+        (void)ShowProvision_Process(nowMs, NULL, reply);
+    }
+#endif
     if (replyLength == 0U) {
         while (consumed < XMUP_RX_BUDGET && UploadUsart1_ReadByte(&byte)) {
             ++consumed;
@@ -244,6 +280,9 @@ bool XmupControl_Process(uint32_t nowMs)
     }
     if (replyLength != 0U) {
         if ((uint32_t)(nowMs - replyStartMs) >= XMUP_TX_TIMEOUT_MS) {
+#ifdef NOR_SHOW_PROVISION
+            ShowProvision_Abort();
+#endif
             ++txTimeouts;
             replyLength = 0U;
         } else if (UploadUsart1_IsTxIdle()) {

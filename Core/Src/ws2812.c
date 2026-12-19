@@ -17,7 +17,8 @@
 #define WS2812_DMA_HALF_SLOTS               24U
 #define WS2812_DMA_BUFFER_SLOTS             (WS2812_DMA_HALF_SLOTS * 2U)
 #define WS2812_RESET_INTERVAL_MS            1U
-#define WS2812_TRANSFER_TIMEOUT_MS          5U
+/* Allow the full 30 us/pixel wire time plus scheduling margin. */
+#define WS2812_TRANSFER_TIMEOUT_MS          (4U + (BOARD_WS2812_PIXEL_COUNT * 30U + 999U) / 1000U)
 
 static uint16_t ws2812DmaBuffer[WS2812_DMA_BUFFER_SLOTS];
 static const RgbFramebuffer_TypeDef *ws2812Framebuffer;
@@ -28,6 +29,9 @@ static uint32_t ws2812TransferStartMs;
 static uint16_t ws2812NextHalfPixel;
 static bool ws2812HalfTerminates[2];
 
+_Static_assert(WS2812_ZERO_HIGH_TICKS < WS2812_ONE_HIGH_TICKS
+               && WS2812_ONE_HIGH_TICKS < WS2812_TIMER_PERIOD_TICKS - 1U,
+               "Park TIM1 beyond both possible first compares");
 _Static_assert(BOARD_WS2812_PIN >= 8U && BOARD_WS2812_PIN < 16U,
                "WS2812 DATA must use GPIO CRH");
 _Static_assert(BOARD_WS2812_PIXEL_COUNT == FRAMEBUFFER_MAX_PIXELS,
@@ -228,6 +232,10 @@ WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *framebuffe
 
     TIM1->CCR1 = firstCompare;
     TIM1->EGR = TIM_EGR_UG;
+    /* UG resets CNT to zero, which would drive PWM1 HIGH as soon as PA8
+     * switches to TIM1, before CEN. Park in the LOW tail of the period.
+     * The first timer tick wraps to zero and starts a full hardware pulse. */
+    TIM1->CNT = WS2812_TIMER_PERIOD_TICKS - 1U;
     TIM1->SR = 0U;
 
     gpioShift = (BOARD_WS2812_PIN - 8U) * 4U;

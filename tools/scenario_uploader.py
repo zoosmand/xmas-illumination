@@ -332,8 +332,61 @@ class UploadClient:
             raise UploadError("need a new backup in an existing directory")
         self._transfer_show(show, image, int(provision), backup_path)
 
+    def provision_show8(self, first: Path, second: Path, reviewed_sha256: str) -> None:
+        """One approved RET6 attempt only. Never retry after an uncertain result."""
+        import show_plan
+        expected = show_plan.expected_media(first, second, reviewed_sha256)
+        self._transfer_show(8, expected[show_plan.BASE:show_plan.BASE + 4096],
+                            1, None, controlled=True)
+
+    def control_show8(self, action: str) -> bytes:
+        """List, select, advance or leave the qualification show. Never retry an ACK."""
+        commands = {"list": (0x30, b"\x08"), "select": (0x31, b"\x08\x00"),
+                    "next": (NEXT_SCENARIO, b""), "boot": (0x31, bytes(2))}
+        info = self.get_info()
+        if (action not in commands or info["flags"] not in (0x22, 0x62)
+                or info["version"] != VERSION or info["max_payload"] != MAX_PAYLOAD
+                or info["image_size"] != 512):
+            raise UploadError("expected RET6 show control")
+        record = struct.pack("<BBHII", 0, 6, 1040, 1, 0x56c81f73)
+
+        def status() -> bytes:
+            """Read the exact phase 9 report, not legacy updater status."""
+            report = self.request(0x32, {0xb2}).payload
+            if len(report) != 43:
+                raise UploadError("invalid show status")
+            return report
+
+        entry = 0
+        if action == "select":
+            self.control_show8("list")
+        if action == "next":
+            previous = status()
+            if (previous[0] != 6 or previous[30:] != b"\x08" + record
+                    or previous[3] >= 6):
+                raise UploadError("expected show 8 playback")
+            entry = (previous[3] + 1) % 6
+        command, payload = commands[action]
+        if self.request(command, {ACK}, payload).payload != bytes([command]):
+            raise UploadError("uncertain show command")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            report = status()
+            if report[0] in (1, 2, 3):
+                time.sleep(0.02)
+                continue
+            if action == "list":
+                if (report[:3] == bytes([4, 8, 3]) and report[4:17] == b"\x05" + record
+                        and report[17] == 1):
+                    return report
+            elif (report[0] == 6 and report[3] == entry
+                  and (report[30] == 0 if action == "boot" else report[30:] == b"\x08" + record)):
+                return report
+            raise UploadError(f"unexpected show report: {report.hex()}")
+        raise TimeoutError("show control timeout; inspect status before further commands")
+
     def _transfer_show(self, show: int, image: bytes, mode: int | None,
-                       backup_path: Path | None) -> bytes:
+                       backup_path: Path | None, *, controlled: bool = False) -> bytes:
         """Share negotiation and ordered staging, not installation authority."""
         if not 1 <= show <= 8:
             raise UploadError("show ID must be 1..8")
@@ -348,7 +401,9 @@ class UploadClient:
         if time.monotonic() >= limit:
             raise TimeoutError("late show capability response")
         required = CAP_SHOW_STAGE | (CAP_SHOW_INSTALL if mode is not None else 0)
-        if (info["version"] != VERSION or info["flags"] & required != required
+        compatible = (info["flags"] == 0x62 if controlled
+                      else info["flags"] & required == required)
+        if (info["version"] != VERSION or not compatible
                 or info["max_payload"] != MAX_PAYLOAD or info["image_size"] != 512):
             raise UploadError("device does not advertise compatible show staging")
 

@@ -9,6 +9,14 @@
 
 #include "board_config.h"
 #include "w25q64.h"
+#ifdef NOR_SHOW_PROVISION
+#include <string.h>
+#include "show_plan.h"
+#include "show_provision.h"
+static W25Q64Frame_TypeDef privateFrame;
+static bool showPending;
+static bool showLocked;
+#endif
 #ifdef NOR_UPDATE_PROFILE
 #include "nor_loader.h"
 #include "nor_upload.h"
@@ -213,6 +221,9 @@ static bool norSpi1_Allowed(const W25Q64Frame_TypeDef *frame)
 
 /** @brief Share the byte engine without extending the boot loader's allow-list. */
 static W25Q64Result_TypeDef norSpi1_Service(W25Q64Frame_TypeDef *frame, bool update)
+#elif defined(NOR_SHOW_PROVISION)
+/** @brief Only the private copy can bypass the boot read allow-list. */
+static W25Q64Result_TypeDef norSpi1_Service(W25Q64Frame_TypeDef *frame, bool update)
 #else
 W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
 #endif
@@ -254,7 +265,7 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
     }
 #endif
     if (!receiving && offset == 0U
-#ifdef NOR_UPDATE_PROFILE
+#if defined(NOR_UPDATE_PROFILE) || defined(NOR_SHOW_PROVISION)
         && !update
 #endif
         && (frame->length > sizeof(frame->bytes)
@@ -309,6 +320,87 @@ W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
 W25Q64Result_TypeDef NorSpi1_UpdateTransfer(W25Q64Frame_TypeDef *frame)
 {
     return norSpi1_Service(frame, true);
+}
+#endif
+
+#ifdef NOR_SHOW_PROVISION
+_Static_assert(sizeof(showPlan) == 34U * 32U + 4U, "fixed 8A program sequence");
+
+W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame)
+{
+    if (showPending || ShowProvision_GetFrame()) {
+        showLocked = true;
+        showPending = false;
+        return norSpi1_Abort();
+    }
+    return norSpi1_Service(frame, false);
+}
+
+bool NorSpi1_MatchesPlan(unsigned position, const uint8_t *bytes)
+{
+    if (!bytes || position >= 4096U || position % 32U) return false;
+    if (position < 1056U) return memcmp(bytes, showPlan + position, 32U) == 0;
+    for (unsigned i = 0; i < 32U; ++i) {
+        if (bytes[i] != 255U) return false;
+    }
+    return true;
+}
+
+/** @brief Independently consume one WREN and observed WEL per exact program slot. */
+static bool norSpi1_ShowAllowed(const W25Q64Frame_TypeDef *frame, bool *enabled, bool wel)
+{
+    static unsigned slot;
+    const uint8_t *p = frame->bytes;
+    unsigned length = frame->length;
+    if (p[0] == 5U) return length == 2U;
+    if (*enabled && p[0] != 2U) return false;
+    if (p[0] == 0x35U) return length == 2U;
+    if (p[0] == 0x9fU) return length == 4U;
+    if (p[0] == 6U && length == 1U && slot < 35U
+        && (slot != 34U || ShowProvision_CanCommit())) {
+        *enabled = true;
+        return true;
+    }
+    uint32_t address = ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+    if (p[0] == 3U) {
+        return length == 36U && address >= 0x79c000U && address < 0x7a0000U
+               && address % 32U == 0U;
+    }
+    if (p[0] != 2U || !*enabled || !wel || slot >= 35U) return false;
+    unsigned size = slot == 34U ? 4U : 32U;
+    uint32_t expected = slot < 33U ? 0x79c000U + slot * 32U
+                       : slot == 33U ? 0x79d000U : 0x79d100U;
+    if (address != expected || length != size + 4U
+        || (slot == 34U && !ShowProvision_CanCommit())
+        || memcmp(p + 4, showPlan + slot * 32U, size)) return false;
+    *enabled = false;
+    ++slot;
+    return true;
+}
+
+W25Q64Result_TypeDef NorSpi1_ShowTransfer(void)
+{
+    static bool enabled, wel, status;
+    W25Q64Frame_TypeDef *frame = ShowProvision_GetFrame();
+    if (showLocked || !frame || (!showPending && (receiving || offset
+        || !norSpi1_ShowAllowed(frame, &enabled, wel)))) {
+        showLocked = true;
+        return norSpi1_Abort();
+    }
+    if (!showPending) {
+        privateFrame = *frame;
+        status = frame->bytes[0] == 5U;
+        wel = false;
+    }
+    W25Q64Result_TypeDef result = norSpi1_Service(&privateFrame, true);
+    showPending = result == W25Q64_PENDING;
+    if (result == W25Q64_DONE) {
+        *frame = privateFrame;
+        wel = enabled && status && (frame->bytes[1] & 0x1fU) == 2U;
+    } else if (!showPending) {
+        showLocked = true;
+    }
+    return result;
 }
 #endif
 

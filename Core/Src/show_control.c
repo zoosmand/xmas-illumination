@@ -10,6 +10,9 @@
 #include "scenario_ws2812.h"
 #include "show_library.h"
 #include "show_map.h"
+#ifdef NOR_SHOW_PROVISION
+#include "show_provision.h"
+#endif
 #include "ws2812.h"
 #include "xmup_control.h"
 
@@ -30,11 +33,15 @@ bool ShowControl_IsReady(void)
     return attached;
 }
 
-/** @brief One immutable view for this boot: no writer or maintenance owner. */
+/** @brief Read-only by default; a confirmed install invalidates the old view. */
 static uint32_t showControl_View(void *context)
 {
     (void)context;
+#ifdef NOR_SHOW_PROVISION
+    return ShowProvision_GetView();
+#else
     return 1U;
+#endif
 }
 
 /** @brief Sample the DMA error counter, independently of storage failures. */
@@ -58,7 +65,11 @@ static ShowReadResult_TypeDef showControl_Read(void *context, uint32_t view, uin
     ShowBankSide_TypeDef side, uint16_t offset, uint8_t *bytes)
 {
     (void)context;
+#ifdef NOR_SHOW_PROVISION
+    if (!attached || !view || view != ShowProvision_GetView()) {
+#else
     if (!attached || view != 1U) {
+#endif
         showControl_Abort();
         return SHOW_READ_ERROR;
     }

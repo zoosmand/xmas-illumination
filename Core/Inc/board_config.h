@@ -35,7 +35,11 @@
 /* Confirmed direct connection from PA8/TIM1_CH1 to the external strip DIN. */
 #define BOARD_WS2812_GPIO                   GPIOA
 #define BOARD_WS2812_PIN                    8U
+#ifdef MIST_SRAM
+#define BOARD_WS2812_PIXEL_COUNT            256U
+#else
 #define BOARD_WS2812_PIXEL_COUNT            20U
+#endif
 
 /* Default USART1 control transport, 3.3 V logic. */
 #define BOARD_UPLOAD_USART                  USART1

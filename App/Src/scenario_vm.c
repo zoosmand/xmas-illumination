@@ -93,8 +93,14 @@ bool ScenarioVm_Start(ScenarioVm_TypeDef *vm, const uint8_t *bytecode,
         return false;
     }
 
+    /* A wide raw-bytecode test can SHIFT across the entire framebuffer.
+     * Keep literal SET_PIXEL addresses inside the v1 validator's window. */
+    uint16_t literalCount = vm->framebuffer->pixelCount;
+#if FRAMEBUFFER_MAX_PIXELS > SCENARIO_IMAGE_MAX_PIXELS
+    if (literalCount > SCENARIO_IMAGE_MAX_PIXELS) literalCount = SCENARIO_IMAGE_MAX_PIXELS;
+#endif
     validationStatus = ScenarioImage_ValidateBytecode(
-        bytecode, bytecodeLength, (uint8_t)vm->framebuffer->pixelCount);
+        bytecode, bytecodeLength, (uint8_t)literalCount);
     if (validationStatus != SCENARIO_IMAGE_STATUS_OK) {
         scenarioVm_Fail(vm, SCENARIO_VM_ERROR_INVALID_BYTECODE);
         return false;

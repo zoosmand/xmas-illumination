@@ -3,7 +3,8 @@
 Use [XMUP v1 framing](upload-protocol.md) unchanged, including the 520-byte
 limit, sequence echo and ERROR (code, request). Before **each** attempt require
 a fresh GET_INFO response: version 1, bit 3 (`08` hex) set, maximum 520,
-legacy size 512, reserved zero. No shipped firmware advertises this. The
+legacy size 512, reserved zero. No shipped firmware advertises this. The [controlled first-use profile](show-provision.md)
+uses DATA, FINISH and CANCEL under a separate capability, without BEGIN. The
 installation simulator also advertises [bit 4](show-install.md), but no
 legacy storage commands. This is not
 v1 STAGE, BACKUP, ABORT or confirmation. No bank, write, selection or playback

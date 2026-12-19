@@ -1,4 +1,4 @@
-/* Host-only XMUP RAM staging, independent of legacy storage transactions.
+/* XMUP RAM staging, independent of legacy storage transactions.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -155,6 +155,6 @@ size_t ShowTransfer_Process(uint32_t nowMs, const UploadProtocolParser_TypeDef *
         out[1] = frame->type;
         size = 2;
     }
-    return UploadProtocol_Encode(reply, UPLOAD_PROTOCOL_MAX_FRAME_SIZE,
+    return UploadProtocol_Encode(reply, SHOW_TRANSFER_REPLY_SIZE,
         error ? UPLOAD_PROTOCOL_TYPE_ERROR : frame->type | 0x80U, frame->sequence, out, size);
 }

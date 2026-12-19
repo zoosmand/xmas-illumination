@@ -18,6 +18,11 @@ on the 20-pixel RET6. Flags `0x62`, boot entry 0. Full NOR unchanged:
 all eight pairs blank, Slow Smooth Mist A4 active, Smooth Mist B3 preserved,
 scratch erased. The #165 read-only firmware is no longer installed.
 
+[Smooth Mist](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate)
+is the 256-pixel smoothness and frame-rate reference. The maintainer confirmed
+normal first-pixel output in the temporary SRAM run. Reset returns to the
+installed 20-pixel firmware.
+
 Next: separate approval for the fixed 8A transaction and physical playback.
 **No further board access, firmware installation or NOR changes authorized.**
 Black handoff and timing evidence are pending.

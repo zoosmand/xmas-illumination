@@ -354,12 +354,19 @@ refill the inactive half from the RGB framebuffer, in GRB order and MSB first.
 The DMA array therefore occupies 96 bytes regardless of the strip length.
 
 The first compare value is loaded directly into TIM1_CCR1; the circular DMA
-stream begins with the second bit. Before that first bit, the output latch and
-all state/timestamp work are prepared while PA8 remains push-pull LOW. Interrupts
-are then masked for only the final PA8 alternate-function register write and
-the immediately following TIM1 enable write. This removes the earlier
-interruptible pre-start HIGH window while keeping the first pulse start bounded
-to the two peripheral writes.
+stream begins with the second bit. On RET6 the final update event loads
+the first compare and resets CNT to zero. At zero, PWM1 is already HIGH
+even with the counter stopped. Masking interrupts alone still adds the GPIO
+handoff-to-enable interval to pixel zero's green MSB. The driver now parks
+CNT at ARR (89), beyond both compares (29 and 58), before connecting PA8.
+The pin stays LOW until the first timer tick wraps CNT to zero. Only the
+first falling edge requests the next bit from DMA.
+
+Regression check: with PA8 initially LOW, sample GPIOA_IDR bit 8 after the
+alternate-function handoff but before CEN, for both first-compare values.
+Require LOW, CNT=89 and CEN=0. Check the first rising edge and the 29/58-tick
+HIGH widths at strip DIN with a scope; a capture starting at CEN alone cannot
+exclude an early rising edge.
 
 Because each half contains exactly 24 slots,
 the terminating zero-duty entry falls at a half boundary for every whole-pixel

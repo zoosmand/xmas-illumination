@@ -54,6 +54,27 @@ python3 tools/scenario_compiler.py \
 Use `--pixels 16` for the original strip. The standalone image SHA-256 values
 are pinned for both lengths in `Tests/test_scenario_examples.py`.
 
+## Smooth Mist: reference for motion and frame rate
+
+Use **256-pixel Smooth Mist on the RET6** as the visual reference for future
+continuous-motion scenarios. Aim for **100 frames/s (10 ms between frames)**
+on this setup. Keep motion speed independent of frame rate: the crest moves
+one pixel every 83 ms, with about eight intermediate updates per pixel.
+Increasing the frame rate should make motion smoother, not faster.
+
+The [SRAM renderer](../App/Src/mist_smooth.c) interpolates between the 44
+A4 samples and uses temporal dithering. At brightness 64/255, each output
+channel changes by at most one level per frame. When comparing a new effect,
+look for smooth motion through the loop boundary, no visible brightness
+jumps and consistent colour at the first pixel.
+
+The [hardware run](https://github.com/zoosmand/xmas-illumination/issues/168#issuecomment-7870027262)
+recorded 601 frame submissions in 6,008 ms. The maintainer
+[confirmed normal first-pixel output](https://github.com/zoosmand/xmas-illumination/issues/168#issuecomment-7870086294)
+after the [TIM1 start correction](hardware.md#production-ws2812-transport).
+This reference applies to the dedicated SRAM build
+(`make -f Tests/mist_sram.mk`), not to ordinary `mist.asm` VM playback.
+
 ## Compile the complete show
 
 The following order defines S2 selection order:

@@ -42,19 +42,19 @@ static uint32_t test_Errors(void *context)
 }
 
 /** @brief Read one chunk, optionally violating stability on the winner reread. */
-static bool test_Read(void *context, uint32_t view, uint8_t show, ShowBankSide_TypeDef side,
+static ShowReadResult_TypeDef test_Read(void *context, uint32_t view, uint8_t show, ShowBankSide_TypeDef side,
                       uint16_t offset, uint8_t *bytes)
 {
     (void)context;
     assert(view == epoch && view && show >= 1 && show <= 8 && side <= SHOW_BANK_B);
     assert(offset < SHOW_BANK_SIZE && offset % SHOW_BANK_CHUNK == 0);
     ++reads;
-    if (failRead && side == SHOW_BANK_B) return false;
+    if (failRead && side == SHOW_BANK_B) return SHOW_READ_ERROR;
     const uint8_t *bank = media[show - 1][side];
     if (replacement && status->state == SHOW_LIBRARY_VERIFYING) bank = media[8][replacement - 1];
     memcpy(bytes, bank + offset, SHOW_BANK_CHUNK);
     InstallSim_Observe(side, offset, bytes);
-    return true;
+    return SHOW_READ_DONE;
 }
 
 /** @brief Retain the actual framebuffer until simulated DMA completion. */

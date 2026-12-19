@@ -74,8 +74,8 @@ Generations are local to the show. No global newest-show selection exists.
 
 ## Bounded scan and ownership
 
-`make check-show` compiles the model for ARM but does not link it into any
-firmware profile. The single cooperative owner must:
+Only the [read-only library build](show-control.md) links the bank reader.
+The single cooperative owner must:
 
 1. Start a scan with `ShowBank_Begin`. A zero ticket is refusal. Scan tickets
    do not wrap and are unrelated to XMUP, VM and writer permissions.

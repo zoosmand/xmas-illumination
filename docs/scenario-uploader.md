@@ -7,11 +7,12 @@ profile, explicit inactive slot, fresh raw backup and independent digest.
 
 ## RET6: replace a scenario image
 
-The installed #137 recovery firmware supports **ordinary replacement**.
-Use this uploader, not the repair client. No MCU reflash is needed.
-Use **v1 only** (the compiler default). The 4 KiB v2 format is for offline
-tools; the uploader rejects it before opening the port. Never truncate a
-v2 file to make it fit. The default read-only build cannot upload.
+**The installed [#165 library profile](show-control.md) is read-only.**
+Do not attempt replacement with flags `0x22`. This procedure requires an
+independently authorized update-capable firmware such as the earlier #137
+recovery profile. Use the uploader, not the repair client, for replacement.
+Use **v1 only** (the compiler default). The uploader rejects 4 KiB v2 images
+before opening the port. Never truncate a v2 file to make it fit.
 Use Python 3.10+ from the repository
 root and the [3.3 V USART1 connection](../README.md#ret6-serial-control).
 Close other serial clients and wait until playback has started.
@@ -39,7 +40,7 @@ python3 tools/scenario_uploader.py --port "$PORT" info
 python3 tools/scenario_uploader.py --port "$PORT" status
 ```
 
-Require update capability (flags bit 0; normally 7 on the #137 board), idle
+Require update capability (flags bit 0; 7 on the #137 recovery profile), idle
 state 0 and no errors. Stop if anything is unexpected. The next command
 **erases and programs the inactive NOR sector** after saving the active
 logical image. It does not back up the old inactive sector. Preserve that

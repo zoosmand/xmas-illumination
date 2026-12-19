@@ -52,6 +52,11 @@ static void w25q64_StartCommand(uint8_t opcode, uint8_t length)
     frame.length = length;
 }
 
+bool W25Q64_IsReady(void)
+{
+    return probeResult == W25Q64_DONE;
+}
+
 void W25Q64_InitProbe(uint32_t nowMs)
 {
     startedMs = nowMs;

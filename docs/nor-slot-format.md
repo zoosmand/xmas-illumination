@@ -5,9 +5,9 @@ for Phase 6. Phase 7 integrates read-only boot selection. Reading `0x7FFFFF` alo
 does not establish that either sector is empty. Verify both sectors before
 provisioning. Physical changes require separate authorization.
 
-The [show library proposal](NOR_SHOW_LIBRARY.md) considers additional,
-independently selectable shows. It does not change this map or authorize
-any new storage operations.
+The [read-only library map](show-control.md#approved-read-only-map) covers
+additional independently selectable shows. It does not change the v1 slots
+or authorize writes.
 
 ## Layout
 

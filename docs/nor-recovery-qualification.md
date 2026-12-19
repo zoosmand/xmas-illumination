@@ -1,6 +1,8 @@
 # RET6 interrupted-commit qualification and restoration (#141)
 
-**Plan only. No physical operation is authorized.** The installed #137
+**Plan only. No physical operation is authorized.** The board now runs
+[read-only library firmware](show-control.md), not the recovery reference
+required below. Do not apply this plan to that build. The previous #137
 recovery image passed boot, playback and read-only XMUP checks. It has not
 performed a physical recovery. First qualify a deliberately constructed
 fixture, not a power cut. Do not start even that fixture until the independent

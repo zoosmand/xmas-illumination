@@ -16,11 +16,20 @@
 #include "ws2812.h"
 #endif
 
+#ifdef NOR_LIBRARY_PROFILE
+#include "show_control.h"
+#include "show_library.h"
+#define XMUP_RESPONSE_SIZE SHOW_CONTROL_STATUS_SIZE
+_Static_assert(XMUP_RESPONSE_SIZE >= UPLOAD_COMMAND_STATUS_SIZE, "legacy STATUS must fit");
+#else
+#define XMUP_RESPONSE_SIZE UPLOAD_COMMAND_STATUS_SIZE
+#endif
+
 #define XMUP_RX_BUDGET 64U
 #define XMUP_GAP_MS 20U
 #define XMUP_TX_TIMEOUT_MS 20U
 
-#define XMUP_CONTROL_FRAME (UPLOAD_PROTOCOL_HEADER_SIZE + UPLOAD_COMMAND_STATUS_SIZE \
+#define XMUP_CONTROL_FRAME (UPLOAD_PROTOCOL_HEADER_SIZE + XMUP_RESPONSE_SIZE \
                             + UPLOAD_PROTOCOL_CRC_SIZE)
 
 static UploadProtocolParser_TypeDef parser;
@@ -101,7 +110,11 @@ static void xmupControl_Handle(uint32_t nowMs)
         return;
     }
 #endif
+#ifdef NOR_LIBRARY_PROFILE
+    static uint8_t info[] = {
+#else
     static const uint8_t info[] = {
+#endif
         UPLOAD_PROTOCOL_VERSION, UPLOAD_PROTOCOL_CAP_NEXT_SCENARIO,
         (uint8_t)UPLOAD_PROTOCOL_MAX_PAYLOAD, (uint8_t)(UPLOAD_PROTOCOL_MAX_PAYLOAD >> 8U),
         (uint8_t)SCENARIO_IMAGE_CAPACITY, (uint8_t)(SCENARIO_IMAGE_CAPACITY >> 8U), 0U, 0U
@@ -119,6 +132,10 @@ static void xmupControl_Handle(uint32_t nowMs)
         if (parser.payloadLength != 0U) {
             error[0] = UPLOAD_COMMAND_ERROR_INVALID_LENGTH;
         } else if (parser.type == UPLOAD_PROTOCOL_TYPE_GET_INFO) {
+#ifdef NOR_LIBRARY_PROFILE
+            info[1] = UPLOAD_PROTOCOL_CAP_NEXT_SCENARIO
+                      | (ShowControl_IsReady() ? SHOW_CONTROL_CAP : 0U);
+#endif
             type = UPLOAD_PROTOCOL_TYPE_INFO;
             payload = info;
             length = sizeof(info);
@@ -126,7 +143,12 @@ static void xmupControl_Handle(uint32_t nowMs)
             type = UPLOAD_PROTOCOL_TYPE_UPDATE_STATUS;
             payload = idle;
             length = sizeof(idle);
+#ifdef NOR_LIBRARY_PROFILE
+        } else if (ShowControl_IsReady() ? ShowLibrary_Next(nowMs)
+                                         : ScenarioWs2812_RequestNext(nowMs)) {
+#else
         } else if (ScenarioWs2812_RequestNext(nowMs)) {
+#endif
             type = UPLOAD_PROTOCOL_TYPE_ACK;
             payload = &parser.type;
             length = 1U;
@@ -134,6 +156,28 @@ static void xmupControl_Handle(uint32_t nowMs)
             error[0] = UPLOAD_COMMAND_ERROR_INVALID_STATE;
         }
         break;
+#ifdef NOR_LIBRARY_PROFILE
+    case SHOW_CONTROL_LIST:
+    case SHOW_CONTROL_SELECT:
+    case SHOW_CONTROL_STATUS:
+        if (!ShowControl_IsReady()) break;
+        if (parser.payloadLength != (uint16_t)(parser.type == SHOW_CONTROL_LIST ? 1U
+                                 : parser.type == SHOW_CONTROL_SELECT ? 2U : 0U)) {
+            error[0] = UPLOAD_COMMAND_ERROR_INVALID_LENGTH;
+        } else if (parser.type == SHOW_CONTROL_STATUS) {
+            type = SHOW_CONTROL_REPORT;
+            payload = ShowControl_GetReport();
+            length = SHOW_CONTROL_STATUS_SIZE;
+        } else if (parser.type == SHOW_CONTROL_LIST ? ShowLibrary_List(parser.payload[0])
+                   : ShowLibrary_Select(parser.payload[0], parser.payload[1], nowMs)) {
+            type = UPLOAD_PROTOCOL_TYPE_ACK;
+            payload = &parser.type;
+            length = 1U;
+        } else {
+            error[0] = UPLOAD_COMMAND_ERROR_INVALID_STATE;
+        }
+        break;
+#endif
     case UPLOAD_PROTOCOL_TYPE_STAGE_IMAGE:
     case UPLOAD_PROTOCOL_TYPE_CONFIRM_BACKUP:
         error[0] = UPLOAD_COMMAND_ERROR_UPDATE_DISABLED;

@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifdef NOR_UPDATE_PROFILE
+#if defined(NOR_UPDATE_PROFILE) || defined(NOR_LIBRARY_PROFILE)
 /**
  * @brief Own discovery, playback and XMUP in one cooperative application pass.
  * @param nowMs Current millisecond tick, wrap permitted.

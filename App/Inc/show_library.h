@@ -22,20 +22,27 @@ typedef enum {
     SHOW_LIBRARY_FAULT
 } ShowLibraryState_TypeDef;
 
+typedef enum {
+    SHOW_READ_ERROR,
+    SHOW_READ_DONE,
+    SHOW_READ_PENDING
+} ShowReadResult_TypeDef;
+
 /** @brief Nonblocking, non-reentrant adapter. No physical addresses or write operations.
  * @param context Borrowed for the session; may be NULL.
  * @param view Nonzero stable pair epoch; change on any mutation or ownership loss,
  *             never reuse. Zero while unavailable, including maintenance.
  * @param read Fill exactly SHOW_BANK_CHUNK bytes at a logical bank offset in
- *             the specified view. Return false on short read, loss or error.
- * @param errors Transport error counter; publish failures before reporting idle.
+ *             the specified view. PENDING retries the same chunk next pass;
+ *             bound the transfer and abort outstanding I/O on scan exit.
+ * @param outputErrors Transport error counter; publish failures before reporting idle.
  */
 typedef struct {
     void *context;
     uint32_t (*view)(void *context);
-    bool (*read)(void *context, uint32_t view, uint8_t show, ShowBankSide_TypeDef side,
-                 uint16_t offset, uint8_t *bytes);
-    uint32_t (*errors)(void *context);
+    ShowReadResult_TypeDef (*read)(void *context, uint32_t view, uint8_t show,
+                                   ShowBankSide_TypeDef side, uint16_t offset, uint8_t *bytes);
+    uint32_t (*outputErrors)(void *context);
 } ShowLibraryAdapter_TypeDef;
 
 /** @brief Last request and actual playback, not a storage authorization.

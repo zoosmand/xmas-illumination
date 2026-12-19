@@ -55,6 +55,9 @@ bool W25Q64_PrepareRead(W25Q64Frame_TypeDef *frame, uint32_t address, uint32_t l
  */
 void W25Q64_InitProbe(uint32_t nowMs);
 
+/** @brief True only after a successful boot status and JEDEC probe. Task only. */
+bool W25Q64_IsReady(void);
+
 /**
  * @brief Advance the probe once per application pass. Never waits for BUSY.
  * @param nowMs Current millisecond tick (wrap permitted).

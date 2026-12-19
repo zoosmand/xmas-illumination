@@ -28,8 +28,8 @@ and does not create the requested output file.
 
 Use `--format v2` explicitly. The [v2 image](show-image-v2.md) requires exactly
 20 pixels and still uses instruction set v1. The default `--format v1` never
-upgrades an oversized image. **Only v1 works with the current uploader and
-installed firmware.** These commands create local files only. Use a fresh
+upgrades an oversized image. **The uploader accepts only v1. The installed
+[library firmware](show-control.md) can read but not install v2 shows.** These commands create local files only. Use a fresh
 output directory for disassembly.
 
 ```sh

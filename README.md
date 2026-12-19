@@ -23,8 +23,8 @@ are excluded from the default image. For offline qualification, build
 hardware-qualified. Building does not authorize flashing or NOR changes.
 For offline qualification of [interrupted commit recovery](docs/nor-repair.md),
 `make NOR_PROFILE=recovery` builds `build/recovery/` with replacement and
-explicit recovery, **without** first provisioning. The [#137 installation](docs/nor-recovery-qualification.md)
-runs recovery firmware. Physical interrupted-commit recovery remains untested.
+explicit recovery, **without** first provisioning. The [#137 recovery image](docs/nor-recovery-qualification.md)
+is no longer installed. Physical interrupted-commit recovery remains untested.
 
 ## RET6 serial control
 
@@ -44,11 +44,13 @@ transition before sending another. The ACK means accepted, not finished.
 Do not retry automatically after a timeout. `status` describes the inactive
 updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
-For a new show, follow the [20-pixel NOR upload guide](docs/scenario-uploader.md#ret6-replace-a-scenario-image).
+For an update-capable profile, see the [20-pixel NOR upload guide](docs/scenario-uploader.md#ret6-replace-a-scenario-image).
 The [4 KiB show tools](docs/scenario-compiler.md#build-a-v2-show-offline)
 compile and disassemble v2 images offline. [Backup-gated v2 installation
 and provisioning](docs/show-install.md) run only in the host simulator.
-**Use v1 for hardware uploads.**
+The inventoried board now runs the [read-only library build](docs/show-control.md)
+(`0x22` after discovery). It boots v1 and reads v2 banks in
+`0x780000–0x79FFFF`. **It cannot upload or repair images.**
 The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
 required for normal strip operation.

@@ -1,14 +1,14 @@
 # NOR show library for the 20-pixel RET6 (#145)
 
-**Proposal, not a feature of the installed firmware.** The immediate goal is
+**Read-only integration; no library shows provisioned.** The goal is
 to keep Slow Smooth Mist, Rainbow Flow and other shows on the controller and
 switch between them over USART1 without erasing or programming NOR. Ethernet,
-a display, larger strips and a new VM are not prerequisites. This proposal
-reserves no addresses and grants no hardware access.
+a display, larger strips and a new VM are not prerequisites. The [qualification build](show-control.md#approved-read-only-map)
+has an approved read-only map; it grants no write access.
 
 ## What works today
 
-A **scenario** is one bytecode entry. Today a **show** is one complete 512-byte
+A **scenario** is one bytecode entry. A **boot show** is one complete 512-byte
 [v1 image](eeprom-image-format.md) containing up to 16 entries. The existing
 [A/B sectors](nor-slot-format.md) are two generations of **one** show, not two
 selectable shows. [Upload](scenario-uploader.md) replaces the whole show;
@@ -37,8 +37,8 @@ Measured at `a4cd87c` with the 20-pixel compiler:
 The four-entry example uses 507 bytes. Adding Snowfall requires 546. All six
 require `16 + 6 × 4 + 1,000 = 1,040` bytes. Mist's two spare bytes cannot
 hold even a directory entry. **At least three v1 shows** are needed: Mist,
-the four-entry example and Snowfall would work. They cannot all be selected
-on the installed firmware without another upload.
+the four-entry example and Snowfall would work. Neither boot slot is a
+library bank. The installed profile cannot provision the blank library.
 
 ## First library release: eight larger shows
 
@@ -129,9 +129,9 @@ not a manufacturer retention guarantee. A change requires new qualification.
 
 ## Portable playback model (#157)
 
-[ShowLibrary](../App/Inc/show_library.h) is an offline prototype of the
-selection rules below. `make check-show` compiles it for ARM; **no firmware
-profile links it**. It adds no NOR addresses, commands or XMUP capability.
+[ShowLibrary](../App/Inc/show_library.h) implements the selection rules below.
+Only the [read-only qualification profile](show-control.md) links this model.
+Its XMUP capability becomes available after probe and player attachment.
 
 - Attach once after normal v1 boot or fallback. The application task retains
   the boot source and services the player through `ShowLibrary_Process`.
@@ -154,7 +154,8 @@ profile links it**. It adds no NOR addresses, commands or XMUP capability.
   playing buffer stays pinned even at END so `Next` never reads storage.
 - Wait for DMA release, black transmission, completion with no new transport
   errors and the normal 100 ms hold. Only then start the VM and publish the
-  new active record. A failed transfer or 1 s transition timeout latches
+  new active record. Outside switches, v1 output errors restart through black.
+  A failed switch, v2 output error or 1 s transition timeout latches
   output unavailable until reset. STARTED means VM start, not frame delivery.
 - `make test` drives [the host model](../Tests/test_show_library.c) with
   logical banks, retained frames and simulated serial queue traffic. These

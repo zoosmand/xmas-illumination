@@ -106,7 +106,10 @@ The [host-only show transfer model](show-transfer.md) reserves capability
 bit 3 and separate requests 20–23 and replies A0–A3 (hex). Its optional
 [installation extension](show-install.md) adds bit 4 and requests 24–26,
 replies A4–A6. No firmware profile advertises either or changes the legacy
-image size.
+image size. [Read-only show control](show-control.md) uses bit 5, requests
+30–32 and report B2 (hex), independently of transfer and installation.
+The library build reports `0x22` after probe and player attachment, otherwise
+`0x02`. Bit 5 does not imply any committed shows.
 
 The version-1 `INFO` payload is eight bytes:
 

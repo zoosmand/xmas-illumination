@@ -8,10 +8,10 @@
 
 #include "scenario_vm.h"
 #include "scenario_image.h"
-#ifdef NOR_UPDATE_PROFILE
+#if defined(NOR_UPDATE_PROFILE) || defined(NOR_LIBRARY_PROFILE)
 #include "scenario_player.h"
 
-/** @brief Transfer exclusive player service to NorUpload after discovery, task only. */
+/** @brief Transfer exclusive player service to the selected profile after discovery, task only. */
 ScenarioPlayer_TypeDef *ScenarioWs2812_GetPlayer(void);
 #endif
 

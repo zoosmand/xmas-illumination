@@ -29,7 +29,8 @@ const ShowLibraryStatus_TypeDef *ShowLibrary_GetStatus(void)
 /** @brief Accept work only at a stable playback boundary. */
 static bool showLibrary_IsIdle(void)
 {
-    return player != NULL && !stageView && status.state != SHOW_LIBRARY_SCANNING
+    return player != NULL && io.outputErrors(io.context) == observedErrors
+           && !stageView && status.state != SHOW_LIBRARY_SCANNING
            && status.state != SHOW_LIBRARY_VERIFYING && status.state != SHOW_LIBRARY_SWITCHING
            && status.state != SHOW_LIBRARY_FAULT
            && (player->state == SCENARIO_PLAYER_STATE_RUNNING
@@ -64,7 +65,7 @@ bool ShowLibrary_CanMaintain(void)
 bool ShowLibrary_Init(ScenarioPlayer_TypeDef *boot, const ShowLibraryAdapter_TypeDef *adapter)
 {
     if (player != NULL || boot == NULL || boot->vm == NULL || adapter == NULL
-        || !adapter->view || !adapter->read || !adapter->errors
+        || !adapter->view || !adapter->read || !adapter->outputErrors
         || boot->blackFramebuffer.pixelCount != 20U || boot->vm->framebuffer == NULL
         || boot->vm->framebuffer->pixelCount != 20U
         || (boot->state != SCENARIO_PLAYER_STATE_RUNNING
@@ -74,7 +75,7 @@ bool ShowLibrary_Init(ScenarioPlayer_TypeDef *boot, const ShowLibraryAdapter_Typ
     player = boot;
     bootImage = boot->image;
     io = *adapter;
-    observedErrors = io.errors(io.context);
+    observedErrors = io.outputErrors(io.context);
     status.entry = boot->scenarioIndex;
     return true;
 }
@@ -172,7 +173,10 @@ static void showLibrary_Scan(uint32_t nowMs)
         }
     }
     if (offset < SHOW_BANK_SIZE) {
-        if (!io.read(io.context, view, status.requested, side, offset, chunk)
+        ShowReadResult_TypeDef result = io.read(io.context, view, status.requested, side,
+                                                offset, chunk);
+        if (result == SHOW_READ_PENDING) return;
+        if (result != SHOW_READ_DONE
             || !ShowBank_Feed(scan, offset, chunk, sizeof(chunk), nowMs)) {
             showLibrary_RejectView();
             return;
@@ -237,7 +241,7 @@ static void showLibrary_Fault(void)
 static void showLibrary_Start(void)
 {
     if (player->transport.isBusy(player->transport.context)
-        || io.errors(io.context) != observedErrors) {
+        || io.outputErrors(io.context) != observedErrors) {
         showLibrary_Fault();
         return;
     }
@@ -252,20 +256,37 @@ static void showLibrary_Start(void)
     player->state = SCENARIO_PLAYER_STATE_RUNNING;
 }
 
+/** @brief Restart v1 outside switches, but never trust a failed handoff or v2 output. */
+static bool showLibrary_OutputChanged(void)
+{
+    uint32_t errors = io.outputErrors(io.context);
+    if (errors == observedErrors) return false;
+    if (status.active.show != 0U || status.state == SHOW_LIBRARY_SWITCHING) {
+        showLibrary_Fault();
+    } else {
+        if (status.state == SHOW_LIBRARY_SCANNING || status.state == SHOW_LIBRARY_VERIFYING) {
+            showLibrary_RejectView();
+        }
+        observedErrors = errors;
+        ScenarioPlayer_Restart(player);
+    }
+    return true;
+}
+
 void ShowLibrary_Process(uint32_t nowMs)
 {
     if (player == NULL || status.state == SHOW_LIBRARY_FAULT) return;
     bool switching = status.state == SHOW_LIBRARY_SWITCHING;
-    if (io.errors(io.context) != observedErrors
-        || (switching && nowMs - transitionMs >= SHOW_LIBRARY_TRANSITION_MS)) {
+    if (showLibrary_OutputChanged()) return;
+    if (switching && nowMs - transitionMs >= SHOW_LIBRARY_TRANSITION_MS) {
         showLibrary_Fault();
         return;
     }
     ScenarioPlayerState_TypeDef state = ScenarioPlayer_Process(player, false, nowMs);
+    if (showLibrary_OutputChanged()) return;
     /* A v2 VM transport failure must not silently enter the v1 fallback. */
     if ((!switching && status.active.show != 0U && player->usingFallback)
-        || state == SCENARIO_PLAYER_STATE_ERROR || state == SCENARIO_PLAYER_STATE_OUTPUT_UNAVAILABLE
-        || io.errors(io.context) != observedErrors) {
+        || state == SCENARIO_PLAYER_STATE_ERROR || state == SCENARIO_PLAYER_STATE_OUTPUT_UNAVAILABLE) {
         showLibrary_Fault();
         return;
     }

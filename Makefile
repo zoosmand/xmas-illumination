@@ -5,8 +5,8 @@
 TARGET := xmas_illumination
 NOR_PROFILE ?= readonly
 BUILD_DIR := build
-ifneq ($(filter readonly update provision recovery,$(NOR_PROFILE)),$(NOR_PROFILE))
-$(error NOR_PROFILE must be readonly, update, provision or recovery)
+ifneq ($(filter readonly library update provision recovery,$(NOR_PROFILE)),$(NOR_PROFILE))
+$(error NOR_PROFILE must be readonly, library, update, provision or recovery)
 endif
 ifneq ($(words $(NOR_PROFILE)),1)
 $(error Select exactly one NOR_PROFILE)
@@ -58,7 +58,12 @@ C_SOURCES := Core/Src/main.c Core/Src/scheduler.c Core/Src/stm32f1xx_it.c \
              Core/Src/upload_usart1.c Core/Src/xmup_control.c \
              App/Src/byte_queue.c App/Src/uart_baud.c App/Src/upload_protocol.c \
              $(KERNEL)/tasks.c $(KERNEL)/list.c $(KERNEL_PORT)/port.c
-ifneq ($(NOR_PROFILE),readonly)
+LIBRARY_SOURCES := Core/Src/show_control.c Core/Src/show_map.c \
+                   App/Src/show_library.c App/Src/show_bank.c App/Src/show_image.c
+ifeq ($(NOR_PROFILE),library)
+CFLAGS += -DNOR_LIBRARY_PROFILE -fstack-usage
+C_SOURCES += $(LIBRARY_SOURCES)
+else ifneq ($(NOR_PROFILE),readonly)
 CFLAGS += -DNOR_UPDATE_PROFILE -fstack-usage
 ifeq ($(NOR_PROFILE),provision)
 CFLAGS += -DNOR_FIRST_INSTALL
@@ -120,7 +125,7 @@ HOST_TESTS := \
 
 all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer check-show
 
-# ARM compile only. No library cache or v2 code in the four firmware profiles.
+# Compile all models; only library links playback and none links staging.
 check-show: $(SHOW_OBJECTS)
 $(SHOW_OBJECTS): Makefile
 
@@ -174,14 +179,22 @@ $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library: \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter %.c,$^) -o $@
 
-test: $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR) $(HOST_TEST_DIR)/test_show_image \
+$(HOST_TEST_DIR)/test_ret6_library: Tests/test_ret6_library.c $(LIBRARY_SOURCES) \
+        Core/Src/xmup_control.c Core/Src/nor_spi1.c $(PLAYBACK_SOURCES) \
+        App/Src/nor_loader.c App/Src/scenario_slot.c App/Src/w25q64.c App/Src/upload_protocol.c \
+        Tests/Fakes/Spi1/board_config.h $(wildcard App/Inc/*.h Core/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
+		-DNOR_LIBRARY_PROFILE $(filter %.c,$^) -o $@
+
+test: $(HOST_TEST_DIR)/test_ret6_library $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR) $(HOST_TEST_DIR)/test_show_image \
         $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library
 	@set -e; for test_binary in $(HOST_TESTS); do \
 		echo "Running $$test_binary"; \
 		$$test_binary; \
 	done
 	$(PYTHON) Tests/check_show_image.py $(HOST_TEST_DIR)/test_show_image
-	$(PYTHON) Tests/check_show_bank.py $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library
+	$(PYTHON) Tests/check_show_bank.py $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library $(HOST_TEST_DIR)/test_ret6_library
 	$(PYTHON) Tests/test_show_transfer.py $(HOST_TEST_DIR)/test_show_library
 	@echo "Running Tests/test_show_image_v2_vectors.py"
 	$(PYTHON) Tests/test_show_image_v2_vectors.py

@@ -46,7 +46,16 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
     if profile != 'recovery':
         storage.update(s for s in symbols if s.startswith(
             ('NorRepair_', 'norRepair_', 'NorUpload_Repair', 'norUpload_BeginRepair')))
-    if profile == 'readonly':
+    if profile == 'library':
+        required = {'ShowLibrary_List', 'ShowLibrary_Select', 'ShowLibrary_Next',
+                    'ShowLibrary_Process', 'ShowBank_Start', 'ShowMap_GetReadAddress'}
+        if required.difference(symbols):
+            raise ValueError('incomplete library profile')
+    else:
+        storage.update(s for s in symbols if s.startswith(('ShowLibrary_', 'ShowBank_')))
+    storage.update(s for s in symbols if s.startswith(('ShowTransfer_', 'ShowInstall_'))
+                   or (s.startswith(('ShowLibrary_', 'ShowBank_')) and 'Stage' in s))
+    if profile in ('readonly', 'library'):
         storage.update(s for s in symbols if s.startswith(
             ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
              'norAudit_', 'NorUpload_', 'norUpload_', 'NorSpi1_Update', 'XmupEpoch_')))

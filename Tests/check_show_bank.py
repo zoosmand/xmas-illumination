@@ -68,6 +68,10 @@ def main() -> None:
         fixtures.append(boot)
         for mode in ('normal', 'dma-error', 'timeout', 'clock', 'fallback', 'lost-binding'):
             subprocess.run([sys.argv[2], mode], input=b''.join(fixtures), check=True)
+        if len(sys.argv) > 3:
+            for mode in ('normal', 'fallback', 'blank', 'wrong-id'):
+                media = [blank] * 16 + fixtures[16:] if mode == 'blank' else fixtures
+                subprocess.run([sys.argv[3], mode], input=b''.join(media), check=True)
 
 
 if __name__ == '__main__':

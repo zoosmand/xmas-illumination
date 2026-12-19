@@ -1,10 +1,10 @@
 # RET6 library show image v2 (#147)
 
-**Offline host tools and portable C validation only.** This is the image inside a
+**Read-only on the installed library firmware.** This is the image inside a
 [show library](NOR_SHOW_LIBRARY.md) bank, not a NOR record, wire message or
 firmware upgrade. The [compiler](scenario-compiler.md#build-a-v2-show-offline) and
-[disassembler](scenario-disassembler.md) support v2 offline. The installed
-controller and uploader still require [v1](eeprom-image-format.md). Never send
+[disassembler](scenario-disassembler.md) support v2 offline. The boot slots
+and legacy uploader still require [v1](eeprom-image-format.md). Never send
 v2 through legacy STAGE. The v1 boot pair, its loader, and `XNOR` have no new interpretation.
 
 ## Byte layout
@@ -119,9 +119,10 @@ The existing 16 extra SPI passes per tick are not a guaranteed byte rate.
 ## Portable integration (#151)
 
 `make check-show` ARM-compiles [ShowImage](../App/Inc/show_image.h) separately.
-No current firmware profile links it. The module checks **inner image bytes**,
+Only the [read-only library build](show-control.md) links it.
+The module checks **inner image bytes**,
 not bank provenance, selection, authorization or outer commit state. Those
-remain the responsibility of the future library owner. Nothing here changes
+remain the responsibility of the library owner. Nothing here changes
 boot, `next`, XMUP or the physical strip.
 
 1. The single application owner supplies a fully populated, dedicated, static

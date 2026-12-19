@@ -1,7 +1,8 @@
 # XMUP show installation 1 — disposable host model only (#163)
 
-No CLI, firmware capability, physical addresses, SPI operations or hardware
-permission. Use [transfer 1](show-transfer.md) framing, N, K, F, ordered
+This general protocol has no CLI, firmware capability or hardware permission.
+The separate [controlled profile](show-provision.md) uses a subset with a
+different capability, one fixed image and no replacement. Use [transfer 1](show-transfer.md) framing, N, K, F, ordered
 DATA and FINISH unchanged. Require both capability bits 08 and 10 hex in
 fresh INFO **before** sending anything else. This extension replaces BEGIN
 only for an installation. Ordinary staging cannot be upgraded.

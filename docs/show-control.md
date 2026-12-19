@@ -6,6 +6,9 @@
 link a writer, staging, installation, repair or heap. `make` still builds
 the smaller v1-only default. Neither command accesses hardware.
 
+[Controlled first use](show-provision.md) is a different, opt-in build;
+it does not extend the permissions or capabilities of this one.
+
 ## Approved read-only map
 
 After [two matching full NOR captures](https://github.com/zoosmand/xmas-illumination/issues/165#issuecomment-7866470199),

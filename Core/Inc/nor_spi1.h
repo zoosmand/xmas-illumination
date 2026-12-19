@@ -26,6 +26,20 @@ bool NorSpi1_RequestPass(uint32_t nowMs);
  */
 W25Q64Result_TypeDef NorSpi1_Transfer(W25Q64Frame_TypeDef *frame);
 
+#ifdef NOR_SHOW_PROVISION
+/** @brief Compare one staged image chunk against the fixed plan before WREN.
+ * @param position Image offset, aligned to 32 bytes.
+ * @param bytes Required 32-byte candidate chunk.
+ * @retval True if equal, including erased padding.
+ */
+bool NorSpi1_MatchesPlan(unsigned position, const uint8_t *bytes);
+
+/** @brief Advance only the private show provisioner's current frame, task only.
+ * @retval Pending, done, or terminal I/O error.
+ */
+W25Q64Result_TypeDef NorSpi1_ShowTransfer(void);
+#endif
+
 #ifdef NOR_UPDATE_PROFILE
 /** @brief Exclusive task-owned FV transport for NorUpload after discovery.
  * @param frame Stable in-place request until completion, or NULL to abort.

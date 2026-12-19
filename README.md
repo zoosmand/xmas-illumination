@@ -46,11 +46,14 @@ updater, not the current LED colour. See [XMUP](docs/upload-protocol.md).
 
 For an update-capable profile, see the [20-pixel NOR upload guide](docs/scenario-uploader.md#ret6-replace-a-scenario-image).
 The [4 KiB show tools](docs/scenario-compiler.md#build-a-v2-show-offline)
-compile and disassemble v2 images offline. [Backup-gated v2 installation
-and provisioning](docs/show-install.md) run only in the host simulator.
-The inventoried board now runs the [read-only library build](docs/show-control.md)
-(`0x22` after discovery). It boots v1 and reads v2 banks in
-`0x780000–0x79FFFF`. **It cannot upload or repair images.**
+compile and disassemble v2 images offline. [General v2 installation](docs/show-install.md)
+remains simulated. A separate [controlled first-use profile](docs/show-provision.md)
+can program only the fixed six-entry show into a blank pair 8. It is not
+hardware-qualified or authorized for use.
+The inventoried board now runs the [Phase 10 candidate](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7869232850)
+(`0x62` after discovery), still booting v1 A4. Keep serial access exclusive.
+The [read-only library build](docs/show-control.md) (`0x22`) remains available
+separately. Neither build supports replacement or repair.
 The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
 required for normal strip operation.

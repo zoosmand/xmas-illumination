@@ -46,19 +46,28 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
     if profile != 'recovery':
         storage.update(s for s in symbols if s.startswith(
             ('NorRepair_', 'norRepair_', 'NorUpload_Repair', 'norUpload_BeginRepair')))
-    if profile == 'library':
+    if profile in ('library', 'show-provision'):
         required = {'ShowLibrary_List', 'ShowLibrary_Select', 'ShowLibrary_Next',
                     'ShowLibrary_Process', 'ShowBank_Start', 'ShowMap_GetReadAddress'}
         if required.difference(symbols):
             raise ValueError('incomplete library profile')
     else:
         storage.update(s for s in symbols if s.startswith(('ShowLibrary_', 'ShowBank_')))
-    storage.update(s for s in symbols if s.startswith(('ShowTransfer_', 'ShowInstall_'))
-                   or (s.startswith(('ShowLibrary_', 'ShowBank_')) and 'Stage' in s))
-    if profile in ('readonly', 'library'):
+    if profile == 'show-provision':
+        required = {'ShowTransfer_Process', 'ShowProvision_Process', 'NorSpi1_ShowTransfer',
+                    'XmupEpoch_Seed', 'ShowBank_CheckStage'}
+        if required.difference(symbols):
+            raise ValueError('incomplete show provisioning profile')
+    else:
+        storage.update(s for s in symbols if s.startswith(
+            ('ShowTransfer_', 'ShowInstall_', 'ShowProvision_', 'NorSpi1_Show'))
+            or (s.startswith(('ShowLibrary_', 'ShowBank_')) and 'Stage' in s))
+    if profile in ('readonly', 'library', 'show-provision'):
+        if profile != 'show-provision':
+            storage.update(s for s in symbols if s.startswith('XmupEpoch_'))
         storage.update(s for s in symbols if s.startswith(
             ('NorWriter_', 'norWriter_', 'NorInstall_', 'norInstall_', 'NorAudit_',
-             'norAudit_', 'NorUpload_', 'norUpload_', 'NorSpi1_Update', 'XmupEpoch_')))
+             'norAudit_', 'NorUpload_', 'norUpload_', 'NorSpi1_Update')))
     elif profile in ('update', 'provision', 'recovery'):
         mandatory = {'NorSpi1_UpdateTransfer', 'NorWriter_StartProgram', 'NorWriter_StartErase',
                      'NorWriter_StartRecovery', 'NorUpload_Process', 'NorUpload_Handle',

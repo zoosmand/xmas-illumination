@@ -22,7 +22,7 @@ struct TestGpio testGpio;
 struct TestRcc testRcc;
 
 static const char *mode;
-static uint8_t banks[16 * SHOW_BANK_SIZE], boot[8192], wire[36], rx[128], tx[128];
+static uint8_t banks[16 * SHOW_BANK_SIZE], boot[8192], wire[36], rx[UPLOAD_PROTOCOL_MAX_FRAME_SIZE], tx[128];
 static unsigned count, rxSize, rxPos, txSize, txWait, reads, frames, passes;
 static uint32_t now = UINT32_MAX - 100U, errors;
 static bool stalled;
@@ -86,11 +86,53 @@ WS2812_Result_TypeDef WS2812_StartFrame(const RgbFramebuffer_TypeDef *frame)
     return WS2812_RESULT_OK;
 }
 
-/** @brief Decode actual wire traffic. No write opcode or out-of-range byte is legal. */
+#ifdef NOR_SHOW_PROVISION
+#include "xmup_epoch.h"
+static bool enabled;
+static unsigned programs, enables;
+void XmupEpoch_Start(void) {}
+uint64_t XmupEpoch_Seed(uint32_t ms) { return (uint64_t)ms << 32; }
+
+/** @brief Apply mutations only on deselect, checking every address and grant. */
+static void test_Deselect(void)
+{
+    if (!count) return;
+    if (wire[0] == 6) {
+        assert(count == 1 && !enabled && reads >= 1024 && !dma);
+        assert(ScenarioWs2812_GetPlayer()->state == SCENARIO_PLAYER_STATE_STOPPED);
+        assert(!memcmp(held, (uint8_t[60]){0}, 60));
+        ++enables;
+        enabled = strcmp(mode, "no-wel") != 0;
+    } else if (wire[0] == 2) {
+        unsigned address = ((unsigned)wire[1] << 16) | ((unsigned)wire[2] << 8) | wire[3];
+        assert(enabled && programs < 35 && count == (programs == 34 ? 8 : 36));
+        assert(address == (programs < 33 ? 0x79c000U + programs * 32U
+                           : programs == 33 ? 0x79d000U : 0x79d100U));
+        if (programs == 34) assert(reads == 1536 + 34 && !memcmp(wire + 4, "DONE", 4));
+        for (unsigned i = 4; i < count; ++i) {
+            uint8_t *byte = &banks[address - 0x780000U + i - 4];
+            assert(*byte == 255);
+            *byte = wire[i];
+        }
+        enabled = false;
+        ++programs;
+        if (programs == 1 && !strcmp(mode, "dma")) ++errors;
+        if (programs == 1 && !strcmp(mode, "ignored")) memset(banks + 0x1c000, 255, 32);
+        if (programs == 34 && !strcmp(mode, "corrupt")) banks[0x1c000] ^= 1;
+        if (programs == 34 && !strcmp(mode, "peer")) banks[sizeof(banks) - 1] = 0;
+        if (programs == 35 && !strcmp(mode, "torn")) banks[0x1d103] = 255;
+    }
+}
+#endif
+
+/** @brief Decode actual wire traffic and reject every unexpected opcode. */
 static void test_Spi(void)
 {
     SPI1->SR = SPI_SR_TXE;
     if (GPIOA->BSRR == (1U << 4)) {
+#ifdef NOR_SHOW_PROVISION
+        test_Deselect();
+#endif
         count = 0;
         return;
     }
@@ -105,6 +147,15 @@ static void test_Spi(void)
         if (strcmp(mode, "wrong-id")) SPI1->DR = id[count - 1];
     } else if (wire[0] == 5) {
         assert(count <= 2);
+#ifdef NOR_SHOW_PROVISION
+        if (enabled) SPI1->DR = 2;
+        if (programs && !strcmp(mode, "busy")) SPI1->DR = 1;
+    } else if (wire[0] == 0x35) {
+        assert(count <= 2);
+        if (!strcmp(mode, "protected")) SPI1->DR = 0x40;
+    } else if (wire[0] == 6 || wire[0] == 2) {
+        assert(!dma);
+#endif
     } else {
         assert(wire[0] == 3);
         if (count <= 4) return;
@@ -117,6 +168,9 @@ static void test_Spi(void)
             assert(ShowControl_IsReady() && address >= 0x780000U && index < 0x7a0000U);
             assert(!(address % 32));
             if (!strcmp(mode, "blank")) assert(address == 0x780000U + reads * 32U);
+#ifdef NOR_SHOW_PROVISION
+            if (reads == 512 && !strcmp(mode, "changed")) banks[sizeof(banks) - 1] = 0;
+#endif
             SPI1->DR = banks[index - 0x780000U];
             if (count == 36) ++reads;
         }
@@ -175,6 +229,33 @@ static void test_Put32(uint8_t *p, uint32_t value)
 }
 
 /** @brief Boot v1, exercise selection, recovery and fail-closed hardware gates. */
+#ifdef NOR_SHOW_PROVISION
+/** @brief Carry real XMUP frames to/from the host client over length-delimited pipes. */
+static int test_Transport(void)
+{
+    int low;
+    while ((low = getchar()) != EOF) {
+        int high = getchar();
+        assert(high >= 0);
+        rxSize = (unsigned)(low + 256 * high);
+        assert(rxSize && rxSize <= sizeof(rx) && fread(rx, 1, rxSize, stdin) == rxSize);
+        rxPos = rxSize;
+        if (!strcmp(mode, "expired") && rx[5] == 0x26)
+            for (unsigned i = 0; i < 10001; ++i) test_Tick();
+        rxPos = txSize = 0;
+        for (unsigned i = 0; i < 16000 && !txSize; ++i) test_Tick();
+        assert(txSize && txSize < 256);
+        putchar((int)txSize);
+        assert(fwrite(tx, 1, txSize, stdout) == txSize);
+        fflush(stdout);
+        for (unsigned i = 0; i < 20; ++i) test_Tick();
+    }
+    assert(!count && enables == programs + (!strcmp(mode, "no-wel") ? 1U : 0U));
+    assert(fwrite(banks, 1, sizeof(banks), stdout) == sizeof(banks));
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -196,6 +277,9 @@ int main(int argc, char **argv)
     NorLoader_Init(now, 20);
     assert(XmupControl_Init());
     for (unsigned i = 0; i < 300; ++i) test_Tick();
+#ifdef NOR_SHOW_PROVISION
+    return test_Transport();
+#endif
     test_Command(1, 0, 0, 0, 0x81);
     assert(!reads && frames);
     if (!strcmp(mode, "fallback")) {

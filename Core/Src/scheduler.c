@@ -6,6 +6,14 @@
 #include "scheduler.h"
 #include "main.h"
 #include "heartbeat.h"
+#ifdef MIST_SRAM
+#include "ws2812.h"
+#include "mist_smooth.h"
+#include "mist_profile.h"
+static RgbFramebuffer_TypeDef mistFrame;
+static MistSmooth_TypeDef mistSmooth;
+static volatile uint32_t mistFrames;
+#endif
 #include "nor_spi1.h"
 #include "nor_loader.h"
 #include "scenario_ws2812.h"
@@ -97,6 +105,12 @@ static void scheduler_RunApplication(void *context)
     configASSERT(NVIC_GetPriority(SysTick_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     configASSERT(NVIC_GetPriority(PendSV_IRQn) == BOARD_IRQ_PRIORITY_LOWEST);
     Heartbeat_Init(&heartbeat, lastMs);
+#ifdef MIST_SRAM
+    configASSERT(WS2812_Init() == WS2812_STATUS_IDLE);
+    RgbFramebuffer_Init(&mistFrame, BOARD_WS2812_PIXEL_COUNT);
+    configASSERT(MistSmooth_Init(&mistSmooth, mistProfile,
+        sizeof(mistProfile) / sizeof(mistProfile[0]), MIST_PROFILE_STEP_MS, lastMs));
+#else
     ScenarioWs2812_InitPlayback();
     NorSpi1_Init();
     NorLoader_Init(lastMs, BOARD_WS2812_PIXEL_COUNT);
@@ -109,13 +123,23 @@ static void scheduler_RunApplication(void *context)
         configASSERT(NVIC_GetPriority(USART1_IRQn) == BOARD_IRQ_PRIORITY_USART1);
     }
 
+#endif
     for (;;) {
         uint32_t nowMs = System_GetTick();
         bool on = Heartbeat_Process(&heartbeat, nowMs);
         BOARD_HEARTBEAT_GPIO->BSRR = (on == BOARD_HEARTBEAT_ACTIVE_LOW)
                                     ? (bit << 16U) : bit;
 
-#if defined(NOR_UPDATE_PROFILE) || defined(NOR_LIBRARY_PROFILE)
+#ifdef MIST_SRAM
+        WS2812_Process(nowMs);
+        /* Render only between transfers: the DMA ISR encodes from mistFrame. */
+        if (!WS2812_IsBusy()) {
+            MistSmooth_Render(&mistSmooth, &mistFrame, nowMs);
+            configASSERT(WS2812_StartFrame(&mistFrame) == WS2812_RESULT_OK);
+            ++mistFrames;
+        }
+        bool moreWork = false;
+#elif defined(NOR_UPDATE_PROFILE) || defined(NOR_LIBRARY_PROFILE)
         bool moreWork = XmupControl_ServiceBoard(nowMs, serialReady);
 #else
         ScenarioWs2812_ProcessPlayback(nowMs);
@@ -135,7 +159,7 @@ static void scheduler_RunApplication(void *context)
             lastMs = nowMs;
             Watchdog_Refresh();
         }
-#if !defined(NOR_UPDATE_PROFILE) && !defined(NOR_LIBRARY_PROFILE)
+#if !defined(MIST_SRAM) && !defined(NOR_UPDATE_PROFILE) && !defined(NOR_LIBRARY_PROFILE)
         /* Serial work already guarantees a pass; charge only SPI wakeups. */
         if (loading && !moreWork) {
             moreWork = NorSpi1_RequestPass(nowMs);

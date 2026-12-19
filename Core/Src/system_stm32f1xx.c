@@ -96,7 +96,13 @@ static bool systemClock_UseHsiFallback(void)
 void SystemInit(void)
 {
     /* Clock configuration runs after data initialization in Board_Init(). */
+#ifdef MIST_SRAM
+    SCB->VTOR = SRAM_BASE;
+    __DSB();
+    __ISB();
+#else
     SCB->VTOR = FLASH_BASE;
+#endif
 }
 
 bool SystemClock_Init(void)

@@ -17,7 +17,8 @@
 #define WS2812_DMA_HALF_SLOTS               24U
 #define WS2812_DMA_BUFFER_SLOTS             (WS2812_DMA_HALF_SLOTS * 2U)
 #define WS2812_RESET_INTERVAL_MS            1U
-#define WS2812_TRANSFER_TIMEOUT_MS          5U
+/* Allow the full 30 us/pixel wire time plus scheduling margin. */
+#define WS2812_TRANSFER_TIMEOUT_MS          (4U + (BOARD_WS2812_PIXEL_COUNT * 30U + 999U) / 1000U)
 
 static uint16_t ws2812DmaBuffer[WS2812_DMA_BUFFER_SLOTS];
 static const RgbFramebuffer_TypeDef *ws2812Framebuffer;

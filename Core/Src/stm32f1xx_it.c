@@ -7,11 +7,13 @@
 #include "ws2812.h"
 #include "upload_usart1.h"
 
+#ifndef MIST_SRAM
 /** @brief Service the static serial queues at kernel-safe priority 6. */
 void USART1_IRQHandler(void)
 {
     UploadUsart1_IRQHandler();
 }
+#endif
 
 /** @brief Service TIM1_CH1 DMA above the kernel syscall ceiling. */
 void DMA1_Channel2_IRQHandler(void)

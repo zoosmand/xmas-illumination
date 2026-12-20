@@ -14,6 +14,7 @@
 #include "show_map.h"
 #include "upload_protocol.h"
 #include "upload_usart1.h"
+#include "w5500_probe.h"
 #include "ws2812.h"
 #include "xmup_control.h"
 
@@ -190,6 +191,9 @@ static void test_Tick(void)
         assert(budget--);
         unsigned before = passes;
         again = XmupControl_ServiceBoard(now, true);
+#ifndef NOR_SHOW_PROVISION
+        W5500Probe_Process(now);
+#endif
         assert(passes == before + 1);
         test_Spi();
     } while (again);
@@ -272,6 +276,9 @@ int main(int argc, char **argv)
     test_Put32(boot + 20, ScenarioImage_CalculateCrc32(boot, 20));
     if (strcmp(mode, "fallback")) memcpy(boot + 768, "DONE", 4);
     NorSpi1_Init();
+#ifndef NOR_SHOW_PROVISION
+    W5500Probe_Init(now);
+#endif
     SPI1->SR = SPI_SR_TXE;
     ScenarioWs2812_InitPlayback();
     NorLoader_Init(now, 20);

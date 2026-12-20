@@ -49,9 +49,9 @@ The [4 KiB show tools](docs/scenario-compiler.md#build-a-v2-show-offline)
 compile and disassemble v2 images offline. [General v2 installation](docs/show-install.md)
 remains simulated. A separate [controlled first-use profile](docs/show-provision.md)
 programmed the fixed six-entry show into blank bank 8A. **Do not repeat
-provisioning.** The inventoried board now runs the [restored read-only
-library firmware](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
-(`0x22`). It boots v1 A4; select Show 8 explicitly for v2 playback.
+provisioning.** The inventoried board runs the [W5500 DHCP build](docs/w5500-spi2.md)
+with read-only show storage. It boots v1 A4; select Show 8
+explicitly for v2 playback.
 Neither build supports replacement or repair.
 The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is

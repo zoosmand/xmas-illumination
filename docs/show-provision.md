@@ -1,8 +1,10 @@
 # Controlled first use and physical v2 playback (#167)
 
-**[MCU installed and verified](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7869232850).
-No NOR writes authorized.** The [Phase 9 map](show-control.md) is approved
-for reads only. Keep the provisioning-capable serial link exclusive.
+**[Show 8A was provisioned once](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886782445).
+Do not repeat this procedure.** The [read-only firmware was restored](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
+after [playback testing](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887040192).
+No further board access or NOR writes are authorized. See the
+[Phase 9 map](show-control.md) and [qualification limits](PROJECT_STATUS.md).
 This plan is for the inventoried 20-pixel
 RET6 with W25Q64FV, not another board or NOR variant.
 
@@ -69,10 +71,10 @@ boot slots or other shows. Skip the erased tail. No automatic selection.
   difference, and classify both banks offline. A valid commit with a lost ACK
   is not permission to install again. The v1 repair procedure does not apply.
 
-## Physical gates (1–2 completed for MCU installation only)
+## Physical gates (historical procedure)
 
-The remaining gates are pending, not commands to run now. Revalidate board
-state and backups before any later operation.
+These steps document the original approval boundaries, not instructions
+to run again. The blank-pair prerequisite no longer holds.
 
 1. Review firmware hash, exact grant above, recovery and instrumentation.
    Obtain separate permission for read-only inventory. Confirm board identity,

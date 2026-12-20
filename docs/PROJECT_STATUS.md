@@ -1,28 +1,30 @@
 # Project handoff
 
-**Development baseline:** Phase 9 merged into `dev` in
-[PR #166](https://github.com/zoosmand/xmas-illumination/pull/166).
-
-## Phase 10 — controlled first use and physical v2 playback
-
-[Issue #167](https://github.com/zoosmand/xmas-illumination/issues/167)
-tracks the [fixed 8A plan, test evidence and approval gates](show-provision.md).
-The separate `show-provision` profile is installed. Keep UART access exclusive.
-General installation and replacement remain simulations. Check branch and
-PR state before continuing.
+**Development baseline:** Phase 10 implementation merged into `dev` in
+[PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).
 
 ## Last verified hardware, not authorization
 
-[Installed and verified #167](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7869232850)
-on the 20-pixel RET6. Flags `0x62`, boot entry 0. Full NOR unchanged:
-all eight pairs blank, Slow Smooth Mist A4 active, Smooth Mist B3 preserved,
-scratch erased. The #165 read-only firmware is no longer installed.
+The 20-pixel RET6 runs the [restored read-only #165 firmware](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
+(`0x22`), not the provisioning build. Reset boots Slow Smooth Mist A4, entry 0.
+[Show 8A generation 1](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886782445)
+contains six v2 entries. The entire NOR matched the predicted image after
+restoration, including blank 8B, preserved B3 and erased scratch.
+**Do not repeat provisioning. No further board operations are authorized.**
 
-[Smooth Mist](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate)
-is the 256-pixel smoothness and frame-rate reference. The maintainer confirmed
-normal first-pixel output in the temporary SRAM run. Reset returns to the
-installed 20-pixel firmware.
+## Phase 10 — qualification limits
 
-Next: separate approval for the fixed 8A transaction and physical playback.
-**No further board access, firmware installation or NOR changes authorized.**
-Black handoff and timing evidence are pending.
+[Issue #167](https://github.com/zoosmand/xmas-illumination/issues/167)
+records the [controlled first use](show-provision.md) and
+[playback sequence](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887040192).
+Selection, six Next commands, wraparound and return to boot were verified
+on both builds. Transmit frame samples do not prove physical output.
+Remaining visual checks, black-frame hold, SPI timing and the 30 µs DMA
+refill deadline lack independent measurements.
+
+The maintainer is handling [Mist motion](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886958705).
+The [256-pixel Smooth Mist reference](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate)
+uses a separate SRAM renderer, not the installed VM.
+
+Next proposal: plan W5500 Ethernet on SPI2 after Phase 10 disposition and
+receipt of the maintainer's reference project and API.

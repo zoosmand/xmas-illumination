@@ -32,6 +32,11 @@
 #define BOARD_NOR_CS_GPIO                   GPIOA
 #define BOARD_NOR_CS_PIN                    4U
 
+/* SPI2 PB13 SCK, PB14 MISO, PB15 MOSI. Active-low control signals. */
+#define BOARD_W5500_CS_PIN                  12U /* PB12 */
+#define BOARD_W5500_RESET_PIN               7U  /* PC7 */
+#define BOARD_W5500_INTERRUPT_PIN           6U  /* PC6 */
+
 /* Confirmed direct connection from PA8/TIM1_CH1 to the external strip DIN. */
 #define BOARD_WS2812_GPIO                   GPIOA
 #define BOARD_WS2812_PIN                    8U

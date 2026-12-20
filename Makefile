@@ -16,6 +16,28 @@ ifneq ($(NOR_PROFILE),readonly)
 BUILD_DIR := build/$(NOR_PROFILE)
 endif
 
+W5500_DHCP ?= 0
+ifeq ($(W5500_DHCP),1)
+W5500_PROBE ?= 1
+ifneq ($(W5500_PROBE),1)
+$(error W5500_DHCP requires W5500_PROBE)
+endif
+else ifneq ($(W5500_DHCP),0)
+$(error W5500_DHCP must be 0 or 1)
+endif
+W5500_PROBE ?= 0
+ifeq ($(W5500_PROBE),1)
+ifneq ($(NOR_PROFILE),library)
+$(error W5500_PROBE=1 requires NOR_PROFILE=library)
+endif
+BUILD_DIR := build/library-w5500
+ifeq ($(W5500_DHCP),1)
+BUILD_DIR := build/library-dhcp
+endif
+else ifneq ($(W5500_PROBE),0)
+$(error W5500_PROBE must be 0 or 1)
+endif
+
 PREFIX ?= arm-none-eabi-
 CC := $(PREFIX)gcc
 AS := $(PREFIX)gcc -x assembler-with-cpp
@@ -66,6 +88,14 @@ SHOW_PROVISION := Core/Src/show_provision.c App/Src/show_transfer.c
 ifneq ($(filter library show-provision,$(NOR_PROFILE)),)
 CFLAGS += -DNOR_LIBRARY_PROFILE -fstack-usage
 C_SOURCES += $(LIBRARY_SOURCES)
+ifeq ($(W5500_PROBE),1)
+CFLAGS += -DW5500_PROBE
+C_SOURCES += Core/Src/w5500_probe.c
+ifeq ($(W5500_DHCP),1)
+CFLAGS += -DW5500_DHCP
+C_SOURCES += Core/Src/w5500_dhcp.c App/Src/dhcp_client.c
+endif
+endif
 ifeq ($(NOR_PROFILE),show-provision)
 CFLAGS += -DNOR_SHOW_PROVISION -I$(BUILD_DIR)
 C_SOURCES += $(SHOW_PROVISION) Core/Src/xmup_epoch.c
@@ -99,6 +129,8 @@ HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_w5500_probe \
+	$(HOST_TEST_DIR)/test_w5500_dhcp \
 	$(HOST_TEST_DIR)/test_ret6_nor \
 	$(HOST_TEST_DIR)/test_ret6_recovery \
 	$(HOST_TEST_DIR)/test_spi1_recovery \
@@ -147,7 +179,7 @@ check-writer: $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)
 check-core: $(CORE_OBJECTS)
 
 check-firmware: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o $(NOR_PROFILE)
+	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o $(NOR_PROFILE) $(W5500_PROBE) $(W5500_DHCP)
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(LINKER_SCRIPT)
 	@mkdir -p $(@D)
@@ -191,6 +223,13 @@ $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library: \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter %.c,$^) -o $@
 
+# A separate translation unit keeps the stalled SPI2 fake independent of SPI1.
+$(HOST_TEST_DIR)/w5500_stalled.o: Core/Src/w5500_probe.c Core/Inc/w5500_probe.h \
+        Core/Inc/board_config.h Tests/Fakes/Spi2/stm32f1xx.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi2 -ICore/Inc $(HOST_TEST_CFLAGS) -c $< -o $@
+
+$(HOST_TEST_DIR)/test_ret6_library: $(HOST_TEST_DIR)/w5500_stalled.o
 $(HOST_TEST_DIR)/test_ret6_provision: HOST_TEST_CFLAGS += -DNOR_SHOW_PROVISION -I$(BUILD_DIR)
 $(HOST_TEST_DIR)/test_ret6_provision: $(SHOW_PROVISION) $(SHOW_PLAN)
 $(HOST_TEST_DIR)/test_ret6_provision $(HOST_TEST_DIR)/test_ret6_library: Tests/test_ret6_library.c $(LIBRARY_SOURCES) \
@@ -199,7 +238,7 @@ $(HOST_TEST_DIR)/test_ret6_provision $(HOST_TEST_DIR)/test_ret6_library: Tests/t
         Tests/Fakes/Spi1/board_config.h $(wildcard App/Inc/*.h Core/Inc/*.h)
 	@mkdir -p $(@D)
 	$(HOST_CC) -ITests/Fakes/Spi1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) \
-		-DNOR_LIBRARY_PROFILE $(filter %.c,$^) -o $@
+		-DNOR_LIBRARY_PROFILE $(filter %.c %.o,$^) -o $@
 
 test: $(HOST_TEST_DIR)/test_ret6_provision $(HOST_TEST_DIR)/test_ret6_library $(HOST_TESTS) $(UPLOAD_SIMULATOR) $(NOR_SIMULATOR) $(HOST_TEST_DIR)/test_show_image \
         $(HOST_TEST_DIR)/test_show_bank $(HOST_TEST_DIR)/test_show_library
@@ -246,6 +285,17 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Inc/nor_loader.h App/Inc/w25q64.h App/Inc/scenario_slot.h App/Inc/scenario_image.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_w5500_dhcp: Tests/test_w5500_dhcp.c Core/Src/w5500_probe.c \
+        Core/Src/w5500_dhcp.c App/Src/dhcp_client.c Core/Inc/w5500_probe.h \
+        Core/Inc/w5500_dhcp.h App/Inc/dhcp_client.h Core/Inc/board_config.h Tests/Fakes/Spi2/stm32f1xx.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi2 -ICore/Inc $(HOST_TEST_CFLAGS) -DW5500_DHCP $< App/Src/dhcp_client.c -o $@
+
+$(HOST_TEST_DIR)/test_w5500_probe: Tests/test_w5500_probe.c Core/Src/w5500_probe.c \
+        Core/Inc/w5500_probe.h Core/Inc/board_config.h Tests/Fakes/Spi2/stm32f1xx.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/Spi2 -ICore/Inc $(HOST_TEST_CFLAGS) $< -o $@
 
 $(HOST_TEST_DIR)/test_spi1_provision: HOST_TEST_CFLAGS += -DNOR_FIRST_INSTALL
 $(HOST_TEST_DIR)/test_spi1_recovery: HOST_TEST_CFLAGS += -DNOR_REPAIR_PROFILE

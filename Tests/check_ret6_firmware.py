@@ -24,7 +24,17 @@ def read_symbols(nm: str, path: str) -> dict[str, int]:
 
 
 def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
-          profile: str = 'readonly') -> None:
+          profile: str = 'readonly', probe: str = '0', dhcp: str = '0') -> None:
+    if probe not in ('0', '1') or dhcp not in ('0', '1'):
+        raise ValueError('invalid network build flags')
+    if (probe == '1' and profile != 'library') or (dhcp == '1' and probe != '1'):
+        raise ValueError('Ethernet requires the read-only library probe')
+    for enabled, names in (
+        (probe, {'W5500Probe_Init', 'W5500Probe_Process'}),
+        (dhcp, {'W5500Dhcp_Start', 'W5500Dhcp_Process', 'DhcpClient_Prepare', 'DhcpClient_Receive'}),
+    ):
+        if names.intersection(symbols) != (names if enabled == '1' else set()):
+            raise ValueError('network build flags do not match linked firmware')
     handlers = {VECTORS[index] for index in (11, 14, 15)}
     if not handlers.issubset(port):
         raise ValueError('ARM_CM3 port must define SVC, PendSV and SysTick')

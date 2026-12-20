@@ -19,6 +19,9 @@ static volatile uint32_t mistFrames;
 #include "scenario_ws2812.h"
 #include "xmup_control.h"
 #include "watchdog.h"
+#ifdef W5500_PROBE
+#include "w5500_probe.h"
+#endif
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -113,6 +116,9 @@ static void scheduler_RunApplication(void *context)
 #else
     ScenarioWs2812_InitPlayback();
     NorSpi1_Init();
+#ifdef W5500_PROBE
+    W5500Probe_Init(System_GetTick());
+#endif
     NorLoader_Init(lastMs, BOARD_WS2812_PIXEL_COUNT);
 #if !defined(NOR_UPDATE_PROFILE) && !defined(NOR_LIBRARY_PROFILE)
     bool loading = true;
@@ -141,6 +147,9 @@ static void scheduler_RunApplication(void *context)
         bool moreWork = false;
 #elif defined(NOR_UPDATE_PROFILE) || defined(NOR_LIBRARY_PROFILE)
         bool moreWork = XmupControl_ServiceBoard(nowMs, serialReady);
+#ifdef W5500_PROBE
+        moreWork = W5500Probe_Process(System_GetTick()) || moreWork;
+#endif
 #else
         ScenarioWs2812_ProcessPlayback(nowMs);
         bool moreWork = serialReady && XmupControl_Process(nowMs);

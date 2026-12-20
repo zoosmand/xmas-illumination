@@ -5,8 +5,11 @@
 
 ## Last verified hardware, not authorization
 
-The 20-pixel RET6 runs the [restored read-only #165 firmware](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
-(`0x22`), not the provisioning build. Reset boots Slow Smooth Mist A4, entry 0.
+The 20-pixel RET6 runs the [Phase 11 DHCP library build](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888639474).
+Local acquisition, ping and [DHCP cable recovery](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888794412)
+passed at 100 Mb/s full duplex. The previous
+[Phase 10 restoration](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
+verified Slow Smooth Mist A4 as boot entry 0.
 [Show 8A generation 1](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886782445)
 contains six v2 entries. The entire NOR matched the predicted image after
 restoration, including blank 8B, preserved B3 and erased scratch.
@@ -26,5 +29,5 @@ The maintainer is handling [Mist motion](https://github.com/zoosmand/xmas-illumi
 The [256-pixel Smooth Mist reference](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate)
 uses a separate SRAM renderer, not the installed VM.
 
-Next proposal: plan W5500 Ethernet on SPI2 after Phase 10 disposition and
-receipt of the maintainer's reference project and API.
+[Phase 11 Ethernet](w5500-spi2.md) · [Host DHCP/NAT setup](../tools/dnsmasq/README.md).
+Next: verify scheduled DHCP renewal with separate authorization.

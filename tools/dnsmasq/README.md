@@ -34,6 +34,13 @@ an external address. The scripts do not override firewall filter policy;
 it must permit DHCP, DNS and forwarding for this test.
 
 These scripts enable host-wide IPv4 forwarding and add outbound NAT on the
-default uplink. Use a trusted test host. Stop with **Ctrl-C** to remove the
-added address and NAT rule and restore forwarding. The interface stays up.
-After a forced kill, check addresses, forwarding and PF/iptables manually.
+default uplink. Use a trusted test host. Stop with **Ctrl-C** and wait for
+the launcher to exit before restarting. On Ctrl-C, TERM or HUP, the launcher
+stops its own dnsmasq process and waits for it before restoring the network.
+On server exit or setup failure it also rolls back completed changes. It
+removes only its own NAT and address additions, restores forwarding if it
+enabled it, and brings the interface down if it was initially down. The
+lease file is retained.
+
+After a forced kill or cleanup error, check the server process, interface,
+forwarding and PF/iptables manually before restarting.

@@ -56,45 +56,47 @@ if [[ -z "$WAN_IFACE" || "$WAN_IFACE" == "$IFACE" ]]; then
     exit 1
 fi
 
-address_added=0
+readonly forwarding_key=net.inet.ip.forwarding
+link_info="$(ifconfig "$IFACE")"
+addresses="$(awk '$1 == "inet" { print $2 }' <<< "$link_info")"
 pf_anchor_loaded=0
 pf_token=""
-forwarding_before="$(sysctl -n net.inet.ip.forwarding)"
 
-cleanup() {
-    local status=$?
-    trap - EXIT INT TERM
-
-    if (( pf_anchor_loaded )); then
-        pfctl -a "$PF_ANCHOR" -F nat || true
-    fi
-    if [[ -n "$pf_token" ]]; then
-        pfctl -X "$pf_token" || true
-    fi
-    if (( address_added )); then
-        ifconfig "$IFACE" inet "$ADDRESS" -alias || true
-    fi
-    if [[ "$forwarding_before" == "0" ]]; then
-        sysctl -q -w net.inet.ip.forwarding=0 || true
-    fi
-
-    exit "$status"
+restore_network() {
+    if (( pf_anchor_loaded )); then restore pfctl -a "$PF_ANCHOR" -F nat; fi
+    if [[ -n "$pf_token" ]]; then restore pfctl -X "$pf_token"; fi
+    if (( address_added )); then restore ifconfig "$IFACE" inet "$ADDRESS" -alias; fi
+    if (( link_raised )); then restore ifconfig "$IFACE" down; fi
 }
-trap cleanup EXIT INT TERM
 
-if ! ifconfig "$IFACE" | awk '$1 == "inet" { print $2 }' | grep -Fxq "$ADDRESS"; then
+forwarding_before="$(sysctl -n "$forwarding_key")"
+[[ "$forwarding_before" =~ ^[01]$ ]] || { echo "Unknown forwarding state" >&2; exit 1; }
+source "${SCRIPT_DIR}/usb_if_session.sh"
+
+up_flag='[<,]UP[,>]'
+if [[ ! $link_info =~ $up_flag ]]; then
+    ifconfig "$IFACE" up
+    link_raised=1
+fi
+check_stop
+if ! grep -Fxq "$ADDRESS" <<< "$addresses"; then
     ifconfig "$IFACE" inet "$ADDRESS" netmask "$NETMASK" alias
     address_added=1
 fi
-ifconfig "$IFACE" up
+check_stop
+if [[ "$forwarding_before" == 0 ]]; then
+    sysctl -q -w "$forwarding_key=1"
+    forwarding_changed=1
+fi
+check_stop
 
-sysctl -q -w net.inet.ip.forwarding=1
 printf 'nat on %s from %s to any -> (%s)\n' "$WAN_IFACE" "$NETWORK" "$WAN_IFACE" \
     | pfctl -a "$PF_ANCHOR" -f -
 pf_anchor_loaded=1
+check_stop
 pf_output="$(pfctl -E 2>&1)" || { echo "$pf_output" >&2; exit 1; }
 pf_token="$(awk '/Token/ {print $NF}' <<< "$pf_output")"
 [[ -n "$pf_token" ]] || { echo "$pf_output" >&2; exit 1; }
 
-"$dnsmasq_bin" --conf-file="$CONFIG_FILE" --interface="$IFACE" \
+run_server "$dnsmasq_bin" --conf-file="$CONFIG_FILE" --interface="$IFACE" \
     --except-interface=lo0 --keep-in-foreground --log-facility=-

@@ -92,6 +92,94 @@
           ]
         }
       ]
+    },
+    {
+      "name": "UTC clock",
+      "item": [
+        {
+          "name": "GET network time",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/rtc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rtc"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RTC response', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.equal('application/json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "});",
+                  "pm.test('GET representation', () => {",
+                  "  const length = Number(pm.response.headers.get('Content-Length'));",
+                  "  pm.expect(length).to.equal(pm.response.text().length);",
+                  "  const rtc = pm.response.json();",
+                  "  pm.expect(rtc.synchronized).to.be.a('boolean');",
+                  "  for (const field of ['unix_time', 'last_sync_age_ms', 'sync_failures']) {",
+                  "    pm.expect(Number.isInteger(rtc[field]), field).to.be.true;",
+                  "    pm.expect(rtc[field]).to.be.within(0, field === 'sync_failures' ? 65535 : 4294967295);",
+                  "  }",
+                  "  pm.expect(rtc.iso8601).to.equal(new Date(rtc.unix_time * 1000).toISOString().replace('.000Z', 'Z'));",
+                  "  if (!rtc.synchronized) pm.expect(rtc.last_sync_age_ms).to.equal(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HEAD network time",
+          "request": {
+            "method": "HEAD",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/rtc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rtc"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RTC response', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.equal('application/json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "});",
+                  "pm.test('HEAD representation', () => {",
+                  "  const length = Number(pm.response.headers.get('Content-Length'));",
+                  "  pm.expect(length).to.be.above(0);",
+                  "  pm.expect(pm.response.text()).to.equal('');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

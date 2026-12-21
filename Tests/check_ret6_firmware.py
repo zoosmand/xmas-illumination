@@ -33,7 +33,8 @@ def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
     if http == '1' and dhcp != '1':
         raise ValueError('HTTP requires DHCP')
     for enabled, names in (
-        (http, {'W5500Http_Reset', 'W5500Http_Process', 'HttpApi_Process'}),
+        (http, {'W5500Http_Reset', 'W5500Http_Process', 'HttpApi_Process',
+                'W5500Ntp_Process', 'NtpClient_Process'}),
         (probe, {'W5500Probe_Init', 'W5500Probe_Process'}),
         (dhcp, {'W5500Dhcp_Start', 'W5500Dhcp_Process', 'DhcpClient_Prepare', 'DhcpClient_Receive'}),
     ):

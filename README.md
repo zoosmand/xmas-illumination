@@ -60,7 +60,8 @@ required for normal strip operation.
 ## HTTP API
 
 The optional [HTTP build and API guide](docs/http-api.md) covers read-only
-`GET /health` and `HEAD /health` on port 80. Import the dedicated
+`GET` and `HEAD` on `/health` and `/api/v1/rtc` (port 80), plus automatic
+NTP synchronization through the DHCP-provided DNS resolver. Import the dedicated
 [Postman collection](postman_collection.json) and set `base_url` to the
 controller's HTTP origin. The DHCP-only build has no listener.
 

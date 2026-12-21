@@ -36,6 +36,9 @@ void W5500Dhcp_Stop(void);
  */
 bool W5500Dhcp_IsReady(void);
 
+/** @brief Borrow four resolver bytes until next DHCP step. Task only, when ready. */
+const uint8_t *W5500Dhcp_GetDns(void);
+
 /**
  * @brief Check elapsed time even during SPI activity. Task only, no waiting.
  * @param nowMs (uint32_t) Millisecond tick, may wrap.

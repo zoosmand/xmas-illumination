@@ -1,0 +1,97 @@
+{
+  "info": {
+    "name": "Xmas Illumination API",
+    "description": "Read-only RET6 controller API. Set base_url to the device HTTP origin on a trusted LAN.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET device health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Health response', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.equal('application/json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "});",
+                  "pm.test('GET representation', () => {",
+                  "  const length = Number(pm.response.headers.get('Content-Length'));",
+                  "  pm.expect(length).to.equal(pm.response.text().length);",
+                  "  const health = pm.response.json();",
+                  "  pm.expect(health.uptime_ms).to.be.within(0, 4294967295);",
+                  "  pm.expect(Number.isInteger(health.uptime_ms)).to.be.true;",
+                  "  pm.expect(health.peripherals.ws2812).to.be.a('boolean');",
+                  "  pm.expect(health.status).to.equal(health.peripherals.ws2812 ? 'ok' : 'degraded');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "HEAD device health",
+          "request": {
+            "method": "HEAD",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Health response', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.equal('application/json');",
+                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
+                  "});",
+                  "pm.test('HEAD representation', () => {",
+                  "  const length = Number(pm.response.headers.get('Content-Length'));",
+                  "  pm.expect(length).to.be.above(0);",
+                  "  pm.expect(pm.response.text()).to.equal('');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

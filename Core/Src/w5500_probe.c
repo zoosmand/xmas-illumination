@@ -5,6 +5,10 @@
  */
 #include "w5500_probe.h"
 #include "board_config.h"
+#ifdef W5500_HTTP
+#include "w5500_http.h"
+static bool httpTurn;
+#endif
 #ifdef W5500_DHCP
 #include "w5500_dhcp.h"
 #define EXTRA_PASSES 8U
@@ -242,7 +246,23 @@ bool W5500Probe_Process(uint32_t nowMs)
     case PROBE_IDLE:
 #ifdef W5500_DHCP
         if (socketFrame || (elapsedMs < 1000U && (w5500Probe.phy & 1U))) {
-            W5500Dhcp_Process(nowMs, w5500Probe_Exchange);
+#ifdef W5500_HTTP
+            /* Alternate complete frames only. Lease and PHY checks still take priority. */
+            if (!socketFrame) {
+                if (!W5500Dhcp_IsReady()) {
+                    W5500Http_Reset();
+                    httpTurn = false;
+                } else {
+                    httpTurn = !httpTurn;
+                }
+            }
+            if (httpTurn) {
+                W5500Http_Process(nowMs, w5500Probe_Exchange, socketFrame);
+            } else
+#endif
+            {
+                W5500Dhcp_Process(nowMs, w5500Probe_Exchange);
+            }
             return socketFrame && extraPasses < EXTRA_PASSES;
         }
 #endif

@@ -49,13 +49,20 @@ The [4 KiB show tools](docs/scenario-compiler.md#build-a-v2-show-offline)
 compile and disassemble v2 images offline. [General v2 installation](docs/show-install.md)
 remains simulated. A separate [controlled first-use profile](docs/show-provision.md)
 programmed the fixed six-entry show into blank bank 8A. **Do not repeat
-provisioning.** The inventoried board runs the [W5500 DHCP build](docs/w5500-spi2.md)
+provisioning.** The inventoried board runs the [W5500 HTTP build](docs/http-api.md)
 with read-only show storage. It boots v1 A4; select Show 8
 explicitly for v2 playback.
 Neither build supports replacement or repair.
 The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
 required for normal strip operation.
+
+## HTTP API
+
+The optional [HTTP build and API guide](docs/http-api.md) covers read-only
+`GET /health` and `HEAD /health` on port 80. Import the dedicated
+[Postman collection](postman_collection.json) and set `base_url` to the
+controller's HTTP origin. The DHCP-only build has no listener.
 
 ## RET6 playback
 

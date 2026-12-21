@@ -24,12 +24,16 @@ def read_symbols(nm: str, path: str) -> dict[str, int]:
 
 
 def check(symbols: dict[str, int], image: bytes, port: dict[str, int],
-          profile: str = 'readonly', probe: str = '0', dhcp: str = '0') -> None:
-    if probe not in ('0', '1') or dhcp not in ('0', '1'):
+          profile: str = 'readonly', probe: str = '0', dhcp: str = '0',
+          http: str = '0') -> None:
+    if any(flag not in ('0', '1') for flag in (probe, dhcp, http)):
         raise ValueError('invalid network build flags')
     if (probe == '1' and profile != 'library') or (dhcp == '1' and probe != '1'):
         raise ValueError('Ethernet requires the read-only library probe')
+    if http == '1' and dhcp != '1':
+        raise ValueError('HTTP requires DHCP')
     for enabled, names in (
+        (http, {'W5500Http_Reset', 'W5500Http_Process', 'HttpApi_Process'}),
         (probe, {'W5500Probe_Init', 'W5500Probe_Process'}),
         (dhcp, {'W5500Dhcp_Start', 'W5500Dhcp_Process', 'DhcpClient_Prepare', 'DhcpClient_Receive'}),
     ):

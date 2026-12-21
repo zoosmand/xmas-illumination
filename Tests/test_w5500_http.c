@@ -1,0 +1,152 @@
+/*
+ * Xmas Illumination read-only HTTP service.
+ * Copyright (C) 2026 Dmitry Slobodchikov
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "http_api.h"
+#include "w5500_http.h"
+#include "ws2812.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+/** @brief Exercise framing, route limits and the HEAD representation. */
+static void httpTest_Requests(void)
+{
+    char get[HTTP_API_LIMIT + 1U] = "GET /health HTTP/1.1\r\nhOsT: board\r\n\r\n";
+    char head[HTTP_API_LIMIT + 1U] = "HEAD /health HTTP/1.0\r\n\r\n";
+    uint16_t size = strlen(get);
+    for (unsigned i = 0; i < size; ++i) {
+        char saved = get[i];
+        assert(!HttpApi_Process(get, i, 0, true));
+        get[i] = saved;
+    }
+    uint16_t length = HttpApi_Process(get, size, UINT32_MAX, false);
+    assert(length == strlen(get));
+    char *body = strstr(get, "\r\n\r\n") + 4;
+    assert(!strcmp(body, "{\"status\":\"degraded\",\"uptime_ms\":4294967295,"
+                         "\"peripherals\":{\"ws2812\":false}}"));
+    assert(atoi(strstr(get, "Content-Length: ") + 16) == (int)strlen(body));
+    assert(HttpApi_Process(head, strlen(head), UINT32_MAX, false) == body - get);
+    assert(!memcmp(get, head, body - get));
+
+    memset(get, 'a', HTTP_API_LIMIT);
+    const char prefix[] = "GET /health HTTP/1.0\r\nX: ";
+    memcpy(get, prefix, sizeof(prefix) - 1U);
+    memcpy(get + HTTP_API_LIMIT - 4U, "\r\n\r\n", 4U);
+    assert(HttpApi_Process(get, HTTP_API_LIMIT, 0, true));
+    assert(strstr(get, "200 OK") && strstr(get, "\"uptime_ms\":0,"));
+
+    const char *bad[] = {
+        "GET /health HTTP/1.1\r\n\r\n",
+        "GET /health HTTP/1.1\r\nHost:a\r\nHost:b\r\n\r\n",
+        "GET /health HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n",
+        "GET /health HTTP/1.0\r\nContent-Length: 1\r\n\r\nx",
+        "GET /health HTTP/1.0\r\nbad\r\n\r\n",
+        "GET /health HTTP/1.0\nX: a\r\n\r\n"
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        strcpy(get, bad[i]);
+        assert(HttpApi_Process(get, strlen(get), 0, true));
+        assert(strstr(get, "400 Bad Request"));
+    }
+    strcpy(get, "HEAD /other HTTP/1.0\r\n\r\n");
+    assert(HttpApi_Process(get, strlen(get), 0, true));
+    assert(strstr(get, "404 Not Found") && !strchr(get, '{'));
+    strcpy(get, "POST /health HTTP/1.0\r\n\r\n");
+    assert(HttpApi_Process(get, strlen(get), 0, true));
+    assert(strstr(get, "405 Method Not Allowed\r\nAllow: GET, HEAD"));
+    memset(get, 'a', HTTP_API_LIMIT);
+    assert(HttpApi_Process(get, HTTP_API_LIMIT, 0, true));
+    assert(strstr(get, "431 Request Header"));
+}
+
+static const char request[] = "GET /health HTTP/1.1\r\nHost: test\r\n\r\n";
+static uint16_t offset;
+static uint16_t sent;
+static uint8_t status;
+static unsigned closes;
+static bool silent;
+
+/** @brief Simulate an active strip during a request. */
+WS2812_Status_TypeDef WS2812_GetStatus(void)
+{
+    return WS2812_STATUS_BUSY;
+}
+
+/** @brief Model socket 1, fragment the request and wrap both ring pointers. */
+static bool httpTest_Exchange(uint16_t address, uint8_t control, uint8_t *bytes, uint16_t size)
+{
+    if (control == 0x38) {
+        assert(address == (uint16_t)(65530U + offset));
+        assert(size <= sizeof(request) - 1U - offset);
+        memcpy(bytes, request + offset, size);
+        offset += size;
+    } else if (control == 0x34) {
+        assert(address == 65530U && size == strlen((char *)bytes));
+        assert(strstr((char *)bytes, "200 OK"));
+        assert(strstr((char *)bytes, "\"status\":\"ok\""));
+        assert(strstr((char *)bytes, "\"ws2812\":true"));
+        sent = size;
+    } else if (control == 0x2C) {
+        switch (address) {
+        case 0: assert(*bytes == 1); break;
+        case 1:
+            switch (*bytes) {
+            case 0x10: ++closes; status = 0; break;
+            case 1: status = 0x13; break;
+            case 2: status = 0x17; break;
+            case 0x40: break;
+            case 0x20: assert(sent); break;
+            case 8: status = 0; break;
+            default: assert(false);
+            }
+            break;
+        case 2: assert(*bytes == 0x1F); break;
+        case 4: assert(!bytes[0] && bytes[1] == 80); break;
+        case 0x24:
+        case 0x28:
+            assert((bytes[0] * 256 + bytes[1]) ==
+                   (uint16_t)(65530U + (address == 0x24 ? sent : offset)));
+            break;
+        default: assert(false);
+        }
+    } else {
+        assert(control == 0x28);
+        uint16_t value = 0;
+        switch (address) {
+        case 1: break;
+        case 2: value = 0x10; break;
+        case 3: value = status; break;
+        case 0x20: value = 2048U; break;
+        case 0x24: value = 65530U; break;
+        case 0x26:
+            if (!silent) value = offset ? sizeof(request) - 1U - offset : 8U;
+            break;
+        case 0x28: value = (uint16_t)(65530U + offset); break;
+        default: assert(false);
+        }
+        if (size == 2U) *bytes++ = value >> 8;
+        *bytes = (uint8_t)value;
+    }
+    return true;
+}
+
+/** @brief Verify a silent client is evicted across tick wrap and service resumes. */
+int main(void)
+{
+    httpTest_Requests();
+    W5500Http_Reset();
+    silent = true;
+    uint32_t now = UINT32_MAX - 1000U;
+    for (unsigned i = 0; i < 3100; ++i) {
+        W5500Http_Process(now++, httpTest_Exchange, false);
+    }
+    assert(closes == 2 && !sent);
+    silent = false;
+    for (unsigned i = 0; i < 100 && closes < 3; ++i) {
+        W5500Http_Process(now++, httpTest_Exchange, false);
+    }
+    assert(closes == 3 && sent && offset == sizeof(request) - 1U);
+    return 0;
+}

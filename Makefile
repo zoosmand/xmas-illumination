@@ -106,7 +106,7 @@ C_SOURCES += Core/Src/w5500_probe.c
 ifeq ($(W5500_DHCP),1)
 ifeq ($(W5500_HTTP),1)
 CFLAGS += -DW5500_HTTP
-C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c Core/Src/w5500_ntp.c App/Src/ntp_client.c
+C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c App/Src/strip_test.c Core/Src/w5500_ntp.c App/Src/ntp_client.c
 endif
 CFLAGS += -DW5500_DHCP
 C_SOURCES += Core/Src/w5500_dhcp.c App/Src/dhcp_client.c
@@ -303,6 +303,8 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Inc/nor_loader.h App/Inc/w25q64.h App/Inc/scenario_slot.h App/Inc/scenario_image.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_w5500_ntp $(HOST_TEST_DIR)/test_w5500_http: App/Src/strip_test.c App/Inc/strip_test.h App/Inc/framebuffer.h
 
 $(HOST_TEST_DIR)/test_w5500_ntp: Tests/test_w5500_ntp.c Core/Src/w5500_ntp.c \
         App/Src/ntp_client.c App/Inc/ntp_client.h Core/Inc/w5500_ntp.h Core/Inc/w5500_dhcp.h \

@@ -1,10 +1,11 @@
 /*
- * Xmas Illumination read-only HTTP service.
+ * Xmas Illumination HTTP service.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "http_api.h"
 #include "ntp_client.h"
+#include "strip_test.h"
 #include <string.h>
 
 /** @brief Append a decimal uint32 without pulling in formatted I/O. */
@@ -95,8 +96,41 @@ static char *httpApi_Line(char **cursor)
     return start;
 }
 
+typedef enum { HTTP_HEALTH, HTTP_RTC, HTTP_STRIP_TEST } HttpRoute_TypeDef;
+
+/** @brief Parse each plain query field exactly once before claiming the strip. */
+static unsigned httpApi_StripTest(char *query, uint32_t nowMs, bool ready)
+{
+    bool strip = false;
+    unsigned pixels = 0U;
+    const char *program = NULL;
+    while (query) {
+        char *field = query;
+        query = strchr(field, '&');
+        if (query) *query++ = '\0';
+        if (!strip && !strcmp(field, "strip=0")) {
+            strip = true;
+        } else if (!pixels && !strncmp(field, "pixels=", 7)) {
+            for (char *p = field + 7; *p; ++p) {
+                if (*p < '0' || *p > '9') return 400;
+                pixels = pixels * 10U + (*p - '0');
+                if (pixels > STRIP_TEST_PIXELS) return 400;
+            }
+            if (!pixels) return 400;
+        } else if (!program && !strncmp(field, "program=", 8)) {
+            program = field + 8;
+        } else {
+            return 400;
+        }
+    }
+    if (!strip || !pixels || !program || !*program) return 400;
+    if (!ready) return 503;
+    if (StripTest_IsActive()) return 409;
+    return StripTest_Start(program, pixels, nowMs) ? 202 : 400;
+}
+
 /** @brief Route a complete, bodyless request. Ignore unrelated headers. */
-static unsigned httpApi_Route(char *cursor, bool *rtc)
+static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t nowMs, bool ready)
 {
     char *method = httpApi_Line(&cursor);
     if (!method || strchr(method, '\t')) return 400;
@@ -133,8 +167,16 @@ static unsigned httpApi_Route(char *cursor, bool *rtc)
         }
     }
     if (requireHost && !host) return 400;
-    *rtc = !strcmp(path, "/api/v1/rtc");
-    if (!*rtc && strcmp(path, "/health")) return 404;
+    static const char testPath[] = "/api/v1/strip/test";
+    size_t n = sizeof(testPath) - 1U;
+    if (!strncmp(path, testPath, n) && (!path[n] || path[n] == '?')) {
+        *route = HTTP_STRIP_TEST;
+        if (strcmp(method, "POST")) return 405;
+        if (*cursor || !path[n]) return 400;
+        return httpApi_StripTest(path + n + 1U, nowMs, ready);
+    }
+    if (!strcmp(path, "/api/v1/rtc")) *route = HTTP_RTC;
+    else if (strcmp(path, "/health")) return 404;
     return !strcmp(method, "GET") || !strcmp(method, "HEAD") ? 200 : 405;
 }
 
@@ -142,12 +184,12 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
 {
     buffer[size] = '\0';
     bool head = !strncmp(buffer, "HEAD ", 5U);
-    bool rtc = false;
+    HttpRoute_TypeDef route = HTTP_HEALTH;
     unsigned code;
     if (memchr(buffer, '\0', size)) {
         code = 400;
     } else if (strstr(buffer, "\r\n\r\n")) {
-        code = httpApi_Route(buffer, &rtc);
+        code = httpApi_Route(buffer, &route, nowMs, outputReady);
     } else if (size == HTTP_API_LIMIT) {
         code = 431;
     } else {
@@ -161,7 +203,7 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     switch (code) {
     case 200: {
         status = "200 OK";
-        if (rtc) {
+        if (route == HTTP_RTC) {
             httpApi_Time(body);
             break;
         }
@@ -172,6 +214,18 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
                                 : ",\"peripherals\":{\"ws2812\":false}}");
         break;
     }
+    case 202:
+        status = "202 Accepted";
+        strcpy(body, "{\"status\":\"accepted\",\"duration_ms\":3000}");
+        break;
+    case 409:
+        status = "409 Conflict";
+        strcpy(body, "{\"error\":\"test_active\"}");
+        break;
+    case 503:
+        status = "503 Service Unavailable";
+        strcpy(body, "{\"error\":\"output_unavailable\"}");
+        break;
     case 404:
         status = "404 Not Found";
         strcpy(body, "{\"error\":\"not_found\"}");
@@ -191,7 +245,9 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     }
     strcpy(buffer, "HTTP/1.1 ");
     strcat(buffer, status);
-    if (code == 405) strcat(buffer, "\r\nAllow: GET, HEAD");
+    if (code == 405) {
+        strcat(buffer, route == HTTP_STRIP_TEST ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
+    }
     strcat(buffer, "\r\nContent-Type: application/json\r\nCache-Control: no-store"
                    "\r\nConnection: close\r\nContent-Length: ");
     char *end = httpApi_Number(buffer + strlen(buffer), strlen(body));

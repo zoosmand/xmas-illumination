@@ -61,9 +61,12 @@ required for normal strip operation.
 
 The optional [HTTP build and API guide](docs/http-api.md) covers read-only
 `GET` and `HEAD` on `/health` and `/api/v1/rtc` (port 80), plus automatic
-NTP synchronization through the DHCP-provided DNS resolver. Import the dedicated
+NTP synchronization through the DHCP-provided DNS resolver. A bodyless
+`POST /api/v1/strip/test` temporarily overrides the LED output. Use only on a
+trusted, isolated network. Import the
 [Postman collection](postman_collection.json) and set `base_url` to the
-controller's HTTP origin. The DHCP-only build has no listener.
+controller's HTTP origin. The strip test is skipped unless `run_strip_test`
+is set to `true`. The DHCP-only build has no listener.
 
 ## RET6 playback
 

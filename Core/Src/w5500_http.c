@@ -1,5 +1,5 @@
 /*
- * Xmas Illumination read-only HTTP service.
+ * Xmas Illumination HTTP service.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */

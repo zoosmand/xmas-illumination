@@ -36,36 +36,42 @@ if [[ -z "$WAN_IFACE" || "$WAN_IFACE" == "$IFACE" ]]; then
     echo "A separate default outbound interface is required." >&2
     exit 1
 fi
-forwarding_before="$(sysctl -n net.ipv4.ip_forward)"
-address_added=0
+readonly forwarding_key=net.ipv4.ip_forward
+link_info="$(ip -o link show dev "$IFACE")"
+addresses="$(ip -4 -o address show dev "$IFACE" | awk '{ print $4 }')"
 nat_rule_added=0
 
-cleanup() {
-    local status=$?
-    trap - EXIT INT TERM
-
+restore_network() {
     if (( nat_rule_added )); then
-        iptables -t nat -D POSTROUTING -s "$NETWORK" -o "$WAN_IFACE" \
-            -m comment --comment dnsmasq-usb-if -j MASQUERADE || true
+        restore iptables -t nat -D POSTROUTING -s "$NETWORK" -o "$WAN_IFACE" \
+            -m comment --comment dnsmasq-usb-if -j MASQUERADE
     fi
     if (( address_added )); then
-        ip address del "$ADDRESS" dev "$IFACE" || true
+        restore ip address del "$ADDRESS" dev "$IFACE"
     fi
-
-    if [[ "$forwarding_before" == 0 ]]; then
-        sysctl -q -w net.ipv4.ip_forward=0 || true
-    fi
-    exit "$status"
+    if (( link_raised )); then restore ip link set dev "$IFACE" down; fi
 }
-trap cleanup EXIT INT TERM
 
-if ! ip -4 -o address show dev "$IFACE" | awk '{ print $4 }' | grep -Fxq "$ADDRESS"; then
+forwarding_before="$(sysctl -n "$forwarding_key")"
+[[ "$forwarding_before" =~ ^[01]$ ]] || { echo "Unknown forwarding state" >&2; exit 1; }
+source "${SCRIPT_DIR}/usb_if_session.sh"
+
+up_flag='[<,]UP[,>]'
+if [[ ! $link_info =~ $up_flag ]]; then
+    ip link set dev "$IFACE" up
+    link_raised=1
+fi
+check_stop
+if ! grep -Fxq "$ADDRESS" <<< "$addresses"; then
     ip address add "$ADDRESS" dev "$IFACE"
     address_added=1
 fi
-ip link set dev "$IFACE" up
-
-sysctl -q -w net.ipv4.ip_forward=1
+check_stop
+if [[ "$forwarding_before" == 0 ]]; then
+    sysctl -q -w "$forwarding_key=1"
+    forwarding_changed=1
+fi
+check_stop
 
 if ! iptables -t nat -C POSTROUTING -s "$NETWORK" -o "$WAN_IFACE" \
     -m comment --comment dnsmasq-usb-if -j MASQUERADE 2>/dev/null; then
@@ -74,5 +80,5 @@ if ! iptables -t nat -C POSTROUTING -s "$NETWORK" -o "$WAN_IFACE" \
     nat_rule_added=1
 fi
 
-dnsmasq --conf-file="$CONFIG_FILE" --interface="$IFACE" \
+run_server dnsmasq --conf-file="$CONFIG_FILE" --interface="$IFACE" \
     --except-interface=lo --keep-in-foreground --log-facility=-

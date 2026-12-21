@@ -14,6 +14,11 @@
 #include "show_provision.h"
 #endif
 #include "ws2812.h"
+#ifdef W5500_HTTP
+#include "strip_test.h"
+#include "board_config.h"
+_Static_assert(STRIP_TEST_PIXELS == BOARD_WS2812_PIXEL_COUNT, "diagnostic strip length");
+#endif
 #include "xmup_control.h"
 
 #define SHOW_CONTROL_FRAME_MS 100U
@@ -115,6 +120,14 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
             attached = ShowLibrary_Init(ScenarioWs2812_GetPlayer(), &adapter);
         }
     }
+#ifdef W5500_HTTP
+    /* Both playback paths above service DMA. Never rewrite a frame still in use. */
+    if (StripTest_IsActive()) {
+        bool idle = WS2812_GetStatus() == WS2812_STATUS_IDLE;
+        const RgbFramebuffer_TypeDef *test = StripTest_Process(nowMs, idle);
+        if (test) (void)WS2812_StartFrame(test);
+    }
+#endif
     return (serialReady && XmupControl_Process(nowMs)) || NorSpi1_RequestPass(nowMs);
 }
 

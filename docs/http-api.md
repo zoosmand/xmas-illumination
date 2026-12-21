@@ -3,7 +3,8 @@
 Build with `make NOR_PROFILE=library W5500_HTTP=1 check-firmware`.
 This opt-in profile includes [DHCP](w5500-spi2.md). The DHCP-only firmware
 does not serve HTTP. Use a trusted, isolated LAN: port 80 has no TLS or
-authentication. No strip commands or storage operations are exposed.
+authentication. Anyone on that network can temporarily override playback.
+No storage operations are exposed.
 
 Import [the Postman collection](../postman_collection.json) and change
 `base_url` from the loopback placeholder to `http://<controller IPv4>`
@@ -59,12 +60,50 @@ unauthenticated: use for display, not security decisions. GET never initiates
 network traffic. For a live check, look for `synchronized:true` and compare
 UTC with a trusted clock; collection assertions also allow an offline clock.
 
+## POST /api/v1/strip/test
+
+**Changes physical output.** Send a bodyless POST only when authorized.
+The **Strip test** folder in the [combined collection](../postman_collection.json)
+is skipped by default. To enable it for one CLI run, add
+`--env-var run_strip_test=true` to the collection command above. In Postman,
+set `run_strip_test` to `true` for the request, then reset it to `false`.
+Alternatively, use the same `BASE_URL` as above:
+
+```sh
+curl -i -X POST -H 'X-Strip-Test: 1' "$BASE_URL/api/v1/strip/test?strip=0&pixels=20&program=rgb"
+```
+
+Send exactly one `X-Strip-Test: 1` header (included in the collection).
+Missing, duplicate or invalid values return 400. This forces cross-origin
+browsers to preflight the POST, which the controller does not allow.
+It is not authentication. Update older clients before using this firmware.
+
+Supply each plain query parameter exactly once, in any order:
+
+| Parameter | Values |
+| --- | --- |
+| `strip` | `0` (the only installed strip) |
+| `pixels` | Decimal count 1–20, starting at pixel 0. Remaining pixels are black. |
+| `program` | `rgb` cycles red, green, blue for one second each. `red`, `green`, `blue` hold one color. `blink` alternates white and black every 500 ms. |
+
+The test uses reduced brightness (32/255 per primary, 12/255 per white
+channel). HTTP 202 `{"status":"accepted","duration_ms":3000}` means scheduled,
+not proof of physical output. The test waits for in-flight DMA and owns
+the output for up to three seconds from acceptance. At expiry it releases
+the transport even during a DMA fault. It restores the last submitted
+playback frame only if the driver is idle. Scenario time
+continues; no selection or storage changes are made by this request.
+
+Invalid, missing, duplicate or extra parameters return 400. An active test
+returns 409 (`test_active`); unavailable output returns 503
+(`output_unavailable`). There is no queue. GET and HEAD cannot start a test.
+
 ## Request limits
 
 One request per connection, HTTP/1.0 or HTTP/1.1 with CRLF lines. Send
 Host for HTTP/1.1. No bodies, transfer coding, keep-alive or pipelining.
-Unknown targets (including query strings) return 404; unsupported methods
-on either route return 405 with Allow. Malformed requests return 400; headers
+Unknown targets (including queries on read-only routes) return 404;
+unsupported methods return 405 with Allow. Malformed requests return 400; headers
 including request line and final CRLF exceeding 768 bytes return 431.
 Errors use `{"error":"reason"}`. Incomplete or stalled sessions may be
 dropped without a response. Socket 1 handles one client at a time with

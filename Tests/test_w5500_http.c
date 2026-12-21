@@ -1,9 +1,10 @@
 /*
- * Xmas Illumination read-only HTTP service.
+ * Xmas Illumination HTTP service.
  * Copyright (C) 2026 Dmitry Slobodchikov
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "http_api.h"
+#include "strip_test.h"
 #include "w5500_http.h"
 #include "ws2812.h"
 #include <assert.h>
@@ -59,6 +60,95 @@ static void httpTest_Requests(void)
     memset(get, 'a', HTTP_API_LIMIT);
     assert(HttpApi_Process(get, HTTP_API_LIMIT, 0, true));
     assert(strstr(get, "431 Request Header"));
+}
+
+/** @brief Exercise a bodyless request near tick wrap. */
+static void httpTest_Post(const char *query, bool ready, const char *expected)
+{
+    char buffer[HTTP_API_LIMIT + 1U] = "POST /api/v1/strip/test?";
+    strcat(buffer, query);
+    strcat(buffer, " HTTP/1.1\r\nHost: test\r\nx-StRiP-TeSt: 1 \t\r\nContent-Length: 0\r\n\r\n");
+    assert(HttpApi_Process(buffer, strlen(buffer), UINT32_MAX, ready));
+    assert(strstr(buffer, expected));
+}
+
+/** @brief Check exclusive ownership, frame timing, prefix clearing and restoration. */
+static void httpTest_Strip(void)
+{
+    char buffer[HTTP_API_LIMIT + 1U] =
+        "GET /api/v1/strip/test?strip=0&pixels=1&program=red HTTP/1.0\r\n\r\n";
+    assert(HttpApi_Process(buffer, strlen(buffer), 0, true));
+    assert(strstr(buffer, "405 Method Not Allowed\r\nAllow: POST"));
+    StripTest_Reset();
+    const char *headers[] = {
+        "", "X-Strip-Test: 0\r\n", "X-Strip-Test: 11\r\n", "X-Strip-Test:\r\n",
+        "X-Strip-Test: 1\r\nx-strip-test: 1\r\n"
+    };
+    for (unsigned i = 0; i < sizeof(headers) / sizeof(*headers); ++i) {
+        strcpy(buffer, "POST /api/v1/strip/test?strip=0&pixels=1&program=red HTTP/1.0\r\n");
+        strcat(buffer, headers[i]);
+        strcat(buffer, "\r\n");
+        assert(HttpApi_Process(buffer, strlen(buffer), 0, true));
+        assert(strstr(buffer, "400 Bad Request") && !StripTest_IsActive());
+    }
+    const char *bad[] = {
+        "strip=0&pixels=1&program=reg",
+        "", "strip=1&pixels=1&program=red", "strip=0&pixels=0&program=red",
+        "pixels=1&program=green", "strip=0&program=red", "strip=0&pixels=1",
+        "strip=0&pixels=21&program=red", "strip=0&pixels=4294967297&program=red",
+        "strip=0&pixels=1x&program=blue", "strip=0&pixels=1&program=other",
+        "strip=0&pixels=1&program=red&pixels=2", "strip=0&pixels=1&program=red&foo=1"
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        httpTest_Post(bad[i], true, "400 Bad Request");
+    }
+    const char *rgb = "program=rgb&pixels=1&strip=0";
+    httpTest_Post(rgb, false, "503 Service Unavailable");
+    assert(!StripTest_IsActive());
+    RgbFramebuffer_TypeDef frame = { .pixelCount = 20, .pixels = {{7, 8, 9}} };
+    StripTest_Remember(&frame);
+    frame.pixels[0].red = 99;
+    httpTest_Post(rgb, true, "202 Accepted");
+    httpTest_Post("strip=0&pixels=20&program=blue", true, "409 Conflict");
+    const RgbFramebuffer_TypeDef *out = StripTest_Process(UINT32_MAX, true);
+    assert(out && out->pixelCount == 20 && out->pixels[0].red && !out->pixels[1].red);
+    assert(!StripTest_Process(998, true));
+    assert(StripTest_Process(999, true)->pixels[0].green);
+    assert(StripTest_Process(1999, true)->pixels[0].blue);
+    assert(StripTest_Process(2999, true)->pixels[0].red == 7 && !StripTest_IsActive());
+
+    httpTest_Post("strip=0&pixels=20&program=blink", true, "202 Accepted");
+    assert(StripTest_Process(0, true)->pixels[19].blue);
+    assert(!StripTest_Process(499, true)->pixels[19].blue);
+    assert(StripTest_Process(999, true)->pixels[19].blue);
+    assert(StripTest_Process(2999, true));
+    const char *solid[] = {"red", "green", "blue"};
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(StripTest_Start(solid[i], 2, 0));
+        out = StripTest_Process(0, true);
+        RgbColor_TypeDef color = out->pixels[1];
+        assert(!!color.red == (i == 0) && !!color.green == (i == 1) && !!color.blue == (i == 2));
+        assert(!out->pixels[19].blue && !StripTest_Process(2999, true));
+        assert(StripTest_Process(3000, true));
+    }
+}
+
+/** @brief A stalled transport cannot extend the test or permit DMA buffer edits. */
+static void httpTest_StalledOutput(void)
+{
+    StripTest_Reset();
+    assert(StripTest_Start("rgb", 1, UINT32_MAX));
+    const RgbFramebuffer_TypeDef *frame = StripTest_Process(UINT32_MAX, true);
+    assert(frame && frame->pixels[0].red);
+    assert(!StripTest_Process(999, false) && StripTest_IsActive());
+    assert(!StripTest_Process(2999, false) && !StripTest_IsActive());
+    assert(frame->pixels[0].red && !StripTest_Process(3000, true));
+
+    assert(StripTest_Start("blue", 1, 3001));
+    assert(!StripTest_Process(3001, false));
+    assert(StripTest_Process(3002, true)->pixels[0].blue);
+    StripTest_Reset();
+    assert(!StripTest_IsActive() && !StripTest_Process(3003, true));
 }
 
 static const char request[] = "GET /health HTTP/1.1\r\nHost: test\r\n\r\n";
@@ -136,6 +226,8 @@ static bool httpTest_Exchange(uint16_t address, uint8_t control, uint8_t *bytes,
 int main(void)
 {
     httpTest_Requests();
+    httpTest_Strip();
+    httpTest_StalledOutput();
     W5500Http_Reset();
     silent = true;
     uint32_t now = UINT32_MAX - 1000U;

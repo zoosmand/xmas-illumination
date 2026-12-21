@@ -1,13 +1,18 @@
 {
   "info": {
     "name": "Xmas Illumination API",
-    "description": "Read-only RET6 controller API. Set base_url to the device HTTP origin on a trusted LAN.",
+    "description": "RET6 controller API. Set base_url on a trusted LAN. Set run_strip_test=true only when authorized to override playback for three seconds.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
       "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "run_strip_test",
+      "value": "false",
       "type": "string"
     }
   ],
@@ -140,39 +145,72 @@
               }
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "name": "Strip test",
+      "description": "Overrides playback for three seconds. Run only on an authorized controller. Set run_strip_test=true to enable.",
+      "item": [
         {
-          "name": "HEAD network time",
+          "name": "Test strip 0 for three seconds",
           "request": {
-            "method": "HEAD",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Strip-Test",
+                "value": "1"
+              }
+            ],
             "url": {
-              "raw": "{{base_url}}/api/v1/rtc",
+              "raw": "{{base_url}}/api/v1/strip/test?strip=0&pixels=20&program=rgb",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "rtc"
+                "strip",
+                "test"
+              ],
+              "query": [
+                {
+                  "key": "strip",
+                  "value": "0"
+                },
+                {
+                  "key": "pixels",
+                  "value": "20",
+                  "description": "1–20 pixels from the beginning of the strip"
+                },
+                {
+                  "key": "program",
+                  "value": "rgb",
+                  "description": "rgb, red, green, blue or blink"
+                }
               ]
             }
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('run_strip_test') !== 'true') {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('RTC response', () => {",
-                  "  pm.response.to.have.status(200);",
-                  "  pm.expect(pm.response.headers.get('Content-Type')).to.equal('application/json');",
-                  "  pm.expect(pm.response.headers.get('Cache-Control')).to.equal('no-store');",
-                  "});",
-                  "pm.test('HEAD representation', () => {",
-                  "  const length = Number(pm.response.headers.get('Content-Length'));",
-                  "  pm.expect(length).to.be.above(0);",
-                  "  pm.expect(pm.response.text()).to.equal('');",
+                  "pm.test('Strip test accepted', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json()).to.deep.equal({status: 'accepted', duration_ms: 3000});",
                   "});"
                 ]
               }

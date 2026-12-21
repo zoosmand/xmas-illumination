@@ -8,6 +8,9 @@
 #include "ws2812.h"
 #include "scenario_fallback.h"
 #include "scenario_player.h"
+#ifdef W5500_HTTP
+#include "strip_test.h"
+#endif
 
 static RgbFramebuffer_TypeDef framebuffer;
 static ScenarioVm_TypeDef vm;
@@ -19,8 +22,14 @@ static ScenarioFrameResult_TypeDef scenarioWs2812_StartFrame(
 {
     (void)context;
 
+#ifdef W5500_HTTP
+    if (StripTest_IsActive()) return SCENARIO_FRAME_RESULT_BUSY;
+#endif
     switch (WS2812_StartFrame(framebuffer)) {
     case WS2812_RESULT_OK:
+#ifdef W5500_HTTP
+        StripTest_Remember(framebuffer);
+#endif
         return SCENARIO_FRAME_RESULT_OK;
     case WS2812_RESULT_BUSY:
         return SCENARIO_FRAME_RESULT_BUSY;
@@ -39,6 +48,9 @@ static ScenarioFrameResult_TypeDef scenarioWs2812_StartFrame(
 static bool scenarioWs2812_IsBusy(void *context)
 {
     (void)context;
+#ifdef W5500_HTTP
+    if (StripTest_IsActive()) return true;
+#endif
     return WS2812_IsBusy();
 }
 

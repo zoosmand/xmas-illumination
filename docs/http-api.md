@@ -70,8 +70,13 @@ set `run_strip_test` to `true` for the request, then reset it to `false`.
 Alternatively, use the same `BASE_URL` as above:
 
 ```sh
-curl -i -X POST "$BASE_URL/api/v1/strip/test?strip=0&pixels=20&program=rgb"
+curl -i -X POST -H 'X-Strip-Test: 1' "$BASE_URL/api/v1/strip/test?strip=0&pixels=20&program=rgb"
 ```
+
+Send exactly one `X-Strip-Test: 1` header (included in the collection).
+Missing, duplicate or invalid values return 400. This forces cross-origin
+browsers to preflight the POST, which the controller does not allow.
+It is not authentication. Update older clients before using this firmware.
 
 Supply each plain query parameter exactly once, in any order:
 
@@ -79,13 +84,14 @@ Supply each plain query parameter exactly once, in any order:
 | --- | --- |
 | `strip` | `0` (the only installed strip) |
 | `pixels` | Decimal count 1–20, starting at pixel 0. Remaining pixels are black. |
-| `program` | `rgb` cycles red, green, blue for one second each. `red` (alias `reg`), `green`, `blue` hold one color. `blink` alternates white and black every 500 ms. |
+| `program` | `rgb` cycles red, green, blue for one second each. `red`, `green`, `blue` hold one color. `blink` alternates white and black every 500 ms. |
 
 The test uses reduced brightness (32/255 per primary, 12/255 per white
 channel). HTTP 202 `{"status":"accepted","duration_ms":3000}` means scheduled,
 not proof of physical output. The test waits for in-flight DMA and owns
-the output for up to three seconds from acceptance. It then restores the
-last submitted playback frame and releases the transport. Scenario time
+the output for up to three seconds from acceptance. At expiry it releases
+the transport even during a DMA fault. It restores the last submitted
+playback frame only if the driver is idle. Scenario time
 continues; no selection or storage changes are made by this request.
 
 Invalid, missing, duplicate or extra parameters return 400. An active test

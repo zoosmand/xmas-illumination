@@ -10,6 +10,9 @@
 
 #define STRIP_TEST_PIXELS 20U
 
+/** @brief Release test ownership without modifying DMA buffers or saved playback (task only). */
+void StripTest_Reset(void);
+
 /** @brief Report whether diagnostics own the scenario transport (application task only). */
 bool StripTest_IsActive(void);
 
@@ -26,10 +29,12 @@ bool StripTest_Start(const char *name, uint16_t pixels, uint32_t nowMs);
 void StripTest_Remember(const RgbFramebuffer_TypeDef *frame);
 
 /**
- * @brief Advance only with idle DMA, in the application task.
+ * @brief Advance the deadline every application pass, even during DMA recovery.
  * @param nowMs Current millisecond tick.
+ * @param outputIdle True only when the transport can accept a frame.
+ *        Expiry releases ownership even if restoration is not possible.
  * @retval Static frame to transmit immediately, or NULL if unchanged.
  */
-const RgbFramebuffer_TypeDef *StripTest_Process(uint32_t nowMs);
+const RgbFramebuffer_TypeDef *StripTest_Process(uint32_t nowMs, bool outputIdle);
 
 #endif

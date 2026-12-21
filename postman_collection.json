@@ -156,7 +156,12 @@
           "name": "Test strip 0 for three seconds",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Strip-Test",
+                "value": "1"
+              }
+            ],
             "url": {
               "raw": "{{base_url}}/api/v1/strip/test?strip=0&pixels=20&program=rgb",
               "host": [
@@ -181,7 +186,7 @@
                 {
                   "key": "program",
                   "value": "rgb",
-                  "description": "rgb, red (reg), green, blue or blink"
+                  "description": "rgb, red, green, blue or blink"
                 }
               ]
             }

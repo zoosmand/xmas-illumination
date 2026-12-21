@@ -122,8 +122,9 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
     }
 #ifdef W5500_HTTP
     /* Both playback paths above service DMA. Never rewrite a frame still in use. */
-    if (StripTest_IsActive() && !WS2812_IsBusy()) {
-        const RgbFramebuffer_TypeDef *test = StripTest_Process(nowMs);
+    if (StripTest_IsActive()) {
+        bool idle = WS2812_GetStatus() == WS2812_STATUS_IDLE;
+        const RgbFramebuffer_TypeDef *test = StripTest_Process(nowMs, idle);
         if (test) (void)WS2812_StartFrame(test);
     }
 #endif

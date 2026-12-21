@@ -145,6 +145,8 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
 
     bool host = false;
     bool length = false;
+    bool testHeader = false;
+    bool invalidTestHeader = false;
     for (;;) {
         char *name = httpApi_Line(&cursor);
         if (!name) return 400;
@@ -162,6 +164,11 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
         } else if (!strcmp(name, "content-length")) {
             if (length || *value != '0' || value[1 + strspn(value + 1, " \t")]) return 400;
             length = true;
+        } else if (!strcmp(name, "x-strip-test")) {
+            if (testHeader || *value != '1' || value[1 + strspn(value + 1, " \t")]) {
+                invalidTestHeader = true;
+            }
+            testHeader = true;
         } else if (!strcmp(name, "transfer-encoding")) {
             return 400;
         }
@@ -172,7 +179,8 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
     if (!strncmp(path, testPath, n) && (!path[n] || path[n] == '?')) {
         *route = HTTP_STRIP_TEST;
         if (strcmp(method, "POST")) return 405;
-        if (*cursor || !path[n]) return 400;
+        /* A cross-origin browser cannot send this header without a preflight. */
+        if (!testHeader || invalidTestHeader || *cursor || !path[n]) return 400;
         return httpApi_StripTest(path + n + 1U, nowMs, ready);
     }
     if (!strcmp(path, "/api/v1/rtc")) *route = HTTP_RTC;

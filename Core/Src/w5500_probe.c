@@ -7,7 +7,9 @@
 #include "board_config.h"
 #ifdef W5500_HTTP
 #include "w5500_http.h"
-static bool httpTurn;
+#include "w5500_ntp.h"
+#include "ntp_client.h"
+static enum { DHCP_TURN, HTTP_TURN, NTP_TURN } turn;
 #endif
 #ifdef W5500_DHCP
 #include "w5500_dhcp.h"
@@ -59,6 +61,11 @@ static void w5500Probe_Reset(uint32_t nowMs)
     GPIOB->BSRR = CS_BIT;
 #ifdef W5500_DHCP
     W5500Dhcp_Stop();
+#ifdef W5500_HTTP
+    W5500Ntp_Reset();
+    W5500Http_Reset();
+    turn = DHCP_TURN;
+#endif
     socketFrame = false;
     w5500Probe.valid = false;
 #endif
@@ -221,6 +228,9 @@ bool W5500Probe_Process(uint32_t nowMs)
     } else {
         return false;
     }
+#ifdef W5500_HTTP
+    if (lastMs != nowMs) NtpClient_Process(nowMs);
+#endif
     if (W5500Dhcp_ResetRequired(nowMs)) {
         w5500Probe_Reset(nowMs);
     }
@@ -251,12 +261,19 @@ bool W5500Probe_Process(uint32_t nowMs)
             if (!socketFrame) {
                 if (!W5500Dhcp_IsReady()) {
                     W5500Http_Reset();
-                    httpTurn = false;
+                    W5500Ntp_Reset();
+                    turn = DHCP_TURN;
+                } else if (turn == DHCP_TURN) {
+                    turn = HTTP_TURN;
+                } else if (turn == HTTP_TURN && W5500Ntp_IsDue(nowMs)) {
+                    turn = NTP_TURN;
                 } else {
-                    httpTurn = !httpTurn;
+                    turn = DHCP_TURN;
                 }
             }
-            if (httpTurn) {
+            if (turn == NTP_TURN) {
+                W5500Ntp_Process(nowMs, w5500Probe_Exchange);
+            } else if (turn == HTTP_TURN) {
                 W5500Http_Process(nowMs, w5500Probe_Exchange, socketFrame);
             } else
 #endif

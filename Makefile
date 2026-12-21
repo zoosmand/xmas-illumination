@@ -106,7 +106,7 @@ C_SOURCES += Core/Src/w5500_probe.c
 ifeq ($(W5500_DHCP),1)
 ifeq ($(W5500_HTTP),1)
 CFLAGS += -DW5500_HTTP
-C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c
+C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c Core/Src/w5500_ntp.c App/Src/ntp_client.c
 endif
 CFLAGS += -DW5500_DHCP
 C_SOURCES += Core/Src/w5500_dhcp.c App/Src/dhcp_client.c
@@ -147,6 +147,7 @@ NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_w5500_probe \
 	$(HOST_TEST_DIR)/test_w5500_dhcp \
+	$(HOST_TEST_DIR)/test_w5500_ntp \
 	$(HOST_TEST_DIR)/test_w5500_http \
 	$(HOST_TEST_DIR)/test_ret6_nor \
 	$(HOST_TEST_DIR)/test_ret6_recovery \
@@ -303,8 +304,15 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
+$(HOST_TEST_DIR)/test_w5500_ntp: Tests/test_w5500_ntp.c Core/Src/w5500_ntp.c \
+        App/Src/ntp_client.c App/Inc/ntp_client.h Core/Inc/w5500_ntp.h Core/Inc/w5500_dhcp.h \
+        App/Src/http_api.c App/Inc/http_api.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ICore/Inc $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
 $(HOST_TEST_DIR)/test_w5500_http: Tests/test_w5500_http.c Core/Src/w5500_http.c \
-        App/Src/http_api.c App/Inc/http_api.h Core/Inc/w5500_http.h Core/Inc/w5500_dhcp.h Core/Inc/ws2812.h
+        App/Src/ntp_client.c App/Inc/ntp_client.h App/Src/http_api.c App/Inc/http_api.h \
+        Core/Inc/w5500_http.h Core/Inc/w5500_dhcp.h Core/Inc/ws2812.h
 	@mkdir -p $(@D)
 	$(HOST_CC) -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter %.c,$^) -o $@
 

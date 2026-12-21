@@ -19,7 +19,7 @@ void W5500Probe_Init(uint32_t nowMs);
  * @brief Advance one task-owned SPI step. Never waits. DHCP permits eight
  *        additional steps per tick; the standalone probe permits none.
  * @param nowMs (uint32_t) Current millisecond tick, may wrap.
- * @retval (bool) Request another application pass while a DHCP frame is active.
+ * @retval (bool) Request another application pass while a socket frame is active.
  */
 bool W5500Probe_Process(uint32_t nowMs);
 

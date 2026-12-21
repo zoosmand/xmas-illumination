@@ -68,6 +68,11 @@ void W5500Dhcp_Start(const uint32_t *uid, uint32_t nowMs)
     step = CONFIGURE;
 }
 
+bool W5500Dhcp_IsReady(void)
+{
+    return ipv4Ready;
+}
+
 void W5500Dhcp_Stop(void)
 {
     ipv4Ready = false;

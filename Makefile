@@ -16,6 +16,15 @@ ifneq ($(NOR_PROFILE),readonly)
 BUILD_DIR := build/$(NOR_PROFILE)
 endif
 
+W5500_HTTP ?= 0
+ifeq ($(W5500_HTTP),1)
+W5500_DHCP ?= 1
+ifneq ($(W5500_DHCP),1)
+$(error W5500_HTTP requires W5500_DHCP)
+endif
+else ifneq ($(W5500_HTTP),0)
+$(error W5500_HTTP must be 0 or 1)
+endif
 W5500_DHCP ?= 0
 ifeq ($(W5500_DHCP),1)
 W5500_PROBE ?= 1
@@ -33,6 +42,9 @@ endif
 BUILD_DIR := build/library-w5500
 ifeq ($(W5500_DHCP),1)
 BUILD_DIR := build/library-dhcp
+ifeq ($(W5500_HTTP),1)
+BUILD_DIR := build/library-http
+endif
 endif
 else ifneq ($(W5500_PROBE),0)
 $(error W5500_PROBE must be 0 or 1)
@@ -92,6 +104,10 @@ ifeq ($(W5500_PROBE),1)
 CFLAGS += -DW5500_PROBE
 C_SOURCES += Core/Src/w5500_probe.c
 ifeq ($(W5500_DHCP),1)
+ifeq ($(W5500_HTTP),1)
+CFLAGS += -DW5500_HTTP
+C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c
+endif
 CFLAGS += -DW5500_DHCP
 C_SOURCES += Core/Src/w5500_dhcp.c App/Src/dhcp_client.c
 endif
@@ -131,6 +147,7 @@ NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_w5500_probe \
 	$(HOST_TEST_DIR)/test_w5500_dhcp \
+	$(HOST_TEST_DIR)/test_w5500_http \
 	$(HOST_TEST_DIR)/test_ret6_nor \
 	$(HOST_TEST_DIR)/test_ret6_recovery \
 	$(HOST_TEST_DIR)/test_spi1_recovery \
@@ -179,7 +196,7 @@ check-writer: $(WRITER_OBJECT) $(NOR_UPDATE_OBJECTS)
 check-core: $(CORE_OBJECTS)
 
 check-firmware: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
-	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o $(NOR_PROFILE) $(W5500_PROBE) $(W5500_DHCP)
+	$(PYTHON) Tests/check_ret6_firmware.py $(PREFIX)nm $^ $(BUILD_DIR)/$(KERNEL_PORT)/port.o $(NOR_PROFILE) $(W5500_PROBE) $(W5500_DHCP) $(W5500_HTTP)
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS) $(LINKER_SCRIPT)
 	@mkdir -p $(@D)
@@ -285,6 +302,11 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Inc/nor_loader.h App/Inc/w25q64.h App/Inc/scenario_slot.h App/Inc/scenario_image.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_w5500_http: Tests/test_w5500_http.c Core/Src/w5500_http.c \
+        App/Src/http_api.c App/Inc/http_api.h Core/Inc/w5500_http.h Core/Inc/w5500_dhcp.h Core/Inc/ws2812.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_w5500_dhcp: Tests/test_w5500_dhcp.c Core/Src/w5500_probe.c \
         Core/Src/w5500_dhcp.c App/Src/dhcp_client.c Core/Inc/w5500_probe.h \

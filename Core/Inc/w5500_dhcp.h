@@ -31,6 +31,12 @@ void W5500Dhcp_Start(const uint32_t *uid, uint32_t nowMs);
 void W5500Dhcp_Stop(void);
 
 /**
+ * @brief Inspect the task-owned lease without I/O.
+ * @retval (bool) IPv4 configuration and DHCP socket verified.
+ */
+bool W5500Dhcp_IsReady(void);
+
+/**
  * @brief Check elapsed time even during SPI activity. Task only, no waiting.
  * @param nowMs (uint32_t) Millisecond tick, may wrap.
  * @retval (bool) True if hardware must reset to discard stale configuration.

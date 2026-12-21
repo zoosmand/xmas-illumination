@@ -5,8 +5,10 @@
 
 ## Last verified hardware, not authorization
 
-The 20-pixel RET6 runs the [Phase 11 DHCP library build](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888639474).
-Local acquisition, ping and [DHCP cable recovery](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888794412)
+The 20-pixel RET6 runs the [HTTP library build](https://github.com/zoosmand/xmas-illumination/issues/176#issuecomment-7906960632).
+Live GET and HEAD [health checks](http-api.md) passed, including all four
+Postman assertions. Earlier [DHCP acquisition and ping](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888639474)
+and [DHCP cable recovery](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888794412)
 passed at 100 Mb/s full duplex. The previous
 [Phase 10 restoration](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7887214847)
 verified Slow Smooth Mist A4 as boot entry 0.

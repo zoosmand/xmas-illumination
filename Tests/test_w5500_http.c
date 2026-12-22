@@ -5,6 +5,7 @@
  */
 #include "http_api.h"
 #include "strip_test.h"
+#include "strip_control.h"
 #include "w5500_http.h"
 #include "ws2812.h"
 #include <assert.h>
@@ -222,11 +223,93 @@ static bool httpTest_Exchange(uint16_t address, uint8_t control, uint8_t *bytes,
     return true;
 }
 
-/** @brief Verify a silent client is evicted across tick wrap and service resumes. */
+static unsigned selectionCount;
+
+/** @brief Stand in for the cooperative library; show 7 simulates contention. */
+static bool httpTest_Select(uint8_t show, uint8_t entry, uint32_t nowMs)
+{
+    assert(nowMs == 42U);
+    assert((show == 8 && entry == 15) || (!show && !entry) || show == 7);
+    ++selectionCount;
+    return show != 7;
+}
+
+/** @brief Send a bodyless request to the scenario route. */
+static void httpTest_ScenarioRequest(const char *query, const char *headers,
+                                     bool ready, const char *expected)
+{
+    char buffer[HTTP_API_LIMIT + 1U] = "POST /api/v1/strip/scenario?";
+    strcat(buffer, query);
+    strcat(buffer, " HTTP/1.0\r\n");
+    strcat(buffer, headers);
+    strcat(buffer, "\r\n");
+    uint16_t size = HttpApi_Process(buffer, strlen(buffer), 42, ready);
+    assert(size && size == strlen(buffer));
+    assert(strstr(buffer, expected));
+}
+
+/** @brief Check validation, deferred application, failure and serial takeover. */
+static void httpTest_Scenario(void)
+{
+    const char guard[] = "X-Strip-Control: 1\r\n";
+    const char query[] = "entry=15&pixels=1&strip=0&brightness=128&show=8";
+    char get[HTTP_API_LIMIT + 1U] =
+        "GET /api/v1/strip/scenario?strip=0&show=0&entry=0 HTTP/1.0\r\n\r\n";
+    assert(HttpApi_Process(get, strlen(get), 42, true));
+    assert(strstr(get, "405 Method Not Allowed\r\nAllow: POST"));
+    httpTest_ScenarioRequest(query, guard, true, "409 Conflict");
+    StripControl_Init(httpTest_Select);
+    const char *bad[] = {
+        "", "strip=0&show=1", "entry=0&show=1", "strip=0&entry=0",
+        "strip=1&show=8&entry=1", "strip=0&show=9&entry=0", "strip=0&show=0&entry=1",
+        "strip=0&show=8&entry=16", "strip=0&show=8&entry=-1", "strip=0&show=8&entry=",
+        "strip=0&show=8&entry=0&pixels=0", "strip=0&show=8&entry=0&pixels=21",
+        "strip=0&show=8&entry=0&brightness=256", "strip=0&show=8&entry=0&entry=0",
+        "strip=0&show=8&entry=0&unknown=1", "strip=0&show=8&entry=0&"
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        httpTest_ScenarioRequest(bad[i], guard, true, "400 Bad Request");
+    }
+    httpTest_ScenarioRequest(query, "X-Strip-Test: 1\r\n", true, "400 Bad Request");
+    httpTest_ScenarioRequest(query, "X-Strip-Control: 1\r\nx-strip-control: 1\r\n",
+                             true, "400 Bad Request");
+    httpTest_ScenarioRequest(query, guard, false, "503 Service Unavailable");
+    assert(StripTest_Start("red", 1, 0));
+    httpTest_ScenarioRequest(query, guard, true, "playback_busy");
+    StripTest_Reset();
+    assert(!selectionCount);
+    httpTest_ScenarioRequest("strip=0&show=7&entry=0", guard, true, "409 Conflict");
+    httpTest_ScenarioRequest(query, guard, true, "202 Accepted");
+    httpTest_ScenarioRequest(query, guard, true, "409 Conflict");
+    httpTest_Post("strip=0&pixels=1&program=rgb", true, "playback_busy");
+    assert(selectionCount == 2);
+    RgbFramebuffer_TypeDef frame = {.pixelCount = 2, .pixels = {{255, 0, 0}, {0, 255, 0}}};
+    StripControl_Process(SHOW_LIBRARY_SCANNING);
+    StripControl_Process(SHOW_LIBRARY_VERIFYING);
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    assert(StripControl_Render(&frame) == &frame);
+    StripControl_Process(SHOW_LIBRARY_STARTED);
+    const RgbFramebuffer_TypeDef *out = StripControl_Render(&frame);
+    assert(out->pixels[0].red == 128 && !out->pixels[1].green);
+    assert(frame.pixels[0].red == 255 && frame.pixels[1].green == 255);
+    httpTest_ScenarioRequest("strip=0&show=8&entry=15", guard, true, "202 Accepted");
+    StripControl_Process(SHOW_LIBRARY_REJECTED);
+    assert(StripControl_Render(&frame)->pixels[0].red == 128);
+    httpTest_ScenarioRequest("strip=0&show=0&entry=0&brightness=0", guard, true,
+                             "{\"status\":\"accepted\"}");
+    StripControl_Process(SHOW_LIBRARY_STARTED);
+    assert(!StripControl_Render(&frame)->pixels[0].red);
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    StripControl_Process(SHOW_LIBRARY_STARTED);
+    assert(StripControl_Render(&frame) == &frame);
+}
+
+/** @brief Run HTTP and socket tests. */
 int main(void)
 {
     httpTest_Requests();
     httpTest_Strip();
+    httpTest_Scenario();
     httpTest_StalledOutput();
     W5500Http_Reset();
     silent = true;

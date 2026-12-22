@@ -6,6 +6,7 @@
 #include "http_api.h"
 #include "ntp_client.h"
 #include "strip_test.h"
+#include "strip_control.h"
 #include <string.h>
 
 /** @brief Append a decimal uint32 without pulling in formatted I/O. */
@@ -96,7 +97,42 @@ static char *httpApi_Line(char **cursor)
     return start;
 }
 
-typedef enum { HTTP_HEALTH, HTTP_RTC, HTTP_STRIP_TEST } HttpRoute_TypeDef;
+typedef enum { HTTP_HEALTH, HTTP_RTC, HTTP_STRIP_TEST, HTTP_SCENARIO } HttpRoute_TypeDef;
+
+/** @brief Parse bounded unsigned fields before submitting a single selection. */
+static unsigned httpApi_Scenario(char *query, uint32_t nowMs, bool ready)
+{
+    enum { STRIP, SHOW, ENTRY, BRIGHTNESS, PIXELS, FIELDS };
+    static const char *const keys[FIELDS] = {"strip", "show", "entry", "brightness", "pixels"};
+    static const uint8_t limits[FIELDS] = {0, 8, SCENARIO_IMAGE_MAX_SCENARIOS - 1U,
+                                           255, STRIP_TEST_PIXELS};
+    uint8_t values[FIELDS] = {[BRIGHTNESS] = 255, [PIXELS] = STRIP_TEST_PIXELS};
+    bool seen[FIELDS] = {false};
+    while (query) {
+        char *key = query;
+        query = strchr(key, '&');
+        if (query) *query++ = '\0';
+        char *digits = strchr(key, '=');
+        if (!digits || !digits[1]) return 400;
+        *digits++ = '\0';
+        unsigned i = 0;
+        while (i < FIELDS && strcmp(keys[i], key)) ++i;
+        if (i == FIELDS || seen[i]) return 400;
+        seen[i] = true;
+        unsigned value = 0;
+        for (; *digits; ++digits) {
+            if (*digits < '0' || *digits > '9') return 400;
+            value = value * 10U + (*digits - '0');
+            if (value > limits[i]) return 400;
+        }
+        values[i] = (uint8_t)value;
+    }
+    if (!seen[STRIP] || !seen[SHOW] || !seen[ENTRY] || !values[PIXELS]
+        || (!values[SHOW] && values[ENTRY])) return 400;
+    if (!ready) return 503;
+    return StripControl_Select(values[SHOW], values[ENTRY], values[BRIGHTNESS],
+                               values[PIXELS], nowMs) ? 202 : 409;
+}
 
 /** @brief Parse each plain query field exactly once before claiming the strip. */
 static unsigned httpApi_StripTest(char *query, uint32_t nowMs, bool ready)
@@ -125,7 +161,7 @@ static unsigned httpApi_StripTest(char *query, uint32_t nowMs, bool ready)
     }
     if (!strip || !pixels || !program || !*program) return 400;
     if (!ready) return 503;
-    if (StripTest_IsActive()) return 409;
+    if (StripTest_IsActive() || StripControl_IsPending()) return 409;
     return StripTest_Start(program, pixels, nowMs) ? 202 : 400;
 }
 
@@ -145,8 +181,13 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
 
     bool host = false;
     bool length = false;
-    bool testHeader = false;
-    bool invalidTestHeader = false;
+    char *query = strchr(path, '?');
+    if (query) *query++ = '\0';
+    if (!strcmp(path, "/api/v1/strip/scenario")) *route = HTTP_SCENARIO;
+    else if (!strcmp(path, "/api/v1/strip/test")) *route = HTTP_STRIP_TEST;
+    const char *guard = *route == HTTP_SCENARIO ? "x-strip-control" : "x-strip-test";
+    bool guarded = false;
+    bool invalidGuard = false;
     for (;;) {
         char *name = httpApi_Line(&cursor);
         if (!name) return 400;
@@ -164,25 +205,24 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
         } else if (!strcmp(name, "content-length")) {
             if (length || *value != '0' || value[1 + strspn(value + 1, " \t")]) return 400;
             length = true;
-        } else if (!strcmp(name, "x-strip-test")) {
-            if (testHeader || *value != '1' || value[1 + strspn(value + 1, " \t")]) {
-                invalidTestHeader = true;
+        } else if (!strcmp(name, guard)) {
+            if (guarded || *value != '1' || value[1 + strspn(value + 1, " \t")]) {
+                invalidGuard = true;
             }
-            testHeader = true;
+            guarded = true;
         } else if (!strcmp(name, "transfer-encoding")) {
             return 400;
         }
     }
     if (requireHost && !host) return 400;
-    static const char testPath[] = "/api/v1/strip/test";
-    size_t n = sizeof(testPath) - 1U;
-    if (!strncmp(path, testPath, n) && (!path[n] || path[n] == '?')) {
-        *route = HTTP_STRIP_TEST;
+    if (*route == HTTP_STRIP_TEST || *route == HTTP_SCENARIO) {
         if (strcmp(method, "POST")) return 405;
         /* A cross-origin browser cannot send this header without a preflight. */
-        if (!testHeader || invalidTestHeader || *cursor || !path[n]) return 400;
-        return httpApi_StripTest(path + n + 1U, nowMs, ready);
+        if (!guarded || invalidGuard || *cursor || !query) return 400;
+        return *route == HTTP_SCENARIO ? httpApi_Scenario(query, nowMs, ready)
+                                       : httpApi_StripTest(query, nowMs, ready);
     }
+    if (query) return 404;
     if (!strcmp(path, "/api/v1/rtc")) *route = HTTP_RTC;
     else if (strcmp(path, "/health")) return 404;
     return !strcmp(method, "GET") || !strcmp(method, "HEAD") ? 200 : 405;
@@ -224,11 +264,13 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     }
     case 202:
         status = "202 Accepted";
-        strcpy(body, "{\"status\":\"accepted\",\"duration_ms\":3000}");
+        strcpy(body, route == HTTP_SCENARIO ? "{\"status\":\"accepted\"}"
+                                            : "{\"status\":\"accepted\",\"duration_ms\":3000}");
         break;
     case 409:
         status = "409 Conflict";
-        strcpy(body, "{\"error\":\"test_active\"}");
+        strcpy(body, route == HTTP_SCENARIO || StripControl_IsPending()
+                     ? "{\"error\":\"playback_busy\"}" : "{\"error\":\"test_active\"}");
         break;
     case 503:
         status = "503 Service Unavailable";
@@ -254,7 +296,7 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     strcpy(buffer, "HTTP/1.1 ");
     strcat(buffer, status);
     if (code == 405) {
-        strcat(buffer, route == HTTP_STRIP_TEST ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
+        strcat(buffer, (route == HTTP_STRIP_TEST || route == HTTP_SCENARIO) ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
     }
     strcat(buffer, "\r\nContent-Type: application/json\r\nCache-Control: no-store"
                    "\r\nConnection: close\r\nContent-Length: ");

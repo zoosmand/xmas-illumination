@@ -62,11 +62,13 @@ required for normal strip operation.
 The optional [HTTP build and API guide](docs/http-api.md) covers read-only
 `GET` and `HEAD` on `/health` and `/api/v1/rtc` (port 80), plus automatic
 NTP synchronization through the DHCP-provided DNS resolver. A bodyless
-`POST /api/v1/strip/test` with `X-Strip-Test: 1` temporarily overrides the LED output. Use only on a
+`POST /api/v1/strip/test` with `X-Strip-Test: 1` temporarily overrides the LED output.
+`POST /api/v1/strip/scenario` with `X-Strip-Control: 1` selects a show entry
+with optional brightness and visible pixel count. Use only on a
 trusted, isolated network. Import the
 [Postman collection](postman_collection.json) and set `base_url` to the
-controller's HTTP origin. The strip test is skipped unless `run_strip_test`
-is set to `true`. The DHCP-only build has no listener.
+controller's HTTP origin. Both POST requests are skipped unless their respective
+`run_strip_test` or `run_strip_control` variable is `true`. The DHCP-only build has no listener.
 
 ## RET6 playback
 

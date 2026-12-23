@@ -103,6 +103,13 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
     if (attached) {
         tickMs = nowMs;
         WS2812_Process(nowMs);
+#ifdef W5500_HTTP
+        /* Serial Next and boot selection can enter SWITCHING between passes.
+         * Observe it before the player runs, even for a one-pass handoff. */
+        if (ShowLibrary_GetStatus()->state == SHOW_LIBRARY_SWITCHING) {
+            StripControl_Process(SHOW_LIBRARY_SWITCHING);
+        }
+#endif
         ShowLibrary_Process(nowMs);
         ShowLibraryState_TypeDef state = ShowLibrary_GetStatus()->state;
 #ifdef W5500_HTTP

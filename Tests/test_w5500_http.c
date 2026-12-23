@@ -275,7 +275,7 @@ static void httpTest_Scenario(void)
                              true, "400 Bad Request");
     httpTest_ScenarioRequest(query, guard, false, "503 Service Unavailable");
     assert(StripTest_Start("red", 1, 0));
-    httpTest_ScenarioRequest(query, guard, true, "playback_busy");
+    httpTest_ScenarioRequest(query, guard, true, "test_active");
     StripTest_Reset();
     assert(!selectionCount);
     httpTest_ScenarioRequest("strip=0&show=7&entry=0", guard, true, "409 Conflict");
@@ -286,8 +286,11 @@ static void httpTest_Scenario(void)
     RgbFramebuffer_TypeDef frame = {.pixelCount = 2, .pixels = {{255, 0, 0}, {0, 255, 0}}};
     StripControl_Process(SHOW_LIBRARY_SCANNING);
     StripControl_Process(SHOW_LIBRARY_VERIFYING);
-    StripControl_Process(SHOW_LIBRARY_SWITCHING);
     assert(StripControl_Render(&frame) == &frame);
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    assert(StripControl_IsPending());
+    assert(StripControl_Render(&frame)->pixels[0].red == 128);
+    assert(!StripControl_Render(&frame)->pixels[1].green);
     StripControl_Process(SHOW_LIBRARY_STARTED);
     const RgbFramebuffer_TypeDef *out = StripControl_Render(&frame);
     assert(out->pixels[0].red == 128 && !out->pixels[1].green);
@@ -297,9 +300,24 @@ static void httpTest_Scenario(void)
     assert(StripControl_Render(&frame)->pixels[0].red == 128);
     httpTest_ScenarioRequest("strip=0&show=0&entry=0&brightness=0", guard, true,
                              "{\"status\":\"accepted\"}");
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    assert(!StripControl_Render(&frame)->pixels[0].red);
+    StripControl_Process(SHOW_LIBRARY_PAUSED);
+    assert(!StripControl_IsPending());
+    assert(StripControl_Render(&frame)->pixels[0].red == 128);
+
+    httpTest_ScenarioRequest("strip=0&show=8&entry=15&brightness=0", guard, true,
+                             "202 Accepted");
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    assert(!StripControl_Render(&frame)->pixels[0].red);
+    StripControl_Process(SHOW_LIBRARY_STARTED);
     StripControl_Process(SHOW_LIBRARY_STARTED);
     assert(!StripControl_Render(&frame)->pixels[0].red);
+
+    /* A serial switch gets defaults even if it completes within one pass. */
     StripControl_Process(SHOW_LIBRARY_SWITCHING);
+    assert(StripControl_Render(&frame) == &frame);
     StripControl_Process(SHOW_LIBRARY_STARTED);
     assert(StripControl_Render(&frame) == &frame);
 }

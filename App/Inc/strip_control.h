@@ -22,8 +22,8 @@ void StripControl_Init(bool (*select)(uint8_t show, uint8_t entry, uint32_t nowM
 bool StripControl_Select(uint8_t show, uint8_t entry, uint8_t brightness,
                          uint8_t pixels, uint32_t nowMs);
 
-/** @brief Observe each library pass before another command can be accepted.
- * @param state Result after processing.
+/** @brief Observe SWITCHING before the player runs and every result afterward.
+ * @param state Library state in the application task, before any new command.
  */
 void StripControl_Process(ShowLibraryState_TypeDef state);
 

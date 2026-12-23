@@ -43,11 +43,17 @@ bool StripControl_Select(uint8_t show, uint8_t entry, uint8_t brightness,
     return true;
 }
 
+/** @brief Serial transitions have no pending HTTP parameters. */
+static StripSettings_TypeDef stripControl_Target(void)
+{
+    return pending ? requested : defaults;
+}
+
 void StripControl_Process(ShowLibraryState_TypeDef state)
 {
     /* STARTED stays latched. Commit once; a serial switch has no HTTP settings. */
     if (state == SHOW_LIBRARY_STARTED && (pending || switching)) {
-        active = pending ? requested : defaults;
+        active = stripControl_Target();
     }
     switching = state == SHOW_LIBRARY_SWITCHING;
     if (!switching && state != SHOW_LIBRARY_SCANNING && state != SHOW_LIBRARY_VERIFYING) {
@@ -58,11 +64,14 @@ void StripControl_Process(ShowLibraryState_TypeDef state)
 const RgbFramebuffer_TypeDef *StripControl_Render(const RgbFramebuffer_TypeDef *frame)
 {
     static RgbFramebuffer_TypeDef output;
-    if (active.brightness == 255U && active.pixels >= frame->pixelCount) return frame;
+    /* Use the target even if the VM submits a frame before STARTED is reported.
+     * Keep active intact until success so a failed handoff cannot change it. */
+    StripSettings_TypeDef settings = switching ? stripControl_Target() : active;
+    if (settings.brightness == 255U && settings.pixels >= frame->pixelCount) return frame;
     output = *frame;
-    for (unsigned i = active.pixels; i < output.pixelCount; ++i) {
+    for (unsigned i = settings.pixels; i < output.pixelCount; ++i) {
         output.pixels[i] = (RgbColor_TypeDef){0};
     }
-    RgbFramebuffer_ApplyBrightness(&output, active.brightness);
+    RgbFramebuffer_ApplyBrightness(&output, settings.brightness);
     return &output;
 }

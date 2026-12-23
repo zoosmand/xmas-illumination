@@ -6,13 +6,13 @@
   },
   "variable": [
     {
-      "key": "run_strip_control",
-      "value": "false",
+      "key": "base_url",
+      "value": "http://127.0.0.1:8080",
       "type": "string"
     },
     {
-      "key": "base_url",
-      "value": "http://127.0.0.1:8080",
+      "key": "run_strip_control",
+      "value": "false",
       "type": "string"
     },
     {

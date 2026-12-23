@@ -269,8 +269,8 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
         break;
     case 409:
         status = "409 Conflict";
-        strcpy(body, route == HTTP_SCENARIO || StripControl_IsPending()
-                     ? "{\"error\":\"playback_busy\"}" : "{\"error\":\"test_active\"}");
+        strcpy(body, StripTest_IsActive() ? "{\"error\":\"test_active\"}"
+                                          : "{\"error\":\"playback_busy\"}");
         break;
     case 503:
         status = "503 Service Unavailable";
@@ -296,7 +296,8 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     strcpy(buffer, "HTTP/1.1 ");
     strcat(buffer, status);
     if (code == 405) {
-        strcat(buffer, (route == HTTP_STRIP_TEST || route == HTTP_SCENARIO) ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
+        bool postOnly = route == HTTP_STRIP_TEST || route == HTTP_SCENARIO;
+        strcat(buffer, postOnly ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
     }
     strcat(buffer, "\r\nContent-Type: application/json\r\nCache-Control: no-store"
                    "\r\nConnection: close\r\nContent-Length: ");

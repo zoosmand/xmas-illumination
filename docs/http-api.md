@@ -95,7 +95,8 @@ playback frame only if the driver is idle. Scenario time
 continues; no selection or storage changes are made by this request.
 
 Invalid, missing, duplicate or extra parameters return 400. An active test
-returns 409 (`test_active`); pending HTTP selection returns 409 (`playback_busy`); unavailable output returns 503
+returns 409 (`test_active`); pending HTTP selection returns 409 (`playback_busy`);
+unavailable output returns 503
 (`output_unavailable`). There is no queue. GET and HEAD cannot start a test.
 
 ## POST /api/v1/strip/scenario
@@ -121,12 +122,15 @@ Send plain decimal fields once each in any order, without a body:
 HTTP 202 `{"status":"accepted"}` queues a selection, not a guarantee of
 playback. The [show library](show-control.md) validates storage and entry
 existence asynchronously. A missing show or entry leaves playback and settings
-unchanged. Check XMUP show status for the final result. Resubmit to restart
-with new settings. Settings apply after VM rendering and reset on the next
+unchanged. Check XMUP show status for the final result. For boot playback,
+`PAUSED` means the fallback is paused, not a successful start; no new settings
+are committed. Resubmit to restart with new settings. Output settings apply
+from the first frame of the new scenario and reset on the next
 successful serial selection or reboot. No bytecode or NOR writes.
 
-Bad fields or header return 400; busy or unavailable selection (including a
-strip test) returns 409 `playback_busy`; unavailable output returns 503.
+Bad fields or header return 400. An active strip test returns 409 `test_active`;
+other busy or unavailable selections return 409 `playback_busy`. Unavailable
+output returns 503 `output_unavailable`.
 The Postman request is skipped unless `run_strip_control=true`.
 
 ## Request limits

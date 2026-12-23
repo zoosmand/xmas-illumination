@@ -10,6 +10,7 @@
 #include "scenario_player.h"
 #ifdef W5500_HTTP
 #include "strip_test.h"
+#include "strip_control.h"
 #endif
 
 static RgbFramebuffer_TypeDef framebuffer;
@@ -24,6 +25,9 @@ static ScenarioFrameResult_TypeDef scenarioWs2812_StartFrame(
 
 #ifdef W5500_HTTP
     if (StripTest_IsActive()) return SCENARIO_FRAME_RESULT_BUSY;
+    if (WS2812_GetStatus() == WS2812_STATUS_IDLE) {
+        framebuffer = StripControl_Render(framebuffer);
+    }
 #endif
     switch (WS2812_StartFrame(framebuffer)) {
     case WS2812_RESULT_OK:

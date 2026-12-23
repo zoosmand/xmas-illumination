@@ -16,6 +16,7 @@
 #include "ws2812.h"
 #ifdef W5500_HTTP
 #include "strip_test.h"
+#include "strip_control.h"
 #include "board_config.h"
 _Static_assert(STRIP_TEST_PIXELS == BOARD_WS2812_PIXEL_COUNT, "diagnostic strip length");
 #endif
@@ -102,8 +103,18 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
     if (attached) {
         tickMs = nowMs;
         WS2812_Process(nowMs);
+#ifdef W5500_HTTP
+        /* Serial Next and boot selection can enter SWITCHING between passes.
+         * Observe it before the player runs, even for a one-pass handoff. */
+        if (ShowLibrary_GetStatus()->state == SHOW_LIBRARY_SWITCHING) {
+            StripControl_Process(SHOW_LIBRARY_SWITCHING);
+        }
+#endif
         ShowLibrary_Process(nowMs);
         ShowLibraryState_TypeDef state = ShowLibrary_GetStatus()->state;
+#ifdef W5500_HTTP
+        StripControl_Process(state);
+#endif
         if (state != SHOW_LIBRARY_SCANNING && state != SHOW_LIBRARY_VERIFYING) {
             showControl_Abort();
         }
@@ -118,6 +129,9 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
                 .outputErrors = showControl_OutputErrors
             };
             attached = ShowLibrary_Init(ScenarioWs2812_GetPlayer(), &adapter);
+#ifdef W5500_HTTP
+            if (attached) StripControl_Init(ShowLibrary_Select);
+#endif
         }
     }
 #ifdef W5500_HTTP

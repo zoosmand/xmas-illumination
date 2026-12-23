@@ -13,7 +13,7 @@
 
 /**
  * @brief Replace one complete request header with its response, without I/O.
- *        Application task only; an accepted POST schedules a strip test.
+ *        Application task only; an accepted POST schedules strip output or playback.
  * @param buffer (char*) Caller-owned HTTP_API_LIMIT + 1 bytes, non-null.
  * @param size (uint16_t) Accumulated bytes, at most HTTP_API_LIMIT.
  * @param nowMs (uint32_t) Millisecond uptime modulo 2^32.

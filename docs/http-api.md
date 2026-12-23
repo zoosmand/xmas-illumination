@@ -3,7 +3,7 @@
 Build with `make NOR_PROFILE=library W5500_HTTP=1 check-firmware`.
 This opt-in profile includes [DHCP](w5500-spi2.md). The DHCP-only firmware
 does not serve HTTP. Use a trusted, isolated LAN: port 80 has no TLS or
-authentication. Anyone on that network can temporarily override playback.
+authentication. Anyone on that network can change playback until reset or another selection.
 No storage operations are exposed.
 
 Import [the Postman collection](../postman_collection.json) and change
@@ -95,8 +95,43 @@ playback frame only if the driver is idle. Scenario time
 continues; no selection or storage changes are made by this request.
 
 Invalid, missing, duplicate or extra parameters return 400. An active test
-returns 409 (`test_active`); unavailable output returns 503
+returns 409 (`test_active`); pending HTTP selection returns 409 (`playback_busy`);
+unavailable output returns 503
 (`output_unavailable`). There is no queue. GET and HEAD cannot start a test.
+
+## POST /api/v1/strip/scenario
+
+**Changes physical output.** Only on an authorized, isolated network:
+
+```sh
+curl -i -X POST -H 'X-Strip-Control: 1' \
+  "$BASE_URL/api/v1/strip/scenario?strip=0&show=8&entry=1&brightness=128&pixels=20"
+```
+
+Use one control header (same preflight protection as the test, not authentication).
+Send plain decimal fields once each in any order, without a body:
+
+| Field | Meaning |
+| --- | --- |
+| `strip` | Required: `0`, the installed strip. |
+| `show` | Required: library ID 1–8, or 0 to return to boot. |
+| `entry` | Required: zero-based scenario 0–15; boot accepts only 0. |
+| `brightness` | Optional output multiplier 0–255 (default 255). Zero blacks out playback without stopping it. |
+| `pixels` | Optional visible prefix 1–20 (default 20); remaining LEDs are black. |
+
+HTTP 202 `{"status":"accepted"}` queues a selection, not a guarantee of
+playback. The [show library](show-control.md) validates storage and entry
+existence asynchronously. A missing show or entry leaves playback and settings
+unchanged. Check XMUP show status for the final result. For boot playback,
+`PAUSED` means the fallback is paused, not a successful start; no new settings
+are committed. Resubmit to restart with new settings. Output settings apply
+from the first frame of the new scenario and reset on the next
+successful serial selection or reboot. No bytecode or NOR writes.
+
+Bad fields or header return 400. An active strip test returns 409 `test_active`;
+other busy or unavailable selections return 409 `playback_busy`. Unavailable
+output returns 503 `output_unavailable`.
+The Postman request is skipped unless `run_strip_control=true`.
 
 ## Request limits
 

@@ -11,6 +11,11 @@
       "type": "string"
     },
     {
+      "key": "run_strip_control",
+      "value": "false",
+      "type": "string"
+    },
+    {
       "key": "run_strip_test",
       "value": "false",
       "type": "string"
@@ -211,6 +216,83 @@
                   "pm.test('Strip test accepted', () => {",
                   "  pm.response.to.have.status(202);",
                   "  pm.expect(pm.response.json()).to.deep.equal({status: 'accepted', duration_ms: 3000});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Strip playback",
+      "description": "Changes playback until another selection or reset. Enable run_strip_control only when authorized.",
+      "item": [
+        {
+          "name": "Select show 8 entry 1 at half brightness",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Strip-Control",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/strip/scenario?strip=0&show=8&entry=1&brightness=128&pixels=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "strip",
+                "scenario"
+              ],
+              "query": [
+                {
+                  "key": "strip",
+                  "value": "0"
+                },
+                {
+                  "key": "show",
+                  "value": "8"
+                },
+                {
+                  "key": "entry",
+                  "value": "1"
+                },
+                {
+                  "key": "brightness",
+                  "value": "128"
+                },
+                {
+                  "key": "pixels",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('run_strip_control') !== 'true') {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Selection accepted', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json()).to.deep.equal({status: 'accepted'});",
                   "});"
                 ]
               }

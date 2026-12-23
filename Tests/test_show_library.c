@@ -383,6 +383,14 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "normal") || fallback) {
         test_Discovery();
         test_Switches();
+        assert(ShowLibrary_PlayUpload(&image, now));
+        assert(!ShowLibrary_PlayUpload(&image, now));
+        test_Until(SHOW_LIBRARY_STARTED);
+        assert(!status->active.show && !status->entry && !ShowLibrary_CanMaintain());
+        assert(player.image != &image && player.image->bytes != boot);
+        assert(!memcmp(player.image->bytes, boot, image.imageLength));
+        assert(ShowLibrary_PlayUpload(&image, now));
+        test_Until(SHOW_LIBRARY_STARTED);
         assert(ShowLibrary_Select(0, 0, now));
         test_Until(SHOW_LIBRARY_STARTED);
         assert(!status->active.show && ShowLibrary_CanMaintain());

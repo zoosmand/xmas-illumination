@@ -89,6 +89,14 @@ bool ShowLibrary_Select(uint8_t show, uint8_t entry, uint32_t nowMs);
  * @param nowMs Current millisecond tick.
  * @retval true on acceptance only.
  */
+/**
+ * @brief Queue entry zero of a validated 20-pixel v1 image in volatile RAM.
+ * @param image Borrowed until return; caller must validate before submission.
+ * @param nowMs Millisecond tick. Application task only, no I/O.
+ * @retval false Busy or unavailable; current playback remains unchanged.
+ */
+bool ShowLibrary_PlayUpload(const ScenarioImage_TypeDef *image, uint32_t nowMs);
+
 bool ShowLibrary_Next(uint32_t nowMs);
 
 /** @brief Gate legacy storage access; reserve by setting view to zero before work.

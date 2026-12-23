@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "show_library.h"
+#include <string.h>
 #include "show_bank_playback.h"
 
 static ScenarioPlayer_TypeDef *player;
@@ -59,7 +60,8 @@ void ShowLibrary_ReleaseStage(void)
 
 bool ShowLibrary_CanMaintain(void)
 {
-    return showLibrary_IsIdle() && status.active.show == 0U && io.view(io.context) != 0U;
+    return showLibrary_IsIdle() && status.active.show == 0U && player->image == bootImage
+           && io.view(io.context) != 0U;
 }
 
 bool ShowLibrary_Init(ScenarioPlayer_TypeDef *boot, const ShowLibraryAdapter_TypeDef *adapter)
@@ -124,6 +126,28 @@ bool ShowLibrary_Select(uint8_t show, uint8_t entry, uint32_t nowMs)
     if (entry != 0U || !showLibrary_IsIdle() || io.view(io.context) == 0U) return false;
     status = (ShowLibraryStatus_TypeDef){.active = status.active, .entry = status.entry};
     showLibrary_Switch((ShowBankRecord_TypeDef){0}, 0U, nowMs);
+    return true;
+}
+
+bool ShowLibrary_PlayUpload(const ScenarioImage_TypeDef *image, uint32_t nowMs)
+{
+    static uint8_t bytes[SCENARIO_IMAGE_CAPACITY];
+    static ScenarioImage_TypeDef upload;
+    if (!image || !image->bytes || !image->scenarioCount || image->pixelCount != 20U
+        || image->imageLength > sizeof(bytes) || !showLibrary_IsIdle()) return false;
+
+    /* SetImage stops the previous VM before we reuse its bytecode buffer.
+     * The player reads the new bytes only after the black-frame transition. */
+    upload = *image;
+    ScenarioPlayer_SetImage(player, &upload);
+    memcpy(bytes, image->bytes, image->imageLength);
+    upload.bytes = bytes;
+    target = (ShowBankRecord_TypeDef){0};
+    targetEntry = 0U;
+    transitionMs = nowMs;
+    status = (ShowLibraryStatus_TypeDef){
+        .state = SHOW_LIBRARY_SWITCHING, .active = status.active, .entry = status.entry
+    };
     return true;
 }
 

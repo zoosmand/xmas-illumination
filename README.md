@@ -64,11 +64,13 @@ The optional [HTTP build and API guide](docs/http-api.md) covers read-only
 NTP synchronization through the DHCP-provided DNS resolver. A bodyless
 `POST /api/v1/strip/test` with `X-Strip-Test: 1` temporarily overrides the LED output.
 `POST /api/v1/strip/scenario` with `X-Strip-Control: 1` selects a show entry
-with optional brightness and visible pixel count. Use only on a
+with optional brightness and visible pixel count.
+[Upload a compiled scenario](docs/http-scenario-upload.md) for RAM-only
+playback with `POST /api/v1/strip/scenario/upload`. Use only on a
 trusted, isolated network. Import the
 [Postman collection](postman_collection.json) and set `base_url` to the
-controller's HTTP origin. Both POST requests are skipped unless their respective
-`run_strip_test` or `run_strip_control` variable is `true`. The DHCP-only build has no listener.
+controller's HTTP origin. POST requests are skipped unless their respective
+`run_strip_test`, `run_strip_control` or `run_scenario_upload` variable is `true`. The DHCP-only build has no listener.
 
 ## RET6 playback
 

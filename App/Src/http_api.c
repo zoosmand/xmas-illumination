@@ -97,7 +97,7 @@ static char *httpApi_Line(char **cursor)
     return start;
 }
 
-typedef enum { HTTP_HEALTH, HTTP_RTC, HTTP_STRIP_TEST, HTTP_SCENARIO } HttpRoute_TypeDef;
+typedef enum { HTTP_HEALTH, HTTP_RTC, HTTP_STRIP_TEST, HTTP_SCENARIO, HTTP_UPLOAD } HttpRoute_TypeDef;
 
 /** @brief Parse bounded unsigned fields before submitting a single selection. */
 static unsigned httpApi_Scenario(char *query, uint32_t nowMs, bool ready)
@@ -165,8 +165,21 @@ static unsigned httpApi_StripTest(char *query, uint32_t nowMs, bool ready)
     return StripTest_Start(program, pixels, nowMs) ? 202 : 400;
 }
 
-/** @brief Route a complete, bodyless request. Ignore unrelated headers. */
-static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t nowMs, bool ready)
+/** @brief Never hand a partial or unvalidated image to the player. */
+static unsigned httpApi_Upload(const uint8_t *bytes, uint16_t size, uint32_t nowMs, bool ready)
+{
+    if (size < SCENARIO_IMAGE_CAPACITY) return 0;
+    if (size > SCENARIO_IMAGE_CAPACITY) return 400;
+    ScenarioImage_TypeDef image;
+    if (ScenarioImage_Validate(&image, bytes, size, STRIP_TEST_PIXELS)
+        != SCENARIO_IMAGE_STATUS_OK) return 422;
+    if (!ready) return 503;
+    return StripControl_Upload(&image, nowMs) ? 202 : 409;
+}
+
+/** @brief Route a complete header. Only upload permits a binary body. */
+static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t nowMs,
+                              bool ready, const uint8_t *bytes, uint16_t size)
 {
     char *method = httpApi_Line(&cursor);
     if (!method || strchr(method, '\t')) return 400;
@@ -185,7 +198,11 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
     if (query) *query++ = '\0';
     if (!strcmp(path, "/api/v1/strip/scenario")) *route = HTTP_SCENARIO;
     else if (!strcmp(path, "/api/v1/strip/test")) *route = HTTP_STRIP_TEST;
-    const char *guard = *route == HTTP_SCENARIO ? "x-strip-control" : "x-strip-test";
+    else if (!strcmp(path, "/api/v1/strip/scenario/upload")) *route = HTTP_UPLOAD;
+    bool upload = *route == HTTP_UPLOAD;
+    bool binary = false;
+    const char *guard = upload ? "x-scenario-upload"
+                        : *route == HTTP_SCENARIO ? "x-strip-control" : "x-strip-test";
     bool guarded = false;
     bool invalidGuard = false;
     for (;;) {
@@ -203,8 +220,18 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
             if (host || !*value) return 400;
             host = true;
         } else if (!strcmp(name, "content-length")) {
-            if (length || *value != '0' || value[1 + strspn(value + 1, " \t")]) return 400;
+            const char *expected = upload ? "512" : "0";
+            size_t digits = strlen(expected);
+            if (length || strncmp(value, expected, digits)
+                || value[digits + strspn(value + digits, " \t")]) return 400;
             length = true;
+        } else if (upload && !strcmp(name, "content-type")) {
+            if (binary) return 400;
+            for (char *p = value; *p; ++p) {
+                if (*p >= 'A' && *p <= 'Z') *p += 'a' - 'A';
+            }
+            if (strcmp(value, "application/octet-stream")) return 415;
+            binary = true;
         } else if (!strcmp(name, guard)) {
             if (guarded || *value != '1' || value[1 + strspn(value + 1, " \t")]) {
                 invalidGuard = true;
@@ -215,6 +242,13 @@ static unsigned httpApi_Route(char *cursor, HttpRoute_TypeDef *route, uint32_t n
         }
     }
     if (requireHost && !host) return 400;
+    if (upload) {
+        if (strcmp(method, "POST")) return 405;
+        if (query || !guarded || invalidGuard || !length) return 400;
+        if (!binary) return 415;
+        return httpApi_Upload(bytes, size, nowMs, ready);
+    }
+    if (size) return 400;
     if (*route == HTTP_STRIP_TEST || *route == HTTP_SCENARIO) {
         if (strcmp(method, "POST")) return 405;
         /* A cross-origin browser cannot send this header without a preflight. */
@@ -234,11 +268,24 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     bool head = !strncmp(buffer, "HEAD ", 5U);
     HttpRoute_TypeDef route = HTTP_HEALTH;
     unsigned code;
-    if (memchr(buffer, '\0', size)) {
+    const char *delimiter = strstr(buffer, "\r\n\r\n");
+    if (delimiter) {
+        size_t length = delimiter + 4 - buffer;
+        if (length > HTTP_API_HEADER_LIMIT) {
+            code = 431;
+        } else {
+            /* The line parser is destructive. Preserve fragmented requests for
+             * the next socket pass without putting a header on the task stack. */
+            static char header[HTTP_API_HEADER_LIMIT + 1U];
+            memcpy(header, buffer, length);
+            header[length] = '\0';
+            code = httpApi_Route(header, &route, nowMs, outputReady,
+                                 (const uint8_t *)buffer + length, size - length);
+            if (!code) return 0U;
+        }
+    } else if (memchr(buffer, '\0', size)) {
         code = 400;
-    } else if (strstr(buffer, "\r\n\r\n")) {
-        code = httpApi_Route(buffer, &route, nowMs, outputReady);
-    } else if (size == HTTP_API_LIMIT) {
+    } else if (size >= HTTP_API_HEADER_LIMIT) {
         code = 431;
     } else {
         return 0U;
@@ -264,7 +311,7 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     }
     case 202:
         status = "202 Accepted";
-        strcpy(body, route == HTTP_SCENARIO ? "{\"status\":\"accepted\"}"
+        strcpy(body, route != HTTP_STRIP_TEST ? "{\"status\":\"accepted\"}"
                                             : "{\"status\":\"accepted\",\"duration_ms\":3000}");
         break;
     case 409:
@@ -284,6 +331,14 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
         status = "405 Method Not Allowed";
         strcpy(body, "{\"error\":\"method_not_allowed\"}");
         break;
+    case 415:
+        status = "415 Unsupported Media Type";
+        strcpy(body, "{\"error\":\"binary_required\"}");
+        break;
+    case 422:
+        status = "422 Unprocessable Content";
+        strcpy(body, "{\"error\":\"invalid_scenario\"}");
+        break;
     case 431:
         status = "431 Request Header Fields Too Large";
         strcpy(body, "{\"error\":\"headers_too_large\"}");
@@ -296,7 +351,7 @@ uint16_t HttpApi_Process(char *buffer, uint16_t size, uint32_t nowMs, bool outpu
     strcpy(buffer, "HTTP/1.1 ");
     strcat(buffer, status);
     if (code == 405) {
-        bool postOnly = route == HTTP_STRIP_TEST || route == HTTP_SCENARIO;
+        bool postOnly = route == HTTP_STRIP_TEST || route == HTTP_SCENARIO || route == HTTP_UPLOAD;
         strcat(buffer, postOnly ? "\r\nAllow: POST" : "\r\nAllow: GET, HEAD");
     }
     strcat(buffer, "\r\nContent-Type: application/json\r\nCache-Control: no-store"

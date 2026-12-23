@@ -16,6 +16,11 @@
       "type": "string"
     },
     {
+      "key": "run_scenario_upload",
+      "value": "false",
+      "type": "string"
+    },
+    {
       "key": "run_strip_test",
       "value": "false",
       "type": "string"
@@ -291,6 +296,72 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Selection accepted', () => {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(pm.response.json()).to.deep.equal({status: 'accepted'});",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Scenario upload",
+      "description": "Changes physical output. Compile build/scenario.bin as described in docs/http-scenario-upload.md. Enable run_scenario_upload only when authorized.",
+      "item": [
+        {
+          "name": "Upload and play a 20-pixel v1 scenario in RAM",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Scenario-Upload",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "build/scenario.bin"
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/strip/scenario/upload",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "strip",
+                "scenario",
+                "upload"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('run_scenario_upload') !== 'true') {",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Scenario upload accepted for playback', () => {",
                   "  pm.response.to.have.status(202);",
                   "  pm.expect(pm.response.json()).to.deep.equal({status: 'accepted'});",
                   "});"

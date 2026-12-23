@@ -20,12 +20,24 @@ static bool pending;
 static bool switching;
 static bool (*queueSelection)(uint8_t, uint8_t, uint32_t);
 
-void StripControl_Init(bool (*select)(uint8_t, uint8_t, uint32_t))
+static bool (*queueUpload)(const ScenarioImage_TypeDef *, uint32_t);
+
+void StripControl_Init(bool (*select)(uint8_t, uint8_t, uint32_t),
+                       bool (*upload)(const ScenarioImage_TypeDef *, uint32_t))
 {
     queueSelection = select;
+    queueUpload = upload;
     active = defaults;
     pending = false;
     switching = false;
+}
+
+bool StripControl_Upload(const ScenarioImage_TypeDef *image, uint32_t nowMs)
+{
+    if (!queueUpload || pending || StripTest_IsActive() || !queueUpload(image, nowMs)) return false;
+    requested = defaults;
+    pending = true;
+    return true;
 }
 
 bool StripControl_IsPending(void)

@@ -305,7 +305,8 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_w5500_ntp $(HOST_TEST_DIR)/test_w5500_http: App/Src/strip_test.c App/Inc/strip_test.h \
-        App/Src/strip_control.c App/Inc/strip_control.h App/Inc/show_library.h App/Src/framebuffer.c App/Inc/framebuffer.h
+        App/Src/strip_control.c App/Inc/strip_control.h App/Inc/show_library.h App/Src/framebuffer.c App/Inc/framebuffer.h \
+        App/Src/scenario_image.c App/Inc/scenario_image.h
 
 $(HOST_TEST_DIR)/test_w5500_ntp: Tests/test_w5500_ntp.c Core/Src/w5500_ntp.c \
         App/Src/ntp_client.c App/Inc/ntp_client.h Core/Inc/w5500_ntp.h Core/Inc/w5500_dhcp.h \

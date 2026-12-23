@@ -8,8 +8,17 @@
 
 /** @brief Bind the cooperative selection service once the library is attached.
  * @param select Queue one show and entry at the supplied millisecond tick.
+ * @param upload Copy a borrowed, validated image and queue entry zero.
  */
-void StripControl_Init(bool (*select)(uint8_t show, uint8_t entry, uint32_t nowMs));
+void StripControl_Init(bool (*select)(uint8_t show, uint8_t entry, uint32_t nowMs),
+                       bool (*upload)(const ScenarioImage_TypeDef *, uint32_t));
+
+/** @brief Queue a validated image with default output settings, application task only.
+ * @param image Borrowed until return.
+ * @param nowMs Current millisecond tick.
+ * @retval true if queued without waiting for playback.
+ */
+bool StripControl_Upload(const ScenarioImage_TypeDef *image, uint32_t nowMs);
 
 /** @brief Request playback from the application task, without waiting for storage.
  * @param show Library 1..8 or boot 0.

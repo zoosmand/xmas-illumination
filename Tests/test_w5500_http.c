@@ -32,11 +32,11 @@ static void httpTest_Requests(void)
     assert(HttpApi_Process(head, strlen(head), UINT32_MAX, false) == body - get);
     assert(!memcmp(get, head, body - get));
 
-    memset(get, 'a', HTTP_API_LIMIT);
+    memset(get, 'a', HTTP_API_HEADER_LIMIT);
     const char prefix[] = "GET /health HTTP/1.0\r\nX: ";
     memcpy(get, prefix, sizeof(prefix) - 1U);
-    memcpy(get + HTTP_API_LIMIT - 4U, "\r\n\r\n", 4U);
-    assert(HttpApi_Process(get, HTTP_API_LIMIT, 0, true));
+    memcpy(get + HTTP_API_HEADER_LIMIT - 4U, "\r\n\r\n", 4U);
+    assert(HttpApi_Process(get, HTTP_API_HEADER_LIMIT, 0, true));
     assert(strstr(get, "200 OK") && strstr(get, "\"uptime_ms\":0,"));
 
     const char *bad[] = {
@@ -258,7 +258,7 @@ static void httpTest_Scenario(void)
     assert(HttpApi_Process(get, strlen(get), 42, true));
     assert(strstr(get, "405 Method Not Allowed\r\nAllow: POST"));
     httpTest_ScenarioRequest(query, guard, true, "409 Conflict");
-    StripControl_Init(httpTest_Select);
+    StripControl_Init(httpTest_Select, NULL);
     const char *bad[] = {
         "", "strip=0&show=1", "entry=0&show=1", "strip=0&entry=0",
         "strip=1&show=8&entry=1", "strip=0&show=9&entry=0", "strip=0&show=0&entry=1",
@@ -322,12 +322,63 @@ static void httpTest_Scenario(void)
     assert(StripControl_Render(&frame) == &frame);
 }
 
+static unsigned uploads;
+
+static bool httpTest_Play(const ScenarioImage_TypeDef *image, uint32_t nowMs)
+{
+    assert(image->pixelCount == 20 && image->imageLength == 51 && nowMs == 42);
+    ++uploads;
+    return true;
+}
+
+/** @brief Split a compiled red-green-blue image at every byte, including NULs. */
+static void httpTest_Upload(void)
+{
+    static const uint8_t image[512] = {
+        0x58,0x4d,0x41,0x53,1,1,1,20,51,0,4,0xa5,0xdf,0x2b,0x47,0x78,
+        20,0,31,0,9,64,1,7,0,2,255,0,0,4,5,232,3,2,0,255,0,4,5,232,
+        3,2,0,0,255,4,5,232,3,8,0
+    };
+    const char header[] = "POST /api/v1/strip/scenario/upload HTTP/1.1\r\nHost: board\r\n"
+                          "X-Scenario-Upload: 1\r\nContent-Type: application/octet-stream\r\n"
+                          "Content-Length: 512\r\n\r\n";
+    char buffer[HTTP_API_LIMIT + 1U];
+    const unsigned start = sizeof(header) - 1U;
+    const unsigned size = start + sizeof(image);
+    StripControl_Init(httpTest_Select, httpTest_Play);
+    for (unsigned i = 0; i < size; ++i) {
+        buffer[i] = i < start ? header[i] : (char)image[i - start];
+        assert(!HttpApi_Process(buffer, i + 1, 42, true) || i + 1 == size);
+    }
+    assert(uploads == 1 && strstr(buffer, "202 Accepted") && StripControl_IsPending());
+    const char *errors[] = {"playback_busy", "output_unavailable", "invalid_scenario",
+                            "bad_request", "binary_required", "bad_request", "bad_request",
+                            "test_active", "Allow: POST"};
+    for (unsigned i = 0; i < sizeof(errors) / sizeof(*errors); ++i) {
+        strcpy(buffer, header);
+        memcpy(buffer + start, image, sizeof(image));
+        unsigned length = size;
+        if (i == 1) StripControl_Process(SHOW_LIBRARY_STARTED);
+        if (i == 2) buffer[start + 12] ^= 1;
+        if (i == 3) *strstr(buffer, "X-Scenario") = 'Y';
+        if (i == 4) *strstr(buffer, "octet") = 'x';
+        if (i == 5) *strstr(buffer, "512") = '6';
+        if (i == 6) buffer[length++] = 0;
+        if (i == 7) assert(StripTest_Start("red", 1, 42));
+        if (i == 8) memcpy(buffer, "HEAD", 4);
+        assert(HttpApi_Process(buffer, length, 42, i != 1));
+        assert(strstr(buffer, errors[i]) && uploads == 1);
+    }
+    StripTest_Reset();
+}
+
 /** @brief Run HTTP and socket tests. */
 int main(void)
 {
     httpTest_Requests();
     httpTest_Strip();
     httpTest_Scenario();
+    httpTest_Upload();
     httpTest_StalledOutput();
     W5500Http_Reset();
     silent = true;

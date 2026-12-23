@@ -130,7 +130,7 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
             };
             attached = ShowLibrary_Init(ScenarioWs2812_GetPlayer(), &adapter);
 #ifdef W5500_HTTP
-            if (attached) StripControl_Init(ShowLibrary_Select);
+            if (attached) StripControl_Init(ShowLibrary_Select, ShowLibrary_PlayUpload);
 #endif
         }
     }

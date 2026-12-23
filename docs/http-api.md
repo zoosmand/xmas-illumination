@@ -133,10 +133,17 @@ other busy or unavailable selections return 409 `playback_busy`. Unavailable
 output returns 503 `output_unavailable`.
 The Postman request is skipped unless `run_strip_control=true`.
 
+## POST /api/v1/strip/scenario/upload
+
+[Upload and play a compiled scenario](http-scenario-upload.md) in RAM.
+Requires a 512-byte binary v1 image and `X-Scenario-Upload: 1`. Changes
+physical output without writing storage. Skipped unless `run_scenario_upload=true`.
+
 ## Request limits
 
 One request per connection, HTTP/1.0 or HTTP/1.1 with CRLF lines. Send
-Host for HTTP/1.1. No bodies, transfer coding, keep-alive or pipelining.
+Host for HTTP/1.1. Only scenario upload accepts a body.
+No transfer coding, keep-alive or pipelining.
 Unknown targets (including queries on read-only routes) return 404;
 unsupported methods return 405 with Allow. Malformed requests return 400; headers
 including request line and final CRLF exceeding 768 bytes return 431.

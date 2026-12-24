@@ -68,6 +68,11 @@ void W5500Dhcp_Start(const uint32_t *uid, uint32_t nowMs)
     step = CONFIGURE;
 }
 
+const uint8_t *W5500Dhcp_GetAddress(void)
+{
+    return ipv4Ready ? client.lease.address : NULL;
+}
+
 const uint8_t *W5500Dhcp_GetDns(void)
 {
     return client.lease.dns;

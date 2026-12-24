@@ -32,6 +32,9 @@
 #define BOARD_NOR_CS_GPIO                   GPIOA
 #define BOARD_NOR_CS_PIN                    4U
 
+/* SSD1315, I2C1 default mapping: PB6 SCL, PB7 SDA. */
+#define BOARD_SSD1315_ADDRESS               0x3CU
+
 /* SPI2 PB13 SCK, PB14 MISO, PB15 MOSI. Active-low control signals. */
 #define BOARD_W5500_CS_PIN                  12U /* PB12 */
 #define BOARD_W5500_RESET_PIN               7U  /* PC7 */

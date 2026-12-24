@@ -57,6 +57,24 @@ The [future controller architecture](docs/INTEGRATED_CONTROLLER_ARCHITECTURE.md)
 covers W5500 Ethernet, SSD1315 display, REST and memory planning. None is
 required for normal strip operation.
 
+## SSD1315 status display
+
+The RET6 HTTP library build (`make NOR_PROFILE=library W5500_HTTP=1`)
+drives an optional 128×64 SSD1315 at **7-bit address 0x3C** on I2C1.
+With power off, connect PB6 to SCL, PB7 to SDA, common ground and 3.3 V.
+Check that both bus lines have pull-ups to 3.3 V.
+
+The panel shows link speed and duplex, DHCP address, LED count, playback
+state, source and one-based scenario position. It does not read show names.
+The 5×7 and 10×14 glyphs and controller setup come from
+[stm32-f103-tmpl](https://github.com/zoosmand/stm32-f103-tmpl/tree/f04d5e4e5e057bceac144bc7dcd92cfb7a0c4a3c/Periph).
+
+The application task samples status every 500 ms and sends changed pages
+at 100 kHz using DMA1 channel 6. A write times out after 40 ms; faults
+schedule reinitialization after five seconds. No display is required.
+If the panel alone loses power while text is unchanged, restart the board
+to force a full redraw. The default firmware does not use I2C1.
+
 ## HTTP API
 
 The optional [HTTP build and API guide](docs/http-api.md) covers read-only

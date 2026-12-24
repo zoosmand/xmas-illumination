@@ -106,6 +106,7 @@ C_SOURCES += Core/Src/w5500_probe.c
 ifeq ($(W5500_DHCP),1)
 ifeq ($(W5500_HTTP),1)
 CFLAGS += -DW5500_HTTP
+C_SOURCES += Core/Src/ssd1315.c Core/Src/ssd1315_bus.c
 C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c App/Src/strip_test.c App/Src/strip_control.c Core/Src/w5500_ntp.c App/Src/ntp_client.c
 endif
 CFLAGS += -DW5500_DHCP
@@ -145,6 +146,7 @@ HOST_TEST_CFLAGS := -IApp/Inc -std=c11 -O0 -g3 -Wall -Wextra -Wpedantic
 UPLOAD_SIMULATOR := $(HOST_TEST_DIR)/upload_device_sim
 NOR_SIMULATOR := $(HOST_TEST_DIR)/nor_upload_sim
 HOST_TESTS := \
+	$(HOST_TEST_DIR)/test_ssd1315 \
 	$(HOST_TEST_DIR)/test_w5500_probe \
 	$(HOST_TEST_DIR)/test_w5500_dhcp \
 	$(HOST_TEST_DIR)/test_w5500_ntp \
@@ -303,6 +305,12 @@ $(HOST_TEST_DIR)/test_nor_loader: Tests/test_nor_loader.c App/Src/nor_loader.c \
         App/Inc/nor_loader.h App/Inc/w25q64.h App/Inc/scenario_slot.h App/Inc/scenario_image.h
 	@mkdir -p $(@D)
 	$(HOST_CC) $(HOST_TEST_CFLAGS) $(filter %.c,$^) -o $@
+
+$(HOST_TEST_DIR)/test_ssd1315: Tests/test_ssd1315.c Core/Src/ssd1315.c Core/Inc/ssd1315.h \
+        Core/Inc/ssd1315_bus.h Core/Src/ssd1315_fonts.inc Core/Src/ssd1315_bus.c \
+        Tests/Fakes/I2c1/stm32f1xx.h Core/Inc/board_config.h
+	@mkdir -p $(@D)
+	$(HOST_CC) -ITests/Fakes/I2c1 -ICore/Inc $(HOST_TEST_CFLAGS) $(PIXEL_FLAGS) -DNOR_LIBRARY_PROFILE -DW5500_HTTP $< -o $@
 
 $(HOST_TEST_DIR)/test_w5500_ntp $(HOST_TEST_DIR)/test_w5500_http: App/Src/strip_test.c App/Inc/strip_test.h \
         App/Src/strip_control.c App/Inc/strip_control.h App/Inc/show_library.h App/Src/framebuffer.c App/Inc/framebuffer.h \

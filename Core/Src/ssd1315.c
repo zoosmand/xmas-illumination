@@ -117,7 +117,8 @@ static void ssd1315_Sample(void)
     } else {
         ssd1315_SetLine(1, "");
     }
-    if (count) {
+    /* A valid zero-based index guarantees the one-based value fits in uint8_t. */
+    if (player->scenarioIndex < count) {
         strcpy(text, "Scenario ");
         char *end = ssd1315_Append(text + 9, player->scenarioIndex + 1U);
         *end++ = '/';

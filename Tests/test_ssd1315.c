@@ -103,6 +103,11 @@ int main(void)
         for (unsigned i = 0; i < 12; ++i)
             assert(pixels[23 + i] == glyph10x14['S' - ' '][2 * i + page - 2]);
     }
+    player.scenarioIndex = UINT8_MAX;
+    now += 500U;
+    test_Refresh();
+    assert(pages == 1U && !lines[0][0]);
+    assert(ssd1315AbortCount == 1U && !ssd1315TimeoutCount); /* Initial NACK. */
     bus.SR2 = I2C_SR2_BUSY;
     assert(SSD1315Bus_Write(enable, 2, now) == SSD1315_BUS_ERROR);
     bus.SR2 = 0;
@@ -118,6 +123,24 @@ int main(void)
     dma.ISR = DMA_ISR_TEIF6;
     assert(SSD1315Bus_Write(enable, 2, 23U) == SSD1315_BUS_ERROR);
     assert(phase == BUS_OFF && !channel.CCR);
+    assert(ssd1315AbortCount == 4U && ssd1315TimeoutCount == 1U);
+
+    /* A page stalls with DMA enabled. The deadline runs from START, not ADDR. */
+    dma.ISR = 0;
+    dma.IFCR = 0;
+    bus.SR1 = 0;
+    assert(SSD1315Bus_Write(pixels, sizeof(pixels), 100U) == SSD1315_BUS_PENDING);
+    bus.SR1 = I2C_SR1_SB;
+    assert(SSD1315Bus_Write(pixels, sizeof(pixels), 101U) == SSD1315_BUS_PENDING);
+    bus.SR1 = I2C_SR1_ADDR;
+    assert(SSD1315Bus_Write(pixels, sizeof(pixels), 102U) == SSD1315_BUS_PENDING);
+    bus.SR1 = 0;
+    assert(SSD1315Bus_Write(pixels, sizeof(pixels), 139U) == SSD1315_BUS_PENDING);
+    assert(phase == BUS_DATA && (channel.CCR & DMA_CCR_EN));
+    assert(channel.CNDTR == sizeof(pixels) && !dma.IFCR);
+    assert(SSD1315Bus_Write(pixels, sizeof(pixels), 140U) == SSD1315_BUS_ERROR);
+    assert(phase == BUS_OFF && !channel.CCR && dma.IFCR == DMA_IFCR_CGIF6);
+    assert(ssd1315AbortCount == 5U && ssd1315TimeoutCount == 2U);
     puts("SSD1315 passed");
     return 0;
 }

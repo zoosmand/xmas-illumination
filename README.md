@@ -71,8 +71,14 @@ The 5×7 and 10×14 glyphs and controller setup come from
 
 The application task samples status every 500 ms and sends changed pages
 at 100 kHz using DMA1 channel 6. A write times out after 40 ms; faults
-schedule reinitialization after five seconds. No display is required.
-If the panel alone loses power while text is unchanged, restart the board
+schedule reinitialization after five seconds. In the debugger, compare
+`ssd1315AbortCount` (all bus aborts since boot) with `ssd1315TimeoutCount`
+(aborts that reached the 40 ms deadline) when testing under load.
+
+Retries reset I2C1 but do not pulse SCL to release a stuck slave. If SDA
+stays low or the STM32F1 BUSY flag remains set, the display can stay dark
+while playback continues. Power-cycle both board and panel to recover.
+If only the panel loses power while text is unchanged, restart the board
 to force a full redraw. The default firmware does not use I2C1.
 
 ## HTTP API

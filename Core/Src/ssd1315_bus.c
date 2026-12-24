@@ -9,6 +9,9 @@
 
 static enum { BUS_OFF, BUS_IDLE, BUS_START, BUS_ADDRESS, BUS_DATA, BUS_STOP } phase;
 static uint32_t startedMs;
+/* Task-owned debugger diagnostics since boot; deadline misses are a subset. */
+static volatile uint32_t ssd1315AbortCount;
+static volatile uint32_t ssd1315TimeoutCount;
 
 /** @brief Configure dedicated PB6/PB7, standard mode 100 kHz on APB1 at 36 MHz. */
 static void ssd1315Bus_Init(void)
@@ -38,6 +41,7 @@ static void ssd1315Bus_Abort(void)
     RCC->APB1RSTR |= RCC_APB1RSTR_I2C1RST;
     RCC->APB1RSTR &= ~RCC_APB1RSTR_I2C1RST;
     phase = BUS_OFF;
+    ++ssd1315AbortCount;
 }
 
 SSD1315BusResult_TypeDef SSD1315Bus_Write(const uint8_t *bytes, uint16_t length,
@@ -48,8 +52,9 @@ SSD1315BusResult_TypeDef SSD1315Bus_Write(const uint8_t *bytes, uint16_t length,
         ssd1315Bus_Init();
     }
     uint32_t status = I2C1->SR1;
-    if ((status & BUS_ERRORS) || (DMA1->ISR & DMA_ISR_TEIF6)
-        || (phase != BUS_IDLE && nowMs - startedMs >= 40U)) {
+    const bool timedOut = phase != BUS_IDLE && nowMs - startedMs >= 40U;
+    if ((status & BUS_ERRORS) || (DMA1->ISR & DMA_ISR_TEIF6) || timedOut) {
+        if (timedOut) ++ssd1315TimeoutCount;
         ssd1315Bus_Abort();
         return SSD1315_BUS_ERROR;
     }

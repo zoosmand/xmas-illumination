@@ -8,6 +8,7 @@
 #include "../Core/Src/ssd1315_bus.c"
 
 static ScenarioPlayer_TypeDef player;
+static ScenarioImage_TypeDef boot;
 static ShowLibraryStatus_TypeDef show;
 static const uint8_t ip[] = {192, 168, 100, 255};
 static uint8_t link;
@@ -18,7 +19,7 @@ uint8_t W5500Probe_GetLink(void) { return link; }
 const uint8_t *W5500Dhcp_GetAddress(void) { return link ? ip : NULL; }
 ScenarioPlayer_TypeDef *ScenarioWs2812_GetPlayer(void) { return &player; }
 const ShowLibraryStatus_TypeDef *ShowLibrary_GetStatus(void) { return &show; }
-const ScenarioImage_TypeDef *NorLoader_GetImage(void) { return NULL; }
+const ScenarioImage_TypeDef *NorLoader_GetImage(void) { return &boot; }
 bool StripTest_IsActive(void) { return false; }
 
 /** @brief Step one refresh, including DMA completion before the final ACK. */
@@ -90,6 +91,19 @@ int main(void)
     assert(pages == 0x60U && !strcmp(lines[5], "192.168.100.255"));
     assert(!strcmp(lines[6], "Ethernet: 100M FD"));
     player.usingFallback = false;
+    uint8_t bytes[510] = {[12] = 0x10, 0x4A, 0xB4, 0x1D};
+    boot.bytes = bytes;
+    boot.imageLength = sizeof bytes;
+    boot.scenarioCount = 1U;
+    player.image = &boot;
+    now += 500U;
+    test_Refresh();
+    assert(!strcmp(lines[1], "Slow Smooth Mist") && !strcmp(lines[0], "Scenario 1/1"));
+    assert(!strcmp(lines[5], "192.168.100.255"));
+    bytes[12] ^= 1U;
+    now += 500U;
+    test_Refresh();
+    assert(pages == 2U && !strcmp(lines[1], "Boot image"));
     player.state = SCENARIO_PLAYER_STATE_STOPPED;
     player.scenarioIndex = 5U;
     show.active.show = 8U;

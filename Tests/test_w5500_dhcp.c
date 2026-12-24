@@ -165,6 +165,8 @@ static void test_Bind(void)
     assert(!memcmp(common + 1, server, 4U) && !memcmp(common + 15, ip, 4U));
     assert(!memcmp(common + 5, "\xff\xff\xff\0", 4U));
     assert(!memcmp(client.lease.dns, server, 4U));
+    assert(!memcmp(W5500Dhcp_GetAddress(), ip, 4U));
+    assert(W5500Probe_GetLink() & 1U);
     assert(client.lease.renew == 6U && client.lease.rebind == 12U);
 }
 
@@ -212,6 +214,7 @@ int main(void)
     assert(ipv4Ready && !memcmp(request + 12, ip, 4U));
     WAIT_FOR(!ipv4Ready, 5000U);
     assert(w5500Probe.state == PROBE_RESET && step == STOPPED);
+    assert(!W5500Dhcp_GetAddress() && !W5500Probe_GetLink());
     unsigned before = sends;
     WAIT_FOR(sends > before, 1000U);
     test_Bind();

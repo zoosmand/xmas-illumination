@@ -79,6 +79,11 @@ static void w5500Probe_Reset(uint32_t nowMs)
     w5500Probe.state = PROBE_RESET;
 }
 
+uint8_t W5500Probe_GetLink(void)
+{
+    return w5500Probe.valid ? w5500Probe.phy & 7U : 0U;
+}
+
 void W5500Probe_Init(uint32_t nowMs)
 {
     RCC->APB2ENR |= RCC_APB2ENR_IOPBEN | RCC_APB2ENR_IOPCEN;

@@ -36,6 +36,9 @@ void W5500Dhcp_Stop(void);
  */
 bool W5500Dhcp_IsReady(void);
 
+/** @brief Borrow four IPv4 bytes until the next DHCP step, or NULL if not ready. Task only. */
+const uint8_t *W5500Dhcp_GetAddress(void);
+
 /** @brief Borrow four resolver bytes until next DHCP step. Task only, when ready. */
 const uint8_t *W5500Dhcp_GetDns(void);
 

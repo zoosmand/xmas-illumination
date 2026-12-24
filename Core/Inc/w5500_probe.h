@@ -23,4 +23,7 @@ void W5500Probe_Init(uint32_t nowMs);
  */
 bool W5500Probe_Process(uint32_t nowMs);
 
+/** @brief Read cached PHYCFGR bits 2:0 (duplex, speed, link), zero if invalid. Task only. */
+uint8_t W5500Probe_GetLink(void);
+
 #endif

@@ -112,7 +112,16 @@ static void ssd1315_Sample(void)
         ssd1315_SetLine(1, text);
         count = show->active.count;
     } else if (player->image) {
-        ssd1315_SetLine(1, player->image == NorLoader_GetImage() ? "Boot image" : "RAM upload");
+        /* Validated scenarios/mist.asm (20 pixels): packed length and header CRC. */
+        static const uint8_t mistCrc[] = {0x10, 0x4A, 0xB4, 0x1D};
+        const ScenarioImage_TypeDef *image = player->image;
+        const char *label = image == NorLoader_GetImage() ? "Boot image" : "RAM upload";
+        if (image->scenarioCount == 1U && player->scenarioIndex == 0U &&
+            image->imageLength == 510U && image->bytes &&
+            !memcmp(image->bytes + 12U, mistCrc, sizeof mistCrc)) {
+            label = "Slow Smooth Mist";
+        }
+        ssd1315_SetLine(1, label);
         count = player->image->scenarioCount;
     } else {
         ssd1315_SetLine(1, "");

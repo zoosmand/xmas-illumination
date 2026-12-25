@@ -146,7 +146,7 @@ bool UploadService_Init(bool updatesEnabled)
         &uploadServiceCommand, &uploadServiceStorage,
         uploadServiceSourceFrame, sizeof(uploadServiceSourceFrame),
         uploadServiceBackupFrame, sizeof(uploadServiceBackupFrame),
-        BOARD_WS2812_PIXEL_COUNT, BOARD_SCENARIO_LOAD_MAX_ATTEMPTS, 0U,
+        BOARD_SCENARIO_PIXEL_COUNT, BOARD_SCENARIO_LOAD_MAX_ATTEMPTS, 0U,
         updatesEnabled);
     if (uploadServiceCommand.state != UPLOAD_COMMAND_STATE_IDLE) {
         return false;

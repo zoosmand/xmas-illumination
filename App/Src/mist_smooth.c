@@ -8,18 +8,7 @@
 #define MIST_SMOOTH_FRACTION_ONE            256U
 #define MIST_SMOOTH_BLACK_BELOW             128U
 
-/**
-  * @brief Emit one channel from a target in 1/256 output levels.
-  *
-  * First-order error feedback, limited to one level per frame. A limited frame
-  * saturates the carried error, so the next frames catch up without a jump.
-  *
-  * @param targetQ8 (uint32_t) Target level times 256.
-  * @param error (uint8_t*) Carried fractional error for this channel.
-  * @param previous (uint8_t) Level emitted for this channel in the last frame.
-  * @retval (uint8_t) Transmitted level.
-  */
-static uint8_t mistSmooth_Dither(uint32_t targetQ8, uint8_t *error, uint8_t previous)
+uint8_t MistSmooth_Dither(uint32_t targetQ8, uint8_t *error, uint8_t previous)
 {
     uint32_t value = targetQ8 + *error;
     uint32_t level = value / MIST_SMOOTH_FRACTION_ONE;
@@ -44,10 +33,14 @@ static uint8_t mistSmooth_Dither(uint32_t targetQ8, uint8_t *error, uint8_t prev
   * @brief Blend two levels by fraction / 256.
   * @retval (uint32_t) Blended level times 256.
   */
-static uint32_t mistSmooth_Blend(uint8_t from, uint8_t to, uint32_t fraction)
+static uint32_t mistSmooth_Blend(const MistSmooth_TypeDef *mist, uint8_t from, uint8_t to,
+                                 uint32_t fraction)
 {
-    return (uint32_t)from * (MIST_SMOOTH_FRACTION_ONE - fraction)
+    uint32_t blend = (uint32_t)from * (MIST_SMOOTH_FRACTION_ONE - fraction)
         + (uint32_t)to * fraction;
+
+    /* Exact identity at full gain; at most 65,280 * 255 before the division. */
+    return blend * mist->gain / 255U;
 }
 
 bool MistSmooth_Init(MistSmooth_TypeDef *mist, const RgbColor_TypeDef *profile,
@@ -70,9 +63,15 @@ bool MistSmooth_Init(MistSmooth_TypeDef *mist, const RgbColor_TypeDef *profile,
     }
     mist->stepCount = stepCount;
     mist->stepMs = stepMs;
+    mist->gain = 255U;
     mist->phaseMs = 0U;
     mist->lastMs = nowMs;
     return true;
+}
+
+void MistSmooth_SetGain(MistSmooth_TypeDef *mist, uint8_t gain)
+{
+    mist->gain = gain;
 }
 
 void MistSmooth_Render(MistSmooth_TypeDef *mist, RgbFramebuffer_TypeDef *framebuffer,
@@ -99,14 +98,14 @@ void MistSmooth_Render(MistSmooth_TypeDef *mist, RgbFramebuffer_TypeDef *framebu
         const RgbColor_TypeDef *to = &mist->profile[(step + 1U) % mist->stepCount];
         uint8_t *error = mist->error[index];
 
-        framebuffer->pixels[index].red = mistSmooth_Dither(
-            mistSmooth_Blend(from->red, to->red, fraction), &error[0],
+        framebuffer->pixels[index].red = MistSmooth_Dither(
+            mistSmooth_Blend(mist, from->red, to->red, fraction), &error[0],
             framebuffer->pixels[index].red);
-        framebuffer->pixels[index].green = mistSmooth_Dither(
-            mistSmooth_Blend(from->green, to->green, fraction), &error[1],
+        framebuffer->pixels[index].green = MistSmooth_Dither(
+            mistSmooth_Blend(mist, from->green, to->green, fraction), &error[1],
             framebuffer->pixels[index].green);
-        framebuffer->pixels[index].blue = mistSmooth_Dither(
-            mistSmooth_Blend(from->blue, to->blue, fraction), &error[2],
+        framebuffer->pixels[index].blue = MistSmooth_Dither(
+            mistSmooth_Blend(mist, from->blue, to->blue, fraction), &error[2],
             framebuffer->pixels[index].blue);
 
         sampleQ8 = (sampleQ8 + periodQ8 - MIST_SMOOTH_FRACTION_ONE) % periodQ8;

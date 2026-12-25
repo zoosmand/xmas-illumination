@@ -104,7 +104,12 @@ static unsigned httpApi_Scenario(char *query, uint32_t nowMs, bool ready)
 {
     enum { STRIP, SHOW, ENTRY, BRIGHTNESS, PIXELS, FIELDS };
     static const char *const keys[FIELDS] = {"strip", "show", "entry", "brightness", "pixels"};
-    static const uint8_t limits[FIELDS] = {0, 8, SCENARIO_IMAGE_MAX_SCENARIOS - 1U,
+#ifdef NATIVE_SHOW
+    enum { SHOW_LIMIT = STRIP_CONTROL_RAINBOW_SHOW };
+#else
+    enum { SHOW_LIMIT = 8 };
+#endif
+    static const uint8_t limits[FIELDS] = {0, SHOW_LIMIT, SCENARIO_IMAGE_MAX_SCENARIOS - 1U,
                                            255, STRIP_TEST_PIXELS};
     uint8_t values[FIELDS] = {[BRIGHTNESS] = 255, [PIXELS] = STRIP_TEST_PIXELS};
     bool seen[FIELDS] = {false};
@@ -129,6 +134,10 @@ static unsigned httpApi_Scenario(char *query, uint32_t nowMs, bool ready)
     }
     if (!seen[STRIP] || !seen[SHOW] || !seen[ENTRY] || !values[PIXELS]
         || (!values[SHOW] && values[ENTRY])) return 400;
+#ifdef NATIVE_SHOW
+    /* Native shows have one entry and always cover the whole strip. */
+    if (values[SHOW] >= STRIP_CONTROL_MIST_SHOW && (values[ENTRY] || seen[PIXELS])) return 400;
+#endif
     if (!ready) return 503;
     return StripControl_Select(values[SHOW], values[ENTRY], values[BRIGHTNESS],
                                values[PIXELS], nowMs) ? 202 : 409;

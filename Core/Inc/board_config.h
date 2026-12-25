@@ -45,8 +45,16 @@
 #define BOARD_WS2812_PIN                    8U
 #ifdef MIST_SRAM
 #define BOARD_WS2812_PIXEL_COUNT            256U
+#elif defined(BOARD_WS2812_PIXELS)
+/* Physical chain length selected by the build (WS2812_PIXELS). */
+#define BOARD_WS2812_PIXEL_COUNT            BOARD_WS2812_PIXELS
 #else
 #define BOARD_WS2812_PIXEL_COUNT            20U
+#endif
+/* Scenario images address exactly 20 pixels, independent of the chain length. */
+#define BOARD_SCENARIO_PIXEL_COUNT          20U
+#if BOARD_WS2812_PIXEL_COUNT < BOARD_SCENARIO_PIXEL_COUNT
+#error "The chain must cover every scenario pixel"
 #endif
 
 /* Default USART1 control transport, 3.3 V logic. */

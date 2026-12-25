@@ -73,7 +73,10 @@ recorded 601 frame submissions in 6,008 ms. The maintainer
 [confirmed normal first-pixel output](https://github.com/zoosmand/xmas-illumination/issues/168#issuecomment-7870086294)
 after the [TIM1 start correction](hardware.md#production-ws2812-transport).
 This reference applies to the dedicated SRAM build
-(`make -f Tests/mist_sram.mk`), not to ordinary `mist.asm` VM playback.
+(`make -f Tests/mist_sram.mk`) and to [native show 9](http-api.md#native-256-pixel-shows)
+of the opt-in evaluation build (not installed firmware), not to ordinary `mist.asm` VM playback. Both
+derive the profile from the verified A4 bytecode. 20-pixel images are never
+reinterpreted as 256-pixel programs.
 
 ## Compile the complete show
 

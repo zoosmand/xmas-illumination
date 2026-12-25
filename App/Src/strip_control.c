@@ -3,6 +3,9 @@
  */
 #include "strip_control.h"
 #include "strip_test.h"
+#ifdef NATIVE_SHOW
+#include "native_show.h"
+#endif
 
 /** @brief Output restrictions, independent of the VM's own brightness.
  * @param brightness Scale in 255ths.
@@ -21,6 +24,11 @@ static bool switching;
 static bool (*queueSelection)(uint8_t, uint8_t, uint32_t);
 
 static bool (*queueUpload)(const ScenarioImage_TypeDef *, uint32_t);
+#ifdef NATIVE_SHOW
+static bool nativeRequested;
+static NativeShowEffect_TypeDef nativeEffect;
+static uint8_t nativeBrightness;
+#endif
 
 void StripControl_Init(bool (*select)(uint8_t, uint8_t, uint32_t),
                        bool (*upload)(const ScenarioImage_TypeDef *, uint32_t))
@@ -30,6 +38,9 @@ void StripControl_Init(bool (*select)(uint8_t, uint8_t, uint32_t),
     active = defaults;
     pending = false;
     switching = false;
+#ifdef NATIVE_SHOW
+    nativeRequested = false;
+#endif
 }
 
 bool StripControl_Upload(const ScenarioImage_TypeDef *image, uint32_t nowMs)
@@ -37,6 +48,9 @@ bool StripControl_Upload(const ScenarioImage_TypeDef *image, uint32_t nowMs)
     if (!queueUpload || pending || StripTest_IsActive() || !queueUpload(image, nowMs)) return false;
     requested = defaults;
     pending = true;
+#ifdef NATIVE_SHOW
+    nativeRequested = false;
+#endif
     return true;
 }
 
@@ -48,10 +62,32 @@ bool StripControl_IsPending(void)
 bool StripControl_Select(uint8_t show, uint8_t entry, uint8_t brightness,
                          uint8_t pixels, uint32_t nowMs)
 {
+#ifdef NATIVE_SHOW
+    if (show == STRIP_CONTROL_MIST_SHOW || show == STRIP_CONTROL_RAINBOW_SHOW) {
+        NativeShowEffect_TypeDef effect = show == STRIP_CONTROL_MIST_SHOW
+                                          ? NATIVE_SHOW_MIST : NATIVE_SHOW_RAINBOW;
+        if (!queueSelection || pending || StripTest_IsActive() || entry != 0U) return false;
+        /* Already overlaying boot: change gain only, or swap effects through
+         * one full black frame, without a library transition. */
+        if (NativeShow_IsPlaying()) return NativeShow_Start(effect, brightness);
+        /* Restart the boot scenario underneath through the normal black handoff,
+         * then overlay the full strip once the library reports STARTED. */
+        if (!queueSelection(0U, 0U, nowMs)) return false;
+        requested = defaults;
+        nativeRequested = true;
+        nativeEffect = effect;
+        nativeBrightness = brightness;
+        pending = true;
+        return true;
+    }
+#endif
     if (!queueSelection || pending || StripTest_IsActive()
         || !queueSelection(show, entry, nowMs)) return false;
     requested = (StripSettings_TypeDef){brightness, pixels};
     pending = true;
+#ifdef NATIVE_SHOW
+    nativeRequested = false;
+#endif
     return true;
 }
 
@@ -63,6 +99,16 @@ static StripSettings_TypeDef stripControl_Target(void)
 
 void StripControl_Process(ShowLibraryState_TypeDef state)
 {
+#ifdef NATIVE_SHOW
+    /* Release the strip before any transition can wait for black, including
+     * serial selections and uploads. A fault must not leave a native show on top. */
+    if (state == SHOW_LIBRARY_SWITCHING || state == SHOW_LIBRARY_FAULT) {
+        NativeShow_Stop();
+    }
+    if (state == SHOW_LIBRARY_STARTED && pending && nativeRequested) {
+        (void)NativeShow_Start(nativeEffect, nativeBrightness);
+    }
+#endif
     /* STARTED stays latched. Commit once; a serial switch has no HTTP settings. */
     if (state == SHOW_LIBRARY_STARTED && (pending || switching)) {
         active = stripControl_Target();
@@ -70,6 +116,9 @@ void StripControl_Process(ShowLibraryState_TypeDef state)
     switching = state == SHOW_LIBRARY_SWITCHING;
     if (!switching && state != SHOW_LIBRARY_SCANNING && state != SHOW_LIBRARY_VERIFYING) {
         pending = false;
+#ifdef NATIVE_SHOW
+        nativeRequested = false;
+#endif
     }
 }
 

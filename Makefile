@@ -50,6 +50,30 @@ else ifneq ($(W5500_PROBE),0)
 $(error W5500_PROBE must be 0 or 1)
 endif
 
+# Physical WS2812 chain length. Scenario images always address 20 pixels;
+# a 256-pixel HTTP build keeps pixels 20-255 black.
+WS2812_PIXELS ?= 20
+ifeq ($(WS2812_PIXELS),256)
+ifneq ($(W5500_HTTP),1)
+$(error WS2812_PIXELS=256 requires W5500_HTTP=1)
+endif
+BUILD_DIR := build/library-http-256
+else ifneq ($(WS2812_PIXELS),20)
+$(error WS2812_PIXELS must be 20 or 256)
+endif
+
+# Native full-strip shows 9 and 10 are not part of the firmware by default.
+# The sources stay host-tested; NATIVE_SHOWS=1 relinks them for evaluation only.
+NATIVE_SHOWS ?= 0
+ifeq ($(NATIVE_SHOWS),1)
+ifneq ($(WS2812_PIXELS),256)
+$(error NATIVE_SHOWS=1 requires WS2812_PIXELS=256)
+endif
+BUILD_DIR := build/library-http-256-native
+else ifneq ($(NATIVE_SHOWS),0)
+$(error NATIVE_SHOWS must be 0 or 1)
+endif
+
 PREFIX ?= arm-none-eabi-
 CC := $(PREFIX)gcc
 AS := $(PREFIX)gcc -x assembler-with-cpp
@@ -62,6 +86,12 @@ KERNEL := Drivers/FreeRTOS-Kernel
 KERNEL_PORT := $(KERNEL)/portable/GCC/ARM_CM3
 CPUFLAGS := -mcpu=cortex-m3 -mthumb -DSTM32F103xE
 PIXEL_FLAGS := -DFRAMEBUFFER_MAX_PIXELS=20U
+ifeq ($(WS2812_PIXELS),256)
+PIXEL_FLAGS := -DFRAMEBUFFER_MAX_PIXELS=256U -DBOARD_WS2812_PIXELS=256U
+ifeq ($(NATIVE_SHOWS),1)
+PIXEL_FLAGS += -DNATIVE_SHOW -I$(BUILD_DIR)
+endif
+endif
 PLAYBACK_SOURCES := Core/Src/scenario_ws2812.c App/Src/framebuffer.c \
                     App/Src/scenario_image.c App/Src/scenario_vm.c \
                     App/Src/scenario_player.c App/Src/scenario_fallback.c
@@ -111,6 +141,10 @@ C_SOURCES += Core/Src/w5500_http.c App/Src/http_api.c App/Src/strip_test.c App/S
 endif
 CFLAGS += -DW5500_DHCP
 C_SOURCES += Core/Src/w5500_dhcp.c App/Src/dhcp_client.c
+endif
+ifeq ($(NATIVE_SHOWS),1)
+C_SOURCES += App/Src/mist_smooth.c App/Src/rainbow_smooth.c App/Src/native_show.c
+$(BUILD_DIR)/Core/Src/scenario_ws2812.o: $(BUILD_DIR)/mist_profile.h
 endif
 endif
 ifeq ($(NOR_PROFILE),show-provision)
@@ -166,6 +200,7 @@ HOST_TESTS := \
 	$(HOST_TEST_DIR)/test_framebuffer \
 	$(HOST_TEST_DIR)/test_heartbeat \
 	$(HOST_TEST_DIR)/test_mist_scenario \
+	$(HOST_TEST_DIR)/test_native_show \
 	$(HOST_TEST_DIR)/test_scenario_slot \
 	$(HOST_TEST_DIR)/test_scenario_image \
 	$(HOST_TEST_DIR)/test_scenario_loader \
@@ -188,6 +223,13 @@ all: $(BUILD_DIR)/$(TARGET).hex check-firmware check-core check-writer check-sho
 $(SHOW_PLAN): tools/show_plan.py tools/scenario_compiler.py $(wildcard scenarios/*.asm)
 	@mkdir -p $(@D)
 	$(PYTHON) tools/show_plan.py $@
+
+ifeq ($(NATIVE_SHOWS),1)
+# Transmitted levels of the verified A4 scenarios/mist.asm, shared with the SRAM test.
+$(BUILD_DIR)/mist_profile.h: scenarios/mist.asm tools/scenario_compiler.py Tests/mist_sram.py
+	@mkdir -p $(@D)
+	$(PYTHON) Tests/mist_sram.py code $(@D)
+endif
 
 # Compile all models; only show-provision links staging.
 check-show: $(SHOW_OBJECTS)
@@ -404,6 +446,19 @@ $(HOST_TEST_DIR)/test_mist_scenario: Tests/test_mist_scenario.c \
 	$(HOST_CC) -I$(HOST_TEST_DIR) $(HOST_TEST_CFLAGS) \
 		Tests/test_mist_scenario.c App/Src/scenario_vm.c \
 		App/Src/scenario_image.c App/Src/framebuffer.c -o $@
+
+$(HOST_TEST_DIR)/mist_profile.h: scenarios/mist.asm tools/scenario_compiler.py Tests/mist_sram.py
+	@mkdir -p $(@D)
+	$(PYTHON) Tests/mist_sram.py code $(@D)
+
+# The 256-pixel native show and its HTTP selection; independent of PIXEL_FLAGS.
+$(HOST_TEST_DIR)/test_native_show: Tests/test_native_show.c App/Src/native_show.c App/Src/mist_smooth.c \
+        App/Src/rainbow_smooth.c \
+        App/Src/strip_control.c App/Src/strip_test.c App/Src/http_api.c App/Src/ntp_client.c \
+        App/Src/framebuffer.c App/Src/scenario_image.c $(HOST_TEST_DIR)/mist_profile.h $(wildcard App/Inc/*.h)
+	@mkdir -p $(@D)
+	$(HOST_CC) -I$(HOST_TEST_DIR) $(HOST_TEST_CFLAGS) -DFRAMEBUFFER_MAX_PIXELS=256U -DNATIVE_SHOW \
+		$(filter %.c,$^) -o $@
 
 $(HOST_TEST_DIR)/test_scenario_slot: Tests/test_scenario_slot.c App/Src/scenario_slot.c \
         App/Src/scenario_image.c App/Inc/scenario_slot.h App/Inc/scenario_image.h

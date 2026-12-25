@@ -125,7 +125,7 @@ static void scheduler_RunApplication(void *context)
 #ifdef W5500_HTTP
     SSD1315_Init(System_GetTick());
 #endif
-    NorLoader_Init(lastMs, BOARD_WS2812_PIXEL_COUNT);
+    NorLoader_Init(lastMs, BOARD_SCENARIO_PIXEL_COUNT);
 #if !defined(NOR_UPDATE_PROFILE) && !defined(NOR_LIBRARY_PROFILE)
     bool loading = true;
 #endif

@@ -5,7 +5,13 @@
 
 ## Last verified hardware, not authorization
 
-The 20-pixel RET6 runs the [HTTP library build](https://github.com/zoosmand/xmas-illumination/issues/176#issuecomment-7906960632).
+The RET6 drives a 256-pixel chain with the
+[256-pixel HTTP build](https://github.com/zoosmand/xmas-illumination/issues/191) without native
+shows: 20-pixel scenarios, boot Slow Smooth Mist A4, pixels 20–255 black.
+Native shows 9/10 ([#190](https://github.com/zoosmand/xmas-illumination/issues/190),
+[#191](https://github.com/zoosmand/xmas-illumination/issues/191)) are host-tested sources only,
+pending the maintainer's architecture changes.
+The 20-pixel [HTTP library build](https://github.com/zoosmand/xmas-illumination/issues/176#issuecomment-7906960632) was the previous image.
 Live GET and HEAD [health checks](http-api.md) passed, including all four
 Postman assertions. Earlier [DHCP acquisition and ping](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888639474)
 and [DHCP cable recovery](https://github.com/zoosmand/xmas-illumination/issues/171#issuecomment-7888794412)
@@ -27,7 +33,8 @@ on both builds. Transmit frame samples do not prove physical output.
 Remaining visual checks, black-frame hold, SPI timing and the 30 µs DMA
 refill deadline lack independent measurements.
 
-The maintainer is handling [Mist motion](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886958705).
+[#190](https://github.com/zoosmand/xmas-illumination/issues/190) addresses the
+[Mist motion finding](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886958705).
 The [256-pixel Smooth Mist reference](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate)
 uses a separate SRAM renderer, not the installed VM.
 

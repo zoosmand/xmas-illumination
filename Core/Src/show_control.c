@@ -18,7 +18,10 @@
 #include "strip_test.h"
 #include "strip_control.h"
 #include "board_config.h"
-_Static_assert(STRIP_TEST_PIXELS == BOARD_WS2812_PIXEL_COUNT, "diagnostic strip length");
+#ifdef NATIVE_SHOW
+#include "native_show.h"
+#endif
+_Static_assert(STRIP_TEST_PIXELS == BOARD_SCENARIO_PIXEL_COUNT, "diagnostic strip length");
 #endif
 #include "xmup_control.h"
 
@@ -33,6 +36,10 @@ static W25Q64Frame_TypeDef frame;
 static bool pending;
 static uint32_t tickMs;
 static uint32_t startedMs;
+#ifdef NATIVE_SHOW
+/* Power-up selects the native show once the boot scenario is stable. */
+static bool bootMist = true;
+#endif
 
 bool ShowControl_IsReady(void)
 {
@@ -134,6 +141,19 @@ bool XmupControl_ServiceBoard(uint32_t nowMs, bool serialReady)
 #endif
         }
     }
+#ifdef NATIVE_SHOW
+    if (bootMist && attached) {
+        const ShowLibraryStatus_TypeDef *library = ShowLibrary_GetStatus();
+        /* Yield to any earlier serial or HTTP choice; otherwise retry until idle. */
+        if (library->active.show != 0U || StripControl_IsPending()
+            || StripControl_Select(STRIP_CONTROL_MIST_SHOW, 0U, 255U,
+                                   STRIP_TEST_PIXELS, nowMs)) {
+            bootMist = false;
+        }
+    }
+    /* After the library above, which may have just requested a stop. */
+    NativeShow_Process(nowMs, StripTest_IsActive());
+#endif
 #ifdef W5500_HTTP
     /* Both playback paths above service DMA. Never rewrite a frame still in use. */
     if (StripTest_IsActive()) {

@@ -12,6 +12,9 @@
 #include "strip_test.h"
 #include "w5500_dhcp.h"
 #include "w5500_probe.h"
+#ifdef NATIVE_SHOW
+#include "native_show.h"
+#endif
 #include <string.h>
 
 #include "ssd1315_fonts.inc"
@@ -35,16 +38,19 @@ static uint32_t retryMs;
 static enum { PANEL_WAIT, PANEL_SETUP, PANEL_SAMPLE, PANEL_NEXT_PAGE, PANEL_POSITION, PANEL_DATA, PANEL_ENABLE } stage;
 
 /**
- * @brief Append an octet as decimal digits without stdio.
- * @param out (char*) At least four writable bytes.
- * @param value (uint8_t) Number to format.
+ * @brief Append a number as decimal digits without stdio.
+ * @param out (char*) At least six writable bytes.
+ * @param value (uint16_t) Number to format, such as a 256-pixel chain length.
  * @retval (char*) Address of the terminating zero.
  */
-static char *ssd1315_Append(char *out, uint8_t value)
+static char *ssd1315_Append(char *out, uint16_t value)
 {
-    if (value >= 100U) *out++ = '0' + value / 100U;
-    if (value >= 10U) *out++ = '0' + value / 10U % 10U;
-    *out++ = '0' + value % 10U;
+    uint16_t divisor = 1U;
+    while (value / divisor >= 10U) divisor *= 10U;
+    do {
+        *out++ = (char)('0' + value / divisor % 10U);
+        divisor /= 10U;
+    } while (divisor);
     *out = '\0';
     return out;
 }
@@ -104,6 +110,14 @@ static void ssd1315_Sample(void)
     uint8_t count = 0U;
     if (show->state == SHOW_LIBRARY_SWITCHING) {
         ssd1315_SetLine(1, "Switching");
+#ifdef NATIVE_SHOW
+    } else if (NativeShow_IsPlaying()) {
+        /* Native show overlaying boot entry zero; one entry. */
+        bool rainbow = NativeShow_IsPlayingEffect(NATIVE_SHOW_RAINBOW);
+        ssd1315_SetLine(1, rainbow ? "Slow Rainbow 256" : "Smooth Mist 256");
+        ssd1315_SetLine(0, rainbow ? "Show 10 (native)" : "Show 9 (native)");
+        return;
+#endif
     } else if (player->usingFallback) {
         ssd1315_SetLine(1, "Fallback");
     } else if (show->active.show) {

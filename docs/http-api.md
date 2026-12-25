@@ -114,7 +114,7 @@ Send plain decimal fields once each in any order, without a body:
 | Field | Meaning |
 | --- | --- |
 | `strip` | Required: `0`, the installed strip. |
-| `show` | Required: library ID 1–8, or 0 to return to boot. |
+| `show` | Required: library ID 1–8, 0 to return to boot, or 9/10 in the opt-in [native-show evaluation build](#native-256-pixel-shows). |
 | `entry` | Required: zero-based scenario 0–15; boot accepts only 0. |
 | `brightness` | Optional output multiplier 0–255 (default 255). Zero blacks out playback without stopping it. |
 | `pixels` | Optional visible prefix 1–20 (default 20); remaining LEDs are black. |
@@ -127,6 +127,54 @@ unchanged. Check XMUP show status for the final result. For boot playback,
 are committed. Resubmit to restart with new settings. Output settings apply
 from the first frame of the new scenario and reset on the next
 successful serial selection or reboot. No bytecode or NOR writes.
+
+### 256-pixel chain
+
+`make NOR_PROFILE=library W5500_HTTP=1 WS2812_PIXELS=256 check-firmware`
+builds `build/library-http-256/` for a 256-pixel chain. Scenarios still address
+20 pixels. At power-up the firmware blanks the whole chain once, and pixels
+20–255 then stay black. Shows 9 and 10 are rejected with 400.
+
+### Native 256-pixel shows
+
+**Not part of the firmware.** Shows 9 and 10 remain as host-tested sources
+pending an architecture decision. For evaluation only,
+`make NOR_PROFILE=library W5500_HTTP=1 WS2812_PIXELS=256 NATIVE_SHOWS=1`
+builds `build/library-http-256-native/`, in which firmware renders two
+shows across the whole strip at about 100 frames/s with sub-pixel motion and
+temporal dithering (each channel changes by at most one level per frame):
+
+| Show | Name | Motion | Peak level |
+| --- | --- | --- | --- |
+| 9 | **Smooth Mist 256**, power-up default of that build | The [Smooth Mist reference](scenarios.md#smooth-mist-reference-for-motion-and-frame-rate), one pixel per 83 ms | 11/14/17 (R/G/B) |
+| 10 | **Slow Rainbow 256** | One colour wheel across 256 pixels; each pixel passes the whole wheel in 60 s | 24 for the leading channel |
+
+The rainbow uses six hue sextants with quadratic ramps, so the half-way hue is
+a quarter of the peak, as in `scenarios/rainbow-flow.asm`. At most two channels
+are lit and their sum stays within 24–48 levels. This bounds the supply current
+on the 256-pixel chain. Use `brightness` to reduce it further.
+
+Neither show is stored in NOR. Each has one entry: send `entry=0` and omit
+`pixels` (otherwise 400). `brightness` scales the targets before dithering.
+
+```sh
+H='X-Strip-Control: 1'; URL="$BASE_URL/api/v1/strip/scenario?strip=0"
+curl -i -X POST -H "$H" "$URL&show=10&entry=0"                 # Slow Rainbow 256
+curl -i -X POST -H "$H" "$URL&show=10&entry=0&brightness=128"  # dimmer, no transition
+curl -i -X POST -H "$H" "$URL&show=9&entry=0"                  # Smooth Mist 256
+curl -i -X POST -H "$H" "$URL&show=8&entry=2"                  # 20-pixel library show
+curl -i -X POST -H "$H" "$URL&show=0&entry=0"                  # 20-pixel boot scenario
+```
+
+Selecting a native show from a library or boot scenario restarts boot entry 0
+through the normal black transition, then covers the strip while the boot
+scenario keeps running unseen. While a native show plays, reselecting it changes
+brightness only, and selecting the other one swaps them through one full black
+frame. Any other HTTP or XMUP selection, Next, upload or library fault first
+sends one full 256-pixel black frame, then the 20-pixel scenario plays with
+pixels 20–255 black. A strip test pauses the native show for its 3 s, using
+only the first 20 pixels. XMUP status reports boot entry 0 while a native show
+plays. The SSD1315 shows **Smooth Mist 256** or **Slow Rainbow 256**.
 
 Bad fields or header return 400. An active strip test returns 409 `test_active`;
 other busy or unavailable selections return 409 `playback_busy`. Unavailable

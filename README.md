@@ -68,7 +68,8 @@ The panel shows link speed and duplex, DHCP address, LED count, playback
 state, source and one-based scenario position. For the 20-pixel
 `scenarios/mist.asm` boot image or RAM upload, the source line reads
 **Slow Smooth Mist**. This label uses the validated packed length and CRC;
-library shows still display their number.
+library shows still display their number. The opt-in native-show evaluation build shows
+**Smooth Mist 256** or **Slow Rainbow 256** while a [native show](docs/http-api.md#native-256-pixel-shows) plays.
 The 5×7 and 10×14 glyphs and controller setup come from
 [stm32-f103-tmpl](https://github.com/zoosmand/stm32-f103-tmpl/tree/f04d5e4e5e057bceac144bc7dcd92cfb7a0c4a3c/Periph).
 

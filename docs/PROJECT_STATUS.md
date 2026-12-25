@@ -1,5 +1,9 @@
 # Project handoff
 
+**Next architecture discussion:** [Scenario Engine 2.0 implementation plan](SCENARIO_ENGINE_V2_PLAN.md).
+Resume at Phase 0 to gather additional requirements and resolve open decisions.
+This draft does not authorize implementation or hardware operations.
+
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).
 

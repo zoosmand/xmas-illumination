@@ -5,8 +5,10 @@
 The maintainer specifies a **5 V, 5 A supply** (25 W nameplate) and WS2812
 LEDs. Exact revision, actual current and safe installation limits are unknown.
 At an illustrative 20 mA per full-scale channel, full white would demand
-15.36 A at 256 pixels or 30.72 A at 512, before idle load. The architectural
-limit is not a safe installation rating or authorization to connect a chain.
+15.36 A at 256 pixels or 30.72 A at 512, before idle load. At 512 pixels,
+subtract 512 × calibrated per-pixel idle current from the chain budget before
+allocating any color current. The architectural limit is not a safe installation
+rating or authorization to connect a chain.
 
 The **unverified proposal** splits the 5,000 mA supply rating into 4,000 mA
 for the entire LED chain and 1,000 mA outside that budget for other loads and
@@ -18,8 +20,9 @@ margin. Software cannot replace electrical protection.
 
 ## Required output path
 
-1. Combine segment and show gains multiplicatively, then cap at the device
-   brightness ceiling. Retain the requested values separately.
+1. Multiply segment × show × transition gain (zero during black hold), then
+   cap at the device brightness ceiling. Retain requested values separately.
+   Transitions must neither bypass the limiter nor reset its recovery history.
 2. Account for the expanded physical frame, not one source tile or palette.
    Reserve calibrated idle current for every physical pixel, even black ones.
    Sum per-channel calibrated full-scale currents weighted by fractional RGB

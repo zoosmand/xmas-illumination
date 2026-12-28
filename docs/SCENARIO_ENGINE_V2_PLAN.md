@@ -68,16 +68,23 @@ in Phase 0. Live feasibility tests require separate authorization.
 - [ ] Require the driver to distinguish successful completion including reset-low
   from idle after an error. Check submission results and retry full-chain blanks
   cooperatively. Inject immediate rejection and a DMA fault after acceptance.
-- [ ] Replace indexing across RGB structure
-  members, audit large framebuffer copies and record baseline memory costs.
+- [ ] Replace indexing across RGB structure members, audit large framebuffer
+  copies and record baseline memory costs.
+- [ ] Audit 8-bit pixel counts in NorLoader_Init, StripControl, ScenarioLoader,
+  ScenarioSlot, ScenarioUpdater, UploadCommand and ScenarioImage. Widen paths
+  carrying physical or v3 counts to 16 bits; keep legacy field widths and
+  validation. Test 256 and 512 through the VM path without truncation to zero.
+  The current 256-pixel MIST_SRAM profile bypasses normal NOR playback.
 - **Gate:** 20-, 256- and 512-pixel builds pass, including transition fault recovery;
   no regression in existing shows, HTTP, DHCP, XMUP or OLED operation.
 
 ### 2. Define image v3 and compiler support — SE-02, SE-03
 
 - [ ] Specify explicit byte order, magic, version, lengths, flags, CRC coverage,
-  metadata, entry directory, bytecode and optional pattern data. Use a count wide
-  enough for 256; audit pixel indices separately from counts and range ends.
+  metadata, entry directory, bytecode and optional pattern data. Use separate
+  16-bit fields for pattern length (1–256), canvas length (1–512), segment
+  offsets and lengths. The last index can be 511 and the exclusive end 512.
+  Check sums in wider arithmetic before comparing against the canvas.
 - [ ] Specify one optional embedded palette, indexed references and cycling.
   Test direct RGB compatibility, invalid indices and truncated palettes.
 - [ ] Encode the approved timing contract in the v3 specification and fixtures.
@@ -89,7 +96,11 @@ in Phase 0. Live feasibility tests require separate authorization.
   legacy readers, malformed input, truncation and bounds tests.
 - **Gate:** compile and validate patterns of 1, 20, 32, 64, 128, 255 and 256
   pixels. Reject pattern lengths 0 and 257, invalid operands, corrupt data
-  and invalid offsets. Reject canvases larger than the configured chain.
+  and invalid offsets. Compiler fixtures accept canvases 511 and 512 and
+  reject 0 and 513. Test a one-pixel segment at offset 511 on canvas 512;
+  reject length two there. The compiler checks architectural limits only.
+  At activation reject a valid canvas larger than the configured chain;
+  test the same 512-pixel canvas on chains of 511 and 512.
 
 ### 3. Design and simulate NOR storage — SE-04, SE-05
 
@@ -129,7 +140,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   256, 257, 511 and 512 pixels; reject 0 and 513.
 - [ ] Keep the instruction budget and add a per-pass pixel-work budget. Make
   long operations such as `FILL` and `SHIFT` resumable without exposing partial
-  frames. Stress repeated 256-pixel operations alongside network services.
+  frames. Budget expansion, palette lookup and limiting per output pixel,
+  not just per source pixel. Stress repeated 256-pixel patterns expanded
+  to 512 outputs alongside network services.
 - [ ] Send a full-chain black frame on reset and length changes. Explicitly
   black unused pixels on subsequent full-chain transmissions.
 - **Gate:** boundary tests, legacy appearance, no out-of-range access, no residual
@@ -174,9 +187,11 @@ in Phase 0. Live feasibility tests require separate authorization.
   Simulate full white, abrupt changes and invalid budgets. Software estimates
   do not replace adequate wiring, supply sizing or electrical protection.
 - [ ] Compare the current one-pixel DMA half (96 B total, 30 µs refill window)
-  with eight pixels per half (768 B total, 240 µs). At 256 pixels × 100 FPS,
-  nominal data refill events drop from 25,600/s to 3,200/s, excluding priming
-  and drain. Test partial final halves, underruns and reset timing. Measure
+  with eight pixels per half (768 B total, 240 µs). Both 256 pixels × 100 FPS
+  and 512 pixels × 50 FPS imply 25,600 vs 3,200 nominal refill events/s,
+  excluding priming and drain. Qualify the 30 µs deadline across the full
+  uninterrupted 15.36 ms data burst at 512 pixels, twice the 256-pixel
+  burst. Test partial final halves, underruns and reset timing. Measure
   worst-case latency with DWT and an approved GPIO probe under Ethernet and
   OLED load before changing the driver or accepting a different deadline.
 - **Gate:** deployable Mist and Rainbow match reference motion and colour tests

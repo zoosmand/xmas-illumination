@@ -16,7 +16,7 @@ authority, freeze binary or wire formats, or establish measured performance.
 | D07 | Integer speed 1–1000%, default 100%. | [Execution](EXECUTION_MODEL.md) |
 | D08 | Scale animation time only; preserve phase. | [Execution](EXECUTION_MODEL.md) |
 | D09 | Explicit playback controls, including pause separate from speed. | [Execution](EXECUTION_MODEL.md) |
-| D10 | Independent refresh, 100 FPS target and 50 FPS fallback target. | [Rendering](RENDERING.md) |
+| D10 | Independent refresh (refined by D23): target 100 FPS where feasible; at 512 pixels target 50 FPS, not 100. | [Rendering](RENDERING.md) |
 | D11 | Selectable interpolation, fractional rendering and optional dithering. | [Rendering](RENDERING.md) |
 | D12 | Separate chain, canvas and pattern lengths; clear unused output. | [Rendering](RENDERING.md) |
 | D13 | Install without interrupting playback unless play is requested. | [Storage](STORAGE.md) |

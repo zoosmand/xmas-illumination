@@ -35,7 +35,9 @@ not a claim that either platform supports local-file networking.
 
 ## Feasibility gate
 
-Resolve CORS and preflight policy together with D20 authentication. The
+Resolve CORS and preflight policy together with D20 authentication. Require
+fresh authorization for each new session without relying on remembered tokens.
+Specify how users supply credentials again when required. The
 [current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`
 to force a cross-origin preflight that the controller rejects. A local file
 can present an opaque origin serialized as `null`. Even reading the catalogue

@@ -54,6 +54,15 @@ handle on return. Preview cannot boot and disappears on restart.
   Choose between an independent RAM copy and pinning the executing bank
   (reject conflicting writes until release). Test two consecutive replacements
   without reloading and verify the original playback remains intact.
+- **Staging arbitration:** define ownership, priority and deterministic busy
+  or retry behavior for show switches (including Next/Previous), RAM preview
+  and uploads. Test navigation during an upload and during preview under the
+  [two-image budget](RESOURCE_BUDGET.md); do not assume a third image buffer.
+- **Navigation:** scan at most one catalogue pass per request. At the proposed
+  maximum, 256 × 8 KiB could require 2 MiB of reads plus CRC and validation.
+  Bound reads, CRC and validation work per cooperative pass while playback
+  continues. Decide whether to cache invalidity by ID and generation, how to
+  invalidate on replacement and how to distinguish transient read failures.
 - **Generation scope:** decide between per-ID and catalogue-wide counters.
   Specify durable counter and tombstone storage, exhaustion behavior and
   recovery after erasure. Test deletion, interrupted reclamation, restart and

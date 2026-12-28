@@ -39,9 +39,14 @@ RGB888 table with 8-bit indices is a proposal, not a frozen image format.
 
 ## Sampling (D10–D11, D23)
 
-Adapt refresh to chain length and measured load, independently of animation
-speed. Target 100 FPS where feasible and qualify 50 FPS separately at 512
-pixels. Neither is guaranteed. See the [wire budget](RESOURCE_BUDGET.md).
+Keep refresh independent of animation speed. Target 100 FPS where feasible
+and qualify 50 FPS separately at 512 pixels. Neither is guaranteed. See the
+[wire budget](RESOURCE_BUDGET.md).
+
+Before freezing instructions, decide how to select nominal refresh. Evaluate
+a fixed cadence per chain configuration with overload handled by missed
+deadlines, rather than retuning from live load. Test simulator parity and
+discrete flash visibility under overload.
 Sample current phase, skip obsolete continuous samples and count missed
 deadlines. Do not accumulate a backlog. Specify minimum presentation and
 overload rules for discrete flashes before freezing the instruction set.

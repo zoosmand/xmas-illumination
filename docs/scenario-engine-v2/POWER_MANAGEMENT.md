@@ -7,8 +7,11 @@ LEDs. Exact revision, actual current and safe installation limits are unknown.
 At an illustrative 20 mA per full-scale channel, 256 white pixels would demand
 15.36 A before idle load. This is not a measured coefficient or a test request.
 
-A 4,000 mA LED budget with 1,000 mA reserved and 20% initial brightness are
-**unverified proposals**, not operating defaults. Establish a safe budget from
+The **unverified proposal** splits the 5,000 mA supply rating into 4,000 mA
+for the entire LED chain and 1,000 mA outside that budget for other loads and
+margin. Idle draw for all 256 pixels comes out of the 4,000 mA even at black;
+measure it before allocating the remainder to color channels. Neither this split
+nor 20% initial brightness is an operating default. Establish a safe budget from
 supply derating, auxiliary loads, wiring, connectors, injection, fusing and
 margin. Software cannot replace electrical protection.
 

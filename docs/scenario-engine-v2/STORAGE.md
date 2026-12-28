@@ -42,6 +42,19 @@ Support upload, play, live adjustment, discard, return to the previous show
 and authorized promotion to a permanent installation. Revalidate the previous
 handle on return. Preview cannot boot and disappears on restart.
 
+## Phase 0 storage gates
+
+- **Active image ownership:** if playback streams bank A and a replacement
+  commits bank B, another replacement could erase A while it is still in use.
+  Choose between an independent RAM copy and pinning the executing bank
+  (reject conflicting writes until release). Test two consecutive replacements
+  without reloading and verify the original playback remains intact.
+- **Generation scope:** decide between per-ID and catalogue-wide counters.
+  Specify durable counter and tombstone storage, exhaustion behavior and
+  recovery after erasure. Test deletion, interrupted reclamation, restart and
+  ID reuse. Prove that reconstruction cannot revive a stale handle before
+  relying on bank records alone.
+
 ## Startup and settings (D14, D16)
 
 Clear the chain, recover storage and settings, then validate the selected

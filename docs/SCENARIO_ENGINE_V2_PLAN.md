@@ -16,7 +16,7 @@ NOR operations, protection changes or migration.
 
 ## Starting point
 
-The planning baseline is `dev` at `64b249d` plus the separate `issue-191`
+The historical planning baseline was `dev` at `64b249d` plus the separate `issue-191`
 prototype at `07a78ad`. Check the current branches, issues and PRs before work.
 Read [project status](PROJECT_STATUS.md), [concept](CONCEPT.md),
 [development rules](DEVELOPMENT_RULES.md) and [naming](NAMING_CONVENTIONS.md).
@@ -44,9 +44,12 @@ the relevant issue and link it here as phases finish.
 
 - [x] Gather requirements, define terminology and review D01–D22, including
   writer isolation, virtual deadlines, wider IDs and persistent generations.
-- [ ] Resolve outstanding feature scope and legacy client behavior. Specify
-  generation exhaustion, authentication on both transports, mobile feasibility
-  tests and safe installation defaults. Review execution and memory budgets.
+- [ ] Accept, defer or reject each [open proposal](scenario-engine-v2/REQUIREMENTS.md#scope-still-to-settle).
+  Define legacy client behavior and safe installation defaults.
+- [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
+  before choosing buffers or freezing recovery rules. Review execution and memory budgets.
+- [ ] Specify authentication on both transports. Review browser CORS and
+  preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
 - [ ] Review image v3, manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
@@ -110,7 +113,7 @@ in Phase 0. Live feasibility tests require separate authorization.
   active. Keep SPI1 polled; future SPI DMA must account for DMA1 channel 2
   serving TIM1. Test stale handles across deletion and reinstallation.
 - [ ] Distinguish an operation ID and reserved show number from durable success.
-  Return the assigned show number in the verified completion result.
+  Return the assigned show number and generation in the verified completion result.
 - **Gate:** simulated restart preserves completed shows. No accidental overwrite,
   partial visibility, conflicting writers or blocking waits during playback.
 
@@ -174,7 +177,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   delete, play, stop and settings. Define response/error fields and update Python
   tools. Confirm whether the requested serial connection is existing USART/XMUP
   or requires an RS-232 transceiver; do not assume electrical compatibility.
-- **Gate:** install and recover by number after restart, change settings without
+- [ ] Carry the 16-bit show ID and 32-bit generation in versioned XMUP fields
+  for installation results and handle-based operations. Preserve legacy wire formats.
+- **Gate:** install and recover by ID and generation after restart, change settings without
   re-upload, and preserve committed shows across malformed/interrupted transfers.
 
 ### 9. Integrate HTTP management — SE-12
@@ -184,6 +189,9 @@ in Phase 0. Live feasibility tests require separate authorization.
 - [ ] Candidate API: `GET/POST /api/v1/shows`, `GET/PUT/DELETE /api/v1/shows/{id}`,
   `POST /api/v1/shows/{id}/play`, `GET /api/v1/operations/{id}`,
   `GET /api/v1/strip/0/status`, `PATCH /api/v1/strip/0/settings`.
+  Routes are not frozen. Play, replace and delete require the expected
+  generation in addition to the path ID. Reject stale or missing generations;
+  decide how to carry this precondition before freezing the contract.
   Decide how existing RAM uploads and selection endpoints remain compatible.
 - [ ] LAN access alone is not write authorization. Evaluate serial provisioning
   of a revocable write credential, protected storage and transport (a bearer
@@ -234,7 +242,9 @@ each phase. Revisit estimates before reserving buffers or storage regions.
 ## End-to-end completion test
 
 Compile a new pattern for a chosen length, upload it over either transport,
-receive its show number and verify durable storage. Select by number, check OLED
-metadata, change speed and brightness live, then switch to a different pixel
-length. Restart, confirm the catalogue and saved defaults, and install another
-show without rebuilding firmware. Repeat through the other transport.
+receive its show number and generation and verify durable storage. Select with
+both fields, check OLED metadata, change speed and brightness live, then switch
+to a different pixel length. Restart, confirm the catalogue and saved defaults,
+and install another show without rebuilding firmware. Replace an inactive show
+and verify the old handle cannot play, replace or delete the new generation.
+Repeat through the other transport.

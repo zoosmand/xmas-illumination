@@ -6,9 +6,11 @@
   targets: at most 128 KiB Flash and 48 KiB SRAM including reservations. Justify
   each allocation. Review warnings, clean builds, `make check-firmware`, host
   tests, `git diff --check` and resource changes before review.
-- Approved sizing target, not a physical map: 256 shows × 2 banks × 12 KiB = 6 MiB of 8 MiB,
-  leaving 2 MiB **before** accounting for legacy regions and configuration.
-  The 8 KiB image ceiling needs SRAM and storage-map validation. No addresses set.
+- Candidate layout for the 6 MiB planning target: 256 shows × 2 banks × 12 KiB.
+  Each candidate bank uses three 4 KiB sectors to fit the 8 KiB image plus
+  metadata and commit records. This leaves 2 MiB of 8 MiB **before** accounting
+  for legacy regions and configuration. Validate against SRAM and the actual
+  NOR map before choosing bank sizes or addresses.
 - 256 RGB pixels cost 768 B of payload per buffer. A second buffer and one byte
   of dither state per channel each cost another 768 B. Compare streaming or buffer
   reuse before reserving separate 8 KiB active and staging caches.

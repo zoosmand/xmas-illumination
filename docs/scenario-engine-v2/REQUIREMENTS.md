@@ -37,19 +37,19 @@ are not release commitments.
 | R30 | Adjust scenario-specific parameters live; define typed ranges before freezing the format. |
 | R32 | Generate motion procedurally from shared primitives. |
 | R33 | Support deterministic seeded effects. |
-| R34 | Pause, resume, stop, restart and navigate shows. |
+| R34a | Pause, resume, stop, restart and navigate shows. |
 | R35 | Contain execution faults without losing management access. |
 | R37 | Manage playback from one local HTML file on Android and iOS. |
 | R38 | Discover compatible controllers on demand; support manual connection. |
-| R39 | Identify devices by configurable name; stable identifier design remains open. |
+| R39a | Identify devices by configurable name. |
 | R42 | List installed scenarios through a read-only HTTP operation and the mobile UI. |
 
 ## Scope still to settle
 
 - R27 overlapping layers and blending; R28 transitions between shows beyond
   basic fades; R29 playlist execution, ordering and repeat rules.
-- R31 general palette authoring beyond the rendering primitives; R34 seeking;
+- R31 general palette authoring beyond the rendering primitives; R34b seeking;
   R36 a desktop simulator beyond host tests.
-- R39 stable identifier; R40 capability/version reporting; R41 remembering
+- R39b stable identifier; R40 capability/version reporting; R41 remembering
   devices where browser storage works. Do not equate remembered access with
   permission to operate or write.

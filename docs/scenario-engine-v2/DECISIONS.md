@@ -30,7 +30,7 @@ authority, freeze binary or wire formats, or establish measured performance.
 | D21 | Deadline-based v3 execution and logical commits. | [Execution](EXECUTION_MODEL.md) |
 | D22 | Mandatory calibrated current limiting and safe failure. | [Power](POWER_MANAGEMENT.md) |
 
-Before closing Phase 0, review the open scope above, the compatibility and
-authorization questions in Storage, discrete presentation rules in Rendering,
+Before closing Phase 0, review the [open scope](REQUIREMENTS.md#scope-still-to-settle),
+compatibility and authorization in Storage, discrete presentation in Rendering,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

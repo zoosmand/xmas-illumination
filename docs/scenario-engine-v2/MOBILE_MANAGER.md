@@ -28,6 +28,16 @@ not a claim that either platform supports local-file networking.
 
 ## Feasibility gate
 
+Resolve CORS and preflight policy together with D20 authentication. The
+[current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`
+to force a cross-origin preflight that the controller rejects. A local file
+can present an opaque origin serialized as `null`. Even reading the catalogue
+needs a permitted cross-origin response; guarded requests or an Authorization
+header also require a successful OPTIONS preflight. Allowing `null` does not
+identify this manager: unrelated files and sandboxed pages can share it.
+
+Check Chrome's Local Network Access permission behavior for `file://` on
+Android and the corresponding access restrictions in iOS Safari.
 Record phone, OS, file-opening path and browser versions separately. Verify
 actual JavaScript execution rather than a document preview, local network
 permissions, cross-origin restrictions, manual connection, discovery, listing,

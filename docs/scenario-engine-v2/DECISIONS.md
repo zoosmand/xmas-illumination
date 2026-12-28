@@ -25,12 +25,26 @@ authority, freeze binary or wire formats, or establish measured performance.
 | D16 | Explicit saves in a redundant journal. | [Storage](STORAGE.md) |
 | D17 | Preserve legacy content and timing; separate identity namespace. | [Storage](STORAGE.md) |
 | D18 | Placement, direction, repetition, mirroring, scaling and segmentation. | [Rendering](RENDERING.md) |
-| D19 | Requirements gathering complete; outstanding proposals remain distinct. | [Scope](REQUIREMENTS.md) |
+| D19 | Requirements gathering complete; see the scope review below. | [Scope](REQUIREMENTS.md) |
 | D20 | Isolated writers, build profiles and permission groups. | [Storage](STORAGE.md) |
 | D21 | Deadline-based v3 execution and logical commits. | [Execution](EXECUTION_MODEL.md) |
 | D22 | Mandatory calibrated current limiting and safe failure. | [Power](POWER_MANAGEMENT.md) |
 
-Before closing Phase 0, review the [open scope](REQUIREMENTS.md#scope-still-to-settle),
+## Scope review
+
+These decisions refine D01–D22. See the [nine outcomes](REQUIREMENTS.md#reviewed-scope).
+
+| ID | Decision | Detail |
+|---|---|---|
+| D23 | RET6: expand 1–256 source pixels at runtime onto a 1–512 pixel chain. Adapt refresh without changing v3 animation time. | [Rendering](RENDERING.md) |
+| D24 | R27, R28: one active scenario, disjoint segments and validated immediate or fade-through-black switches. | [Execution](EXECUTION_MODEL.md) |
+| D25 | R29, R34b: manual navigation, no playlist or seeking. | [Alternatives](FUTURE_FEATURES.md) |
+| D26 | R31: one optional embedded palette with indexing and cycling. | [Rendering](RENDERING.md) |
+| D27 | R36: basic visual simulator using the same portable C engine. | [Architecture](ARCHITECTURE.md) |
+| D28 | R39b, R40: UID-derived device identity and shared standard capability report. | [Architecture](ARCHITECTURE.md) |
+| D29 | R41: manual entry and on-demand discovery without persistent device memory. | [Mobile](MOBILE_MANAGER.md) |
+
+Before closing Phase 0, review
 compatibility and authorization in Storage, discrete presentation in Rendering,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

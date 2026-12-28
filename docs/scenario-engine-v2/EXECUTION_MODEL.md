@@ -13,7 +13,23 @@ Pause freezes animation time and holds the scene; brightness changes remain
 visible. Resume from that phase without counting paused time. Speed may change
 while paused. Stop resets position and clears the chain. Play, restart and
 new selection start at the beginning. Next and previous wrap and skip unavailable
-entries; bound the search even when none are playable.
+entries; bound the search even when none are playable. No automatic playlist
+advance, checkpoints or seeking (D25).
+
+## Switching shows (D24)
+
+While the current scenario runs, stage and validate the candidate, including
+integrity, operands, resource bounds and placement. On load or validation
+failure, report the error without fading or changing playback. Staging does
+not execute a second scenario.
+
+Configure fade-out, black hold and fade-in independently. All zero means an
+immediate switch at a safe frame boundary. Otherwise fade the outgoing show
+to black, hold black as requested and fade in the new show. Skip zero-duration
+stages. Transfer ownership only at a safe boundary; never mix shows, modify
+DMA-owned data or submit partial frames. Apply current limits throughout.
+The suggested 1,000/0/1,000 ms defaults are not approved. Set the transition
+clock, pause behavior and minimum black presentation before contract freeze.
 
 ## v3 timeline (D21)
 
@@ -25,7 +41,7 @@ AT sets a nondecreasing deadline relative to the timeline origin; specify its
 scope inside loops before freezing bytecode. Preserve legacy post-frame waits.
 
 For example, successive WAIT 100 instructions target 100, 200 and 300 virtual
-ms on both 20 and 256 LEDs. At 200% they target 50, 100 and 150 real ms.
+ms on 20, 256 and 512 LEDs. At 200% they target 50, 100 and 150 real ms.
 Test drift, late service, speed changes, pause, rollover and overloaded playback.
 
 - Immediate instructions change pending state. SHOW commits logically and

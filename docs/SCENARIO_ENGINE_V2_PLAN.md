@@ -1,13 +1,14 @@
 # Scenario Engine 2.0 — implementation plan
 
-**Phase 0: architecture reviewed; contracts and qualification still open.**
+**Phase 0: architecture and scope reviewed; contracts and qualification still open.**
 [Issue #194](https://github.com/zoosmand/xmas-illumination/issues/194) records the
 documentation milestone. No firmware phase has started. Design approval does
 not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D22](scenario-engine-v2/DECISIONS.md)
+- [Decision register D01–D29](scenario-engine-v2/DECISIONS.md)
+- [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
 - [Storage and permissions](scenario-engine-v2/STORAGE.md)
@@ -44,8 +45,9 @@ the relevant issue and link it here as phases finish.
 
 - [x] Gather requirements, define terminology and review D01–D22, including
   writer isolation, virtual deadlines, wider IDs and persistent generations.
-- [ ] Accept, defer or reject each [open proposal](scenario-engine-v2/REQUIREMENTS.md#scope-still-to-settle).
-  Define legacy client behavior and safe installation defaults.
+- [x] Resolve all nine [scope proposals](scenario-engine-v2/REQUIREMENTS.md#reviewed-scope)
+  in [#196](https://github.com/zoosmand/xmas-illumination/issues/196).
+- [ ] Define legacy client behavior and safe installation defaults.
 - [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
   before choosing buffers or freezing recovery rules. Review execution and memory budgets.
 - [ ] Specify authentication on both transports. Review browser CORS and
@@ -68,7 +70,7 @@ in Phase 0. Live feasibility tests require separate authorization.
   cooperatively. Inject immediate rejection and a DMA fault after acceptance.
 - [ ] Replace indexing across RGB structure
   members, audit large framebuffer copies and record baseline memory costs.
-- **Gate:** 20- and 256-pixel builds pass, including transition fault recovery;
+- **Gate:** 20-, 256- and 512-pixel builds pass, including transition fault recovery;
   no regression in existing shows, HTTP, DHCP, XMUP or OLED operation.
 
 ### 2. Define image v3 and compiler support — SE-02, SE-03
@@ -76,16 +78,18 @@ in Phase 0. Live feasibility tests require separate authorization.
 - [ ] Specify explicit byte order, magic, version, lengths, flags, CRC coverage,
   metadata, entry directory, bytecode and optional pattern data. Use a count wide
   enough for 256; audit pixel indices separately from counts and range ends.
+- [ ] Specify one optional embedded palette, indexed references and cycling.
+  Test direct RGB compatibility, invalid indices and truncated palettes.
 - [ ] Encode the approved timing contract in the v3 specification and fixtures.
   For v3, `WAIT` advances the previous virtual deadline; wire time and reset
   do not accumulate. Legacy v1 starts a following `WAIT` after frame completion:
   Mist’s 72 ms wait is not a chain-independent 72 ms step. Test identical v3
-  deadlines on 20- and 256-pixel chains and unchanged legacy behavior.
+  deadlines on 20-, 256- and 512-pixel chains and unchanged legacy behavior.
 - [ ] Extend compiler and inspection tools. Add deterministic golden fixtures,
   legacy readers, malformed input, truncation and bounds tests.
-- **Gate:** compile and validate 1, 20, 32, 64, 128, 255 and 256 pixels. Reject
-  0, 257, invalid operands, corrupt data and invalid offsets. Separately reject
-  a valid image at selection if it needs more pixels than the physical chain.
+- **Gate:** compile and validate patterns of 1, 20, 32, 64, 128, 255 and 256
+  pixels. Reject pattern lengths 0 and 257, invalid operands, corrupt data
+  and invalid offsets. Reject canvases larger than the configured chain.
 
 ### 3. Design and simulate NOR storage — SE-04, SE-05
 
@@ -117,10 +121,12 @@ in Phase 0. Live feasibility tests require separate authorization.
 - **Gate:** simulated restart preserves completed shows. No accidental overwrite,
   partial visibility, conflicting writers or blocking waits during playback.
 
-### 5. Extend the VM to 256 pixels — SE-07
+### 5. Map 256-pixel patterns to chains up to 512 pixels — SE-07
 
 - [ ] Audit operand widths, logical lengths, fallback and framebuffer ownership.
-  Validate `1 <= scenario pixels <= physical pixels <= 256` for playback.
+  Use 16-bit counts and indices. Validate patterns separately from
+  `1 <= canvas pixels <= physical pixels <= 512`. Test chains of 1, 20, 255,
+  256, 257, 511 and 512 pixels; reject 0 and 513.
 - [ ] Keep the instruction budget and add a per-pass pixel-work budget. Make
   long operations such as `FILL` and `SHIFT` resumable without exposing partial
   frames. Stress repeated 256-pixel operations alongside network services.
@@ -134,6 +140,8 @@ in Phase 0. Live feasibility tests require separate authorization.
 - [ ] Advance a virtual animation clock by elapsed real time × speed / 100.
   Keep fractional remainders. Apply speed changes at the current animation phase.
   For a nominal step T, adjusted duration is T × 100 / speed for positive speed.
+- [ ] Test validated immediate and fade-through-black switches, zero-duration
+  stages and rejected candidates that leave current playback uninterrupted.
 - [ ] Schedule physical refresh separately. Define late-frame policy, speed limits,
   pause/resume, tick wrap, bounded catch-up and counters for missed deadlines.
   Never scale watchdog, DMA, network or storage timeouts with animation speed.
@@ -150,6 +158,9 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 - [ ] Evaluate fill, set-pixel, shift, scroll, gradient, fade, pattern, repeat,
   interpolation and colour-wheel primitives. Avoid redundant opcodes.
+- [ ] Expand patterns across non-overlapping segments. Test clipped repeats,
+  palette cycling and black tails. Build the [desktop simulator](scenario-engine-v2/ARCHITECTURE.md#desktop-simulator-d27)
+  and compare stepped and real-time frames at matching virtual times.
 - [ ] Test one periodic palette plus fixed-point scroll primitive with fractional
   phase and optional interpolation. Mist: 44 entries, 44-pixel period, 83 ms/pixel.
   Rainbow: generated six-segment wheel, 256 pixels per 60 s. Preserve fractional
@@ -173,6 +184,8 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 ### 8. Integrate serial management — SE-11
 
+- [ ] Expose stable controller identity and standard read-only capabilities
+  from one provider. Check persistence across renames and address changes.
 - [ ] Extend XMUP for list, info, create, replace, data, finish, status, abort,
   delete, play, stop and settings. Define response/error fields and update Python
   tools. Confirm whether the requested serial connection is existing USART/XMUP
@@ -201,7 +214,8 @@ in Phase 0. Live feasibility tests require separate authorization.
   return an operation ID for progress. Test retries, conflicts and expiry.
 - [ ] Update documentation, Postman collections and automated tests.
 - [ ] Verify the [standalone manager](scenario-engine-v2/MOBILE_MANAGER.md)
-  on Android and iOS, including discovery, manual connection and catalogue refresh.
+  on Android and iOS without persistent browser storage. Test discovery, manual
+  connection, catalogue refresh and identity/capability parity with XMUP.
 - **Gate:** equivalent HTTP and serial results, no unauthorized writes, safe
   conflict handling and responsive health/network services during uploads.
 
@@ -222,8 +236,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   Rainbow Flow, Snowfall and existing library entries. Verify boot/fallback.
 - [ ] SE-16: test both transports, numbering, replacement, deletion, reboot,
   invalid records, full catalogue, unavailable NOR and interrupted transactions.
-- [ ] SE-17: measure actual FPS, jitter, dropped frames, timing accuracy, CPU,
-  stack margins, watchdog, USART occupancy and the 30 µs DMA refill deadline
+- [ ] SE-17: qualify adaptive refresh (100 FPS target on shorter chains, 50 FPS
+  target at 512 pixels). Measure actual FPS, jitter, dropped frames, timing accuracy,
+  CPU, stack margins, watchdog, USART occupancy and the 30 µs DMA refill deadline
   under concurrent DHCP renewal, HTTP uploads and OLED refresh. Qualify supply
   current, voltage drop, signal integrity, PWM and reset-low timing separately.
 - [ ] SE-18: document operating limits, compatibility, recovery and test evidence.

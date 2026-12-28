@@ -1,10 +1,13 @@
 # Project handoff
 
 **[Scenario Engine 2.0](SCENARIO_ENGINE_V2_PLAN.md) — Phase 0.**
-[Decisions D01–D22](scenario-engine-v2/DECISIONS.md) reviewed in
-[#194](https://github.com/zoosmand/xmas-illumination/issues/194). Next: resolve
-remaining scope, compatibility, authorization and feasibility gates before
-contract freeze. No implementation or hardware operations authorized.
+[Architecture review #194](https://github.com/zoosmand/xmas-illumination/issues/194)
+and [scope review #196](https://github.com/zoosmand/xmas-illumination/issues/196):
+[decisions D01–D29](scenario-engine-v2/DECISIONS.md). RET6 design limits:
+256 pixels per pattern, 512 per chain. Next: resolve legacy compatibility,
+safe defaults, storage ownership and generation scope. Authorization, resource
+and feasibility gates remain open. No implementation or hardware operations
+authorized.
 
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).

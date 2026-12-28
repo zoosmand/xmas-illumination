@@ -11,7 +11,7 @@ install, replacement and deletion advance the generation. Retain tombstones
 across restart and never silently wrap into a valid stale reference. Specify
 exhaustion handling and test 0, 255, 256, overflow and interrupted cursor updates.
 
-List without a handle; inspect by ID. Play, replace, delete, boot and playlist
+List without a handle; inspect by ID. Play, replace, delete and boot
 references require both fields. Reject stale handles and refresh the client
 catalogue. A stored boot handle must not silently follow a replacement.
 
@@ -37,6 +37,11 @@ storage success from activation failure. Keep the active executable unchanged
 during replacement until explicit reload. Reject deletion of a playing show.
 Define stop and reload behavior for a superseded active handle before release.
 
+For [show switches](EXECUTION_MODEL.md#switching-shows-d24), read NOR data
+into bounded RAM staging and validate before disturbing playback. Preserve
+the active data on rejection, including when staging space is unavailable.
+This does not settle full-image caching versus pinned streaming.
+
 RAM preview uses the same validation, no catalogue ID and no NOR writes.
 Support upload, play, live adjustment, discard, return to the previous show
 and authorized promotion to a permanent installation. Revalidate the previous
@@ -60,7 +65,7 @@ handle on return. Preview cannot boot and disappears on restart.
 Clear the chain, recover storage and settings, then validate the selected
 image and hardware compatibility. ID 0 resolves to boot selection, never a
 physical slot. Support off, fixed show (normal configured mode) and last
-explicitly saved configuration. Playlist startup depends on playlist support.
+explicitly saved configuration. No playlist startup.
 Missing, stale, corrupt or incompatible selections must not start arbitrary
 alternatives. Remain dark and manageable; report the fault. Only recover an
 older bank if it satisfies the requested identity and validation rules.

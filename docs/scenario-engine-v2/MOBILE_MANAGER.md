@@ -1,0 +1,48 @@
+# Standalone mobile manager
+
+[Requirements](REQUIREMENTS.md) · [Access model](STORAGE.md)
+
+R37 requires one local HTML file with embedded CSS and JavaScript. Target
+Android Chrome and iOS Safari, touch first in both orientations. No app,
+hosted page, controller assets, CDN, backend or internet dependency.
+Use the device HTTP interface directly. This is a feasibility requirement,
+not a claim that either platform supports local-file networking.
+
+## Connection and catalogue
+
+- R38: Find Me runs only on demand within a user-selected authorized local
+  network. Configure the HTTP port (default 80) and identification endpoint.
+  Verify compatible responses, not just open ports. Bound concurrency and
+  time, show progress, allow cancellation and list multiple matches. Always
+  support manual address entry. Discovery grants no management rights.
+- R42: retrieve the read-only installed-scenario list on connection, on
+  request and after successful install, replacement or deletion. Highlight
+  active playback, distinguish legacy read-only entries and show names,
+  numbers and pixel counts without hardcoding. Select by current handle;
+  refresh on stale references. Bound response memory and test the full
+  catalogue. The [roadmap](../SCENARIO_ENGINE_V2_PLAN.md) lists candidate
+  routes; pagination, schema and legacy references are not frozen.
+- Expose playback, speed, brightness, effect parameters, placement preview,
+  diagnostics, RAM preview and authorized management. Distinguish unsaved
+  adjustments from explicit saves. Never treat discovery as authentication.
+
+## Feasibility gate
+
+Resolve CORS and preflight policy together with D20 authentication. The
+[current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`
+to force a cross-origin preflight that the controller rejects. A local file
+can present an opaque origin serialized as `null`. Even reading the catalogue
+needs a permitted cross-origin response; guarded requests or an Authorization
+header also require a successful OPTIONS preflight. Allowing `null` does not
+identify this manager: unrelated files and sandboxed pages can share it.
+
+Check Chrome's Local Network Access permission behavior for `file://` on
+Android and the corresponding access restrictions in iOS Safari.
+Record phone, OS, file-opening path and browser versions separately. Verify
+actual JavaScript execution rather than a document preview, local network
+permissions, cross-origin restrictions, manual connection, discovery, listing,
+controls, file selection and upload. Evaluate optional local persistence.
+Manual entry does not bypass browser restrictions. Do not weaken write
+authorization or trust arbitrary local-file origins. If blocked, bring
+alternatives to the maintainer instead of silently requiring a hosted page.
+No device access or testing is authorized by this plan.

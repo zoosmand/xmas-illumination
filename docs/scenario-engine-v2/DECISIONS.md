@@ -53,11 +53,22 @@ These decisions refine D01–D22. See the [nine outcomes](REQUIREMENTS.md#review
 | D30 | Preserve read-only v1/v2 content and timing separately from the catalogue. Disable old controls by default; any opt-in adapter requires security review. | [Compatibility](COMPATIBILITY.md#d30-legacy-compatibility) |
 | D31 | Default to off. Require confirmed installation and validated safety settings before color output. Never infer a boot selection. | [Commissioning](COMPATIBILITY.md#d31-safe-installation-defaults) |
 
+## Image ownership and durable handles
+
+[Review #199](https://github.com/zoosmand/xmas-illumination/issues/199) refines
+D02, D04, D05, D13 and D15.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D32 | Keep an immutable active image in SRAM independent of NOR, even across consecutive replacements. | [Playback](OWNERSHIP.md#keep-playback-independent-of-storage) |
+| D33 | Share one exclusive staging buffer across transports, preview and navigation. Reject conflicts as busy. | [Arbitration](OWNERSHIP.md#one-staging-owner) |
+| D34 | Persist per-ID 32-bit generations and tombstones. Never wrap or silently reset counters. | [Identity](OWNERSHIP.md#per-id-generations) |
+| D35 | Publish identity changes through a separate authoritative journal with redundant checkpoints and power-loss-safe compaction. | [Recovery](OWNERSHIP.md#identity-journal) |
+
 ## Management access
 
 [Review #200](https://github.com/zoosmand/xmas-illumination/issues/200) refines
-D20 for HTTP and XMUP. Earlier reviews cover [D30–D31](https://github.com/zoosmand/xmas-illumination/issues/198)
-and [D32–D35](https://github.com/zoosmand/xmas-illumination/issues/199).
+D20 for HTTP and XMUP.
 
 | ID | Decision | Detail |
 |---|---|---|

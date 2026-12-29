@@ -28,19 +28,19 @@ optional image details, not required in every list response.
 Both transports use one installation owner. Validate format, integrity,
 operands and execution bounds. A reservation is not success. Write only the
 inactive bank, read back and validate, then commit before reporting durable
-ID and generation. On restart select the newest valid committed state;
+ID and generation. On restart recover the authoritative journal state;
 a committed deletion outranks older images. Preserve the last valid state on
 failure. Test power cuts at every boundary in simulation before hardware use.
 
 Install without playing by default. Explicit install-and-play must distinguish
 storage success from activation failure. Keep the active executable unchanged
 during replacement until explicit reload. Reject deletion of a playing show.
-Define stop and reload behavior for a superseded active handle before release.
+[D32](OWNERSHIP.md#keep-playback-independent-of-storage) defines stop and reload for superseded playback.
 
 For [show switches](EXECUTION_MODEL.md#switching-shows-d24), read NOR data
 into bounded RAM staging and validate before disturbing playback. Preserve
 the active data on rejection, including when staging space is unavailable.
-This does not settle full-image caching versus pinned streaming.
+Use the [exclusive spare buffer](OWNERSHIP.md#one-staging-owner), not a third image.
 
 RAM preview uses the same validation, no catalogue ID and no NOR writes.
 Support upload, play, live adjustment, discard, return to the previous show
@@ -49,25 +49,17 @@ handle on return. Preview cannot boot and disappears on restart.
 
 ## Phase 0 storage gates
 
-- **Active image ownership:** if playback streams bank A and a replacement
-  commits bank B, another replacement could erase A while it is still in use.
-  Choose between an independent RAM copy and pinning the executing bank
-  (reject conflicting writes until release). Test two consecutive replacements
-  without reloading and verify the original playback remains intact.
-- **Staging arbitration:** define ownership, priority and deterministic busy
-  or retry behavior for show switches (including Next/Previous), RAM preview
-  and uploads. Test navigation during an upload and during preview under the
-  [two-image budget](RESOURCE_BUDGET.md); do not assume a third image buffer.
-- **Navigation:** scan at most one catalogue pass per request. At the proposed
-  maximum, 256 × 8 KiB could require 2 MiB of reads plus CRC and validation.
-  Bound reads, CRC and validation work per cooperative pass while playback
-  continues. Decide whether to cache invalidity by ID and generation, how to
-  invalidate on replacement and how to distinguish transient read failures.
-- **Generation scope:** decide between per-ID and catalogue-wide counters.
-  Specify durable counter and tombstone storage, exhaustion behavior and
-  recovery after erasure. Test deletion, interrupted reclamation, restart and
-  ID reuse. Prove that reconstruction cannot revive a stale handle before
-  relying on bank records alone.
+[D32–D35](OWNERSHIP.md) settle image ownership, staging, generation scope and
+journal authority. Bank headers alone cannot establish the latest identity.
+Never substitute an older generation for a missing or damaged current one.
+
+Before freezing the implementation:
+
+- Measure SRAM and navigation latency, including a full 256-ID scan.
+- Exercise competing requests, preview return and consecutive replacements.
+- Verify journal sizing, wear and erase isolation. Simulate interrupted
+  publication and compaction separately from loss of committed history.
+  See the [acceptance cases](OWNERSHIP.md#cost-and-acceptance-gates).
 
 ## Startup and settings (D14, D16)
 

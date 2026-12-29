@@ -29,8 +29,9 @@ and [Rainbow](https://github.com/zoosmand/xmas-illumination/issues/191#issuecomm
 samples each recorded 301 frames in 3,013 ms (~10 ms/frame). These are
 256-pixel prototype baselines, not timing guarantees under concurrent load.
 
-Two maximum-sized images consume 16 KiB (25% of SRAM). Compare sharing
-preview and upload staging under exclusive ownership against streaming.
+Two maximum-sized images consume 16 KiB (25% of SRAM). See the
+[ownership cost model](OWNERSHIP.md#cost-and-acceptance-gates) for shared
+staging, identity records and remaining headroom.
 Preserve the active image during replacement and bound simultaneous work.
 Measure worst-case stacks, network buffers, VM and effect state, DMA refill,
 watchdog progress and latency before accepting eight effects or segments.

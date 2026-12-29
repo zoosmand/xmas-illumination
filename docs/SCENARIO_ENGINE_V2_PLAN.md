@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D31](scenario-engine-v2/DECISIONS.md)
+- [Decision register D01–D39](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -49,8 +49,8 @@ the relevant issue and link it here as phases finish.
   in [#196](https://github.com/zoosmand/xmas-illumination/issues/196).
 - [x] Approve D30–D31: [legacy client behavior and safe installation defaults](scenario-engine-v2/COMPATIBILITY.md)
   in [#198](https://github.com/zoosmand/xmas-illumination/issues/198).
-- [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
-  before choosing buffers or freezing recovery rules. Review execution and memory budgets.
+- [x] Approve [D32–D35: two-buffer ownership, per-ID generations and journal recovery](scenario-engine-v2/OWNERSHIP.md)
+  in [#199](https://github.com/zoosmand/xmas-illumination/issues/199).
 - [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
   in [#200](https://github.com/zoosmand/xmas-illumination/issues/200).
 - [ ] Review protocol and library choices, enrollment and resource feasibility.
@@ -109,13 +109,16 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 - [ ] Audit protected/occupied regions, including boot A4/B3 and library show 8.
   Define versioned, sector-aligned independent A/B banks, generations, integrity
-  checks, commit records, deletion markers and recovery rules. Evaluate catalogue
-  reconstruction from headers and commit records rather than a second persistent
-  index. Bound work per pass and measure worst-case scan time. Mark metadata-only
+  checks, commit records, deletion markers and recovery rules. Specify the
+  [identity journal](scenario-engine-v2/OWNERSHIP.md#identity-journal), redundant
+  checkpoints and compaction. Bound work per pass and measure worst-case scan
+  time. Mark metadata-only
   candidates unverified; fully validate CRC and bytecode before activation and
-  try the older committed bank if the newer candidate fails validation.
+  never fall back to a different generation on validation failure. An older
+  bank must independently satisfy the authoritative identity and integrity checks.
 - [ ] Build host simulation, offline inspection, backup and migration tooling.
-  Inject interruption at every erase, program, verify and commit boundary.
+  Inject interruption at every erase, program, verify and commit boundary,
+  including journal publication and checkpoint reclamation.
 - **Gate:** no overlapping erase boundaries, no damaged record can win, and the
   last valid generation survives interrupted replacement. No physical NOR writes.
 

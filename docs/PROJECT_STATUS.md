@@ -4,10 +4,11 @@
 [Architecture review #194](https://github.com/zoosmand/xmas-illumination/issues/194)
 and [scope review #196](https://github.com/zoosmand/xmas-illumination/issues/196):
 [decisions D01–D29](scenario-engine-v2/DECISIONS.md). RET6 design limits:
-256 pixels per pattern, 512 per chain. Next: resolve legacy compatibility,
-safe defaults, storage ownership and generation scope. Authorization, resource
-and feasibility gates remain open. No implementation or hardware operations
-authorized.
+256 pixels per pattern, 512 per chain. [D30–D31](scenario-engine-v2/COMPATIBILITY.md)
+approved in [#198](https://github.com/zoosmand/xmas-illumination/issues/198):
+legacy controls disabled by default; commission before color output.
+Next: resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates).
+Authorization, resource and feasibility gates remain open. No Phase 0 firmware changes.
 
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).
@@ -24,7 +25,7 @@ verified Slow Smooth Mist A4 as boot entry 0.
 [Show 8A generation 1](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886782445)
 contains six v2 entries. The entire NOR matched the predicted image after
 restoration, including blank 8B, preserved B3 and erased scratch.
-**Do not repeat provisioning. No further board operations are authorized.**
+**Do not repeat provisioning. Phase 0 requires no board operations.**
 
 ## Phase 10 — qualification limits
 

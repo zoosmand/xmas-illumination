@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D29](scenario-engine-v2/DECISIONS.md)
+- [Decision register D01–D31](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -47,7 +47,8 @@ the relevant issue and link it here as phases finish.
   writer isolation, virtual deadlines, wider IDs and persistent generations.
 - [x] Resolve all nine [scope proposals](scenario-engine-v2/REQUIREMENTS.md#reviewed-scope)
   in [#196](https://github.com/zoosmand/xmas-illumination/issues/196).
-- [ ] Define legacy client behavior and safe installation defaults.
+- [x] Approve D30–D31: [legacy client behavior and safe installation defaults](scenario-engine-v2/COMPATIBILITY.md)
+  in [#198](https://github.com/zoosmand/xmas-illumination/issues/198).
 - [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
   before choosing buffers or freezing recovery rules. Review execution and memory budgets.
 - [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
@@ -222,7 +223,7 @@ in Phase 0. Live feasibility tests require separate authorization.
   Routes are not frozen. Play, replace and delete require the expected
   generation in addition to the path ID. Reject stale or missing generations;
   decide how to carry this precondition before freezing the contract.
-  Decide how existing RAM uploads and selection endpoints remain compatible.
+  Apply [D30](scenario-engine-v2/COMPATIBILITY.md#old-wire-requests) to legacy RAM uploads and selection.
 - [ ] Apply [D36–D39](scenario-engine-v2/ACCESS.md). Require a protected channel
   and individually revocable credentials. Reject missing/invalid credentials
   with 401 and insufficient permissions with 403 before reserving or writing.

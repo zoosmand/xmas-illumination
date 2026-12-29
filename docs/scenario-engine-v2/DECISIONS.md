@@ -44,6 +44,15 @@ These decisions refine D01–D22. See the [nine outcomes](REQUIREMENTS.md#review
 | D28 | R39b, R40: UID-derived device identity and shared standard capability report. | [Architecture](ARCHITECTURE.md) |
 | D29 | R41: manual entry and on-demand discovery without persistent device memory. | [Mobile](MOBILE_MANAGER.md) |
 
+## Legacy compatibility and installation defaults
+
+[Review #198](https://github.com/zoosmand/xmas-illumination/issues/198) refines D14, D17, D20 and D22.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D30 | Preserve read-only v1/v2 content and timing separately from the catalogue. Disable old controls by default; any opt-in adapter requires security review. | [Compatibility](COMPATIBILITY.md#d30-legacy-compatibility) |
+| D31 | Default to off. Require confirmed installation and validated safety settings before color output. Never infer a boot selection. | [Commissioning](COMPATIBILITY.md#d31-safe-installation-defaults) |
+
 ## Management access
 
 [Review #200](https://github.com/zoosmand/xmas-illumination/issues/200) refines

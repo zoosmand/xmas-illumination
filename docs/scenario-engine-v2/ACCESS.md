@@ -42,7 +42,7 @@ credential administration from routine show management. An operator can
 discard their preview but cannot promote it. An administrator cannot force
 a stale handle, exceed the qualified electrical envelope or turn an ordinary
 command into a maintenance operation. Keep old controls disabled by default
-([D30–D31](https://github.com/zoosmand/xmas-illumination/issues/198)).
+([D30](COMPATIBILITY.md#d30-legacy-compatibility)).
 
 Report the same public identity on both transports. Use the D28 public ID,
 not the raw UID, MAC, IP address or display name, for matching results.
@@ -111,11 +111,12 @@ Do not enable replayable early data for state changes.
   handle. Do not interrupt ordinary playback just because a client left.
 - Once the journal commit has been issued, reconcile the durable outcome
   even if authority lapses. Never promise rollback or replay a create after
-  a lost reply. A newly authenticated initiating principal with current
-  permission may inspect the retained result, not resume an abandoned upload.
+  a lost reply. In a new session, only the same principal who initiated the
+  operation may inspect its retained result, and only with current permission.
+  A different administrator cannot inspect it. An abandoned upload cannot resume.
   If the result has expired, refresh the catalogue and reconcile before retry.
   Treat install-and-play as two checks: a committed install can survive a
-  denied activation. See [D32–D35](https://github.com/zoosmand/xmas-illumination/issues/199).
+  denied activation. See [D32–D35](OWNERSHIP.md).
 
 ## Feasibility and verification gates
 

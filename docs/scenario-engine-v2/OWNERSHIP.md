@@ -38,7 +38,7 @@ and storage scans with that claim even when they need no image space.
 | Select or navigate | Read and validate in the spare. Hold through the [switch](EXECUTION_MODEL.md#switching-shows-d24). At a safe frame boundary retire the old VM references and swap roles, not image bytes. |
 | Install or replace | Receive, validate, write and verify using bounded readback chunks. Release after durable completion; no swap unless explicitly playing. Report activation failure separately. |
 | Staged preview | Hold until play, discard or bounded expiry. On play swap roles and retain only the prior source reference for return, not its RAM image or VM position. |
-| Playing preview | Preview owns the active buffer. Reserve the spare for return. Reject unrelated uploads and navigation as busy. Promotion reads the immutable preview under the same exclusive transaction; it does not switch playback. |
+| Playing preview | Preview owns the active buffer. Reserve the spare for return. Reject unrelated uploads and navigation as busy. Promotion holds the same exclusive claim while writing the immutable preview to storage. Reject Return as busy until promotion finishes. Playback does not switch. |
 | Return | Reload and revalidate the exact prior reference in the spare. Restart from the beginning. On stale reference or read failure keep preview running; allow explicit stop to black. With no prior source, stop. |
 
 Keep status and safety controls responsive. Stop cancels a pending activation,

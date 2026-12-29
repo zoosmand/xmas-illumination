@@ -2,8 +2,8 @@
 
 [Issue #198](https://github.com/zoosmand/xmas-illumination/issues/198) · [Storage](STORAGE.md) · [Power](POWER_MANAGEMENT.md)
 
-The maintainer approved [D30–D31](DECISIONS.md) for a future Engine 2.0
-build. Existing profiles are unchanged. This design grants no board permissions.
+The maintainer approved [D30–D31](DECISIONS.md#legacy-compatibility-and-installation-defaults)
+for a future Engine 2.0 build. Existing profiles are unchanged. This design grants no board permissions.
 Image version, transport version and engine version are independent.
 
 ## D30: Legacy compatibility

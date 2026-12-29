@@ -112,10 +112,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   checks, commit records, deletion markers and recovery rules. Specify the
   [identity journal](scenario-engine-v2/OWNERSHIP.md#identity-journal), redundant
   checkpoints and compaction. Bound work per pass and measure worst-case scan
-  time. Mark metadata-only
-  candidates unverified; fully validate CRC and bytecode before activation and
-  never fall back to a different generation on validation failure. An older
-  bank must independently satisfy the authoritative identity and integrity checks.
+  time. Mark metadata-only candidates unverified. Only the bank bound by the
+  authoritative journal record may be activated, and only after full CRC and
+  bytecode validation. An older bank is never a fallback.
 - [ ] Build host simulation, offline inspection, backup and migration tooling.
   Inject interruption at every erase, program, verify and commit boundary,
   including journal publication and checkpoint reclamation.

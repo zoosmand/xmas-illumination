@@ -70,8 +70,9 @@ image and hardware compatibility. ID 0 resolves to boot selection, never a
 physical slot. Support off, fixed show (normal configured mode) and last
 explicitly saved configuration. No playlist startup.
 Missing, stale, corrupt or incompatible selections must not start arbitrary
-alternatives. Remain dark and manageable; report the fault. Only recover an
-older bank if it satisfies the requested identity and validation rules.
+alternatives. Remain dark and manageable; report the fault. For catalogue shows,
+activate only the bank bound by the [authoritative journal record](OWNERSHIP.md#identity-journal).
+Never fall back to an older bank.
 
 Separate installation settings (chain, orientation, safety, device name,
 boot and refresh) from show overrides (name, placement, speed, brightness,

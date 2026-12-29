@@ -48,3 +48,16 @@ Before closing Phase 0, review
 compatibility and authorization in Storage, discrete presentation in Rendering,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.
+
+## Image ownership and durable handles
+
+[Review #199](https://github.com/zoosmand/xmas-illumination/issues/199) refines
+D02, D04, D05, D13 and D15. The preceding D30–D31 review is tracked in
+[#198](https://github.com/zoosmand/xmas-illumination/issues/198).
+
+| ID | Decision | Detail |
+|---|---|---|
+| D32 | Keep an immutable active image in SRAM independent of NOR, even across consecutive replacements. | [Playback](OWNERSHIP.md#keep-playback-independent-of-storage) |
+| D33 | Share one exclusive staging buffer across transports, preview and navigation. Reject conflicts as busy. | [Arbitration](OWNERSHIP.md#one-staging-owner) |
+| D34 | Persist per-ID 32-bit generations and tombstones. Never wrap or silently reset counters. | [Identity](OWNERSHIP.md#per-id-generations) |
+| D35 | Publish identity changes through a separate authoritative journal with redundant checkpoints and power-loss-safe compaction. | [Recovery](OWNERSHIP.md#identity-journal) |

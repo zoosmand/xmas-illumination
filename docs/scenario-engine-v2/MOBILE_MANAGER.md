@@ -15,6 +15,13 @@ not a claim that either platform supports local-file networking.
   Verify compatible responses, not just open ports. Bound concurrency and
   time, show progress, allow cancellation and list multiple matches. Always
   support manual address entry. Discovery grants no management rights.
+- R41: keep results in the current session only. Do not persist device IDs,
+  addresses, names or credentials. Start each session with manual entry or
+  on-demand discovery, without relying on browser storage.
+- R39b/R40: distinguish same-name controllers by their stable IDs. Use the
+  [capability report](ARCHITECTURE.md#controller-identity-and-capabilities-d28)
+  to disable unsupported controls and check ranges and image compatibility.
+  Neither identity nor advertised features grant permission.
 - R42: retrieve the read-only installed-scenario list on connection, on
   request and after successful install, replacement or deletion. Highlight
   active playback, distinguish legacy read-only entries and show names,
@@ -28,7 +35,9 @@ not a claim that either platform supports local-file networking.
 
 ## Feasibility gate
 
-Resolve CORS and preflight policy together with D20 authentication. The
+Resolve CORS and preflight policy together with D20 authentication. Require
+fresh authorization for each new session without relying on remembered tokens.
+Specify how users supply credentials again when required. The
 [current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`
 to force a cross-origin preflight that the controller rejects. A local file
 can present an opaque origin serialized as `null`. Even reading the catalogue
@@ -41,7 +50,7 @@ Android and the corresponding access restrictions in iOS Safari.
 Record phone, OS, file-opening path and browser versions separately. Verify
 actual JavaScript execution rather than a document preview, local network
 permissions, cross-origin restrictions, manual connection, discovery, listing,
-controls, file selection and upload. Evaluate optional local persistence.
+controls, file selection and upload. Repeat with browser storage disabled.
 Manual entry does not bypass browser restrictions. Do not weaken write
 authorization or trust arbitrary local-file origins. If blocked, bring
 alternatives to the maintainer instead of silently requiring a hosted page.

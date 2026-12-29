@@ -8,9 +8,9 @@ are not release commitments.
 
 | ID | Required outcome |
 |---|---|
-| R01 | Support 1–256 physical WS2812 pixels. |
+| R01 | Support 1–512 physical WS2812 pixels. |
 | R02 | Allow shorter scenarios; keep unused pixels black. |
-| R03 | Extend image and NOR formats for 256-pixel patterns. |
+| R03 | Extend image and NOR formats for patterns of 1–256 pixels. |
 | R04 | Install HTTP uploads persistently. |
 | R05 | Install serial uploads persistently. |
 | R06 | Allocate and return a show number and generation after durable commit. |
@@ -44,12 +44,19 @@ are not release commitments.
 | R39a | Identify devices by configurable name. |
 | R42 | List installed scenarios through a read-only HTTP operation and the mobile UI. |
 
-## Scope still to settle
+## Reviewed scope
 
-- R27 overlapping layers and blending; R28 transitions between shows beyond
-  basic fades; R29 playlist execution, ordering and repeat rules.
-- R31 general palette authoring beyond the rendering primitives; R34b seeking;
-  R36 a desktop simulator beyond host tests.
-- R39b stable identifier; R40 capability/version reporting; R41 remembering
-  devices where browser storage works. Do not equate remembered access with
-  permission to operate or write.
+[Issue #196](https://github.com/zoosmand/xmas-illumination/issues/196) records
+the scope review. The option letters refer to the [feature comparisons](FUTURE_FEATURES.md).
+
+| ID | Choice | Outcome |
+|---|---|---|
+| R27 | A | Reject overlapping layers and blending. Animate disjoint segments of one scenario. |
+| R28 | B | Switch immediately or fade through black after successful validation. |
+| R29 | A | Manual selection only. Defer playlist execution, ordering and repeat rules. |
+| R31 | B | Support one optional embedded palette, indexed colors and cycling. |
+| R34b | A | Keep R34a controls; defer seeking and checkpoints. |
+| R36 | B | Add a visual desktop simulator sharing the portable engine. |
+| R39b | B | Derive a stable controller identity from the factory UID, independent of R39a. |
+| R40 | B | Report standard capabilities and versions read-only over XMUP and HTTP. |
+| R41 | A | Keep the mobile manager stateless across sessions. |

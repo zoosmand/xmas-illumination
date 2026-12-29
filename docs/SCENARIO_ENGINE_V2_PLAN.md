@@ -50,8 +50,10 @@ the relevant issue and link it here as phases finish.
 - [ ] Define legacy client behavior and safe installation defaults.
 - [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
   before choosing buffers or freezing recovery rules. Review execution and memory budgets.
-- [ ] Specify authentication on both transports. Review browser CORS and
-  preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
+- [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
+  in [#200](https://github.com/zoosmand/xmas-illumination/issues/200).
+- [ ] Review protocol and library choices, enrollment and resource feasibility.
+  Resolve browser CORS and preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
 - [ ] Review image v3, manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
@@ -221,9 +223,8 @@ in Phase 0. Live feasibility tests require separate authorization.
   generation in addition to the path ID. Reject stale or missing generations;
   decide how to carry this precondition before freezing the contract.
   Decide how existing RAM uploads and selection endpoints remain compatible.
-- [ ] LAN access alone is not write authorization. Evaluate serial provisioning
-  of a revocable write credential, protected storage and transport (a bearer
-  token over plaintext HTTP can be copied). Reject missing/invalid credentials
+- [ ] Apply [D36–D39](scenario-engine-v2/ACCESS.md). Require a protected channel
+  and individually revocable credentials. Reject missing/invalid credentials
   with 401 and insufficient permissions with 403 before reserving or writing.
   Bound bytes and time, permit one installation across both transports, and
   return an operation ID for progress. Test retries, conflicts and expiry.

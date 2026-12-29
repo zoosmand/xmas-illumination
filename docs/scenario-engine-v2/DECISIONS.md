@@ -44,7 +44,20 @@ These decisions refine D01–D22. See the [nine outcomes](REQUIREMENTS.md#review
 | D28 | R39b, R40: UID-derived device identity and shared standard capability report. | [Architecture](ARCHITECTURE.md) |
 | D29 | R41: manual entry and on-demand discovery without persistent device memory. | [Mobile](MOBILE_MANAGER.md) |
 
+## Management access
+
+[Review #200](https://github.com/zoosmand/xmas-illumination/issues/200) refines
+D20 for HTTP and XMUP. Earlier reviews cover [D30–D31](https://github.com/zoosmand/xmas-illumination/issues/198)
+and [D32–D35](https://github.com/zoosmand/xmas-illumination/issues/199).
+
+| ID | Decision | Detail |
+|---|---|---|
+| D36 | Enforce the same device-side permissions on both transports. | [Roles](ACCESS.md#d36-one-authorization-decision-for-both-transports) |
+| D37 | Require protected management channels. Disable management on any transport that cannot provide one. | [Channels](ACCESS.md#d37-protected-management-channels-only) |
+| D38 | Require trusted local enrollment and individually revocable credentials. No default passwords. | [Enrollment](ACCESS.md#d38-controlled-enrollment-and-revocable-access) |
+| D39 | Bound sessions and recheck authority before activation and durable publication. | [Lifetime](ACCESS.md#d39-session-and-operation-lifetime) |
+
 Before closing Phase 0, review
-compatibility and authorization in Storage, discrete presentation in Rendering,
+[security feasibility](ACCESS.md#feasibility-and-verification-gates), discrete presentation in Rendering,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

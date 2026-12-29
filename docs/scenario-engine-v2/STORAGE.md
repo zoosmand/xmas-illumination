@@ -108,7 +108,8 @@ or loader. Enforce profile restrictions at link time and access checks at runtim
 - Operator: also control playback, adjust runtime settings and preview.
 - Administrator: also install, replace, delete and persist settings or boot.
 
-A role never overrides build restrictions or hardware authorization. Specify
+A role never overrides build restrictions or hardware authorization. Apply
+[D36–D39](ACCESS.md) to both transports. Specify the mechanisms for
 authentication, revocation, transport protection and legacy client permissions
 before enabling management. LAN access is not authorization. No operations on
 physical storage are authorized by these decisions.

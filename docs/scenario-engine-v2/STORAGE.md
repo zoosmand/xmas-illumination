@@ -71,7 +71,9 @@ handle on return. Preview cannot boot and disappears on restart.
 
 ## Startup and settings (D14, D16)
 
-Clear the chain, recover storage and settings, then validate the selected
+See the [commissioning rules](COMPATIBILITY.md#d31-safe-installation-defaults)
+for unknown lengths, reset and failed clears. Recover storage and settings,
+clear the confirmed chain, then validate the selected
 image and hardware compatibility. ID 0 resolves to boot selection, never a
 physical slot. Support off, fixed show (normal configured mode) and last
 explicitly saved configuration. No playlist startup.
@@ -95,8 +97,8 @@ Use a separate read-only namespace, not catalogue IDs or prototype 9/10 aliases.
 Preserve A4, B3, library 8A/8B and recovery data. Unknown layouts restrict
 operation; never auto-format, convert or erase. Before any migration reconcile
 actual contents, backups, erase boundaries and hardware protection coverage.
-Keep old wire formats; specify safe legacy command behavior without bypassing
-generation checks or silently truncating IDs.
+Keep old wire formats without bypassing generation checks or truncating IDs.
+[D30](COMPATIBILITY.md#old-wire-requests) disables old controls by default.
 
 The current read-only profile stays read-only. In a future management build
 only dedicated writers may modify separately allowlisted installation and

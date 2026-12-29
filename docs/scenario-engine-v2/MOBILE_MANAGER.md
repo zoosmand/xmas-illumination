@@ -35,7 +35,8 @@ not a claim that either platform supports local-file networking.
 
 ## Feasibility gate
 
-Resolve CORS and preflight policy together with D20 authentication. Require
+Resolve CORS and preflight policy together with the
+[D36–D39 feasibility checks](ACCESS.md#feasibility-and-verification-gates). Require
 fresh authorization for each new session without relying on remembered tokens.
 Specify how users supply credentials again when required. The
 [current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`

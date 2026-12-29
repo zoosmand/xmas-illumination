@@ -1,13 +1,13 @@
 # Project handoff
 
 **[Scenario Engine 2.0](SCENARIO_ENGINE_V2_PLAN.md) — Phase 0.**
-[Architecture review #194](https://github.com/zoosmand/xmas-illumination/issues/194)
-and [scope review #196](https://github.com/zoosmand/xmas-illumination/issues/196):
-[decisions D01–D29](scenario-engine-v2/DECISIONS.md). RET6 design limits:
-256 pixels per pattern, 512 per chain. Next: resolve legacy compatibility,
-safe defaults, storage ownership and generation scope. Authorization, resource
-and feasibility gates remain open. No implementation or hardware operations
-authorized.
+[Decisions D01–D39](scenario-engine-v2/DECISIONS.md) approved, including
+[legacy compatibility and commissioning](scenario-engine-v2/COMPATIBILITY.md),
+[image ownership and recovery](scenario-engine-v2/OWNERSHIP.md) and
+[management access](scenario-engine-v2/ACCESS.md). RET6 design limits:
+256 pixels per pattern, 512 per chain. Next: review [standalone mobile
+feasibility](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate), including
+browser trust, CORS and protected transport costs. No Phase 0 firmware changes.
 
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).
@@ -24,7 +24,7 @@ verified Slow Smooth Mist A4 as boot entry 0.
 [Show 8A generation 1](https://github.com/zoosmand/xmas-illumination/issues/167#issuecomment-7886782445)
 contains six v2 entries. The entire NOR matched the predicted image after
 restoration, including blank 8B, preserved B3 and erased scratch.
-**Do not repeat provisioning. No further board operations are authorized.**
+**Do not repeat provisioning. Phase 0 requires no board operations.**
 
 ## Phase 10 — qualification limits
 

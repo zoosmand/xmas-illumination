@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D29](scenario-engine-v2/DECISIONS.md)
+- [Decision register D01–D39](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -47,11 +47,14 @@ the relevant issue and link it here as phases finish.
   writer isolation, virtual deadlines, wider IDs and persistent generations.
 - [x] Resolve all nine [scope proposals](scenario-engine-v2/REQUIREMENTS.md#reviewed-scope)
   in [#196](https://github.com/zoosmand/xmas-illumination/issues/196).
-- [ ] Define legacy client behavior and safe installation defaults.
-- [ ] Resolve [storage ownership and generation scope](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
-  before choosing buffers or freezing recovery rules. Review execution and memory budgets.
-- [ ] Specify authentication on both transports. Review browser CORS and
-  preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
+- [x] Approve D30–D31: [legacy client behavior and safe installation defaults](scenario-engine-v2/COMPATIBILITY.md)
+  in [#198](https://github.com/zoosmand/xmas-illumination/issues/198).
+- [x] Approve [D32–D35: two-buffer ownership, per-ID generations and journal recovery](scenario-engine-v2/OWNERSHIP.md)
+  in [#199](https://github.com/zoosmand/xmas-illumination/issues/199).
+- [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
+  in [#200](https://github.com/zoosmand/xmas-illumination/issues/200).
+- [ ] Review protocol and library choices, enrollment and resource feasibility.
+  Resolve browser CORS and preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
 - [ ] Review image v3, manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
@@ -106,13 +109,15 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 - [ ] Audit protected/occupied regions, including boot A4/B3 and library show 8.
   Define versioned, sector-aligned independent A/B banks, generations, integrity
-  checks, commit records, deletion markers and recovery rules. Evaluate catalogue
-  reconstruction from headers and commit records rather than a second persistent
-  index. Bound work per pass and measure worst-case scan time. Mark metadata-only
-  candidates unverified; fully validate CRC and bytecode before activation and
-  try the older committed bank if the newer candidate fails validation.
+  checks, commit records, deletion markers and recovery rules. Specify the
+  [identity journal](scenario-engine-v2/OWNERSHIP.md#identity-journal), redundant
+  checkpoints and compaction. Bound work per pass and measure worst-case scan
+  time. Mark metadata-only candidates unverified. Only the bank bound by the
+  authoritative journal record may be activated, and only after full CRC and
+  bytecode validation. An older bank is never a fallback.
 - [ ] Build host simulation, offline inspection, backup and migration tooling.
-  Inject interruption at every erase, program, verify and commit boundary.
+  Inject interruption at every erase, program, verify and commit boundary,
+  including journal publication and checkpoint reclamation.
 - **Gate:** no overlapping erase boundaries, no damaged record can win, and the
   last valid generation survives interrupted replacement. No physical NOR writes.
 
@@ -220,10 +225,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   Routes are not frozen. Play, replace and delete require the expected
   generation in addition to the path ID. Reject stale or missing generations;
   decide how to carry this precondition before freezing the contract.
-  Decide how existing RAM uploads and selection endpoints remain compatible.
-- [ ] LAN access alone is not write authorization. Evaluate serial provisioning
-  of a revocable write credential, protected storage and transport (a bearer
-  token over plaintext HTTP can be copied). Reject missing/invalid credentials
+  Apply [D30](scenario-engine-v2/COMPATIBILITY.md#old-wire-requests) to legacy RAM uploads and selection.
+- [ ] Apply [D36–D39](scenario-engine-v2/ACCESS.md). Require a protected channel
+  and individually revocable credentials. Reject missing/invalid credentials
   with 401 and insufficient permissions with 403 before reserving or writing.
   Bound bytes and time, permit one installation across both transports, and
   return an operation ID for progress. Test retries, conflicts and expiry.

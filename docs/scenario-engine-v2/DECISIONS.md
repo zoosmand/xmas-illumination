@@ -44,7 +44,40 @@ These decisions refine D01–D22. See the [nine outcomes](REQUIREMENTS.md#review
 | D28 | R39b, R40: UID-derived device identity and shared standard capability report. | [Architecture](ARCHITECTURE.md) |
 | D29 | R41: manual entry and on-demand discovery without persistent device memory. | [Mobile](MOBILE_MANAGER.md) |
 
+## Legacy compatibility and installation defaults
+
+[Review #198](https://github.com/zoosmand/xmas-illumination/issues/198) refines D14, D17, D20 and D22.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D30 | Preserve read-only v1/v2 content and timing separately from the catalogue. Disable old controls by default; any opt-in adapter requires security review. | [Compatibility](COMPATIBILITY.md#d30-legacy-compatibility) |
+| D31 | Default to off. Require confirmed installation and validated safety settings before color output. Never infer a boot selection. | [Commissioning](COMPATIBILITY.md#d31-safe-installation-defaults) |
+
+## Image ownership and durable handles
+
+[Review #199](https://github.com/zoosmand/xmas-illumination/issues/199) refines
+D02, D04, D05, D13 and D15.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D32 | Keep an immutable active image in SRAM independent of NOR, even across consecutive replacements. | [Playback](OWNERSHIP.md#keep-playback-independent-of-storage) |
+| D33 | Share one exclusive staging buffer across transports, preview and navigation. Reject conflicts as busy. | [Arbitration](OWNERSHIP.md#one-staging-owner) |
+| D34 | Persist per-ID 32-bit generations and tombstones. Never wrap or silently reset counters. | [Identity](OWNERSHIP.md#per-id-generations) |
+| D35 | Publish identity changes through a separate authoritative journal with redundant checkpoints and power-loss-safe compaction. | [Recovery](OWNERSHIP.md#identity-journal) |
+
+## Management access
+
+[Review #200](https://github.com/zoosmand/xmas-illumination/issues/200) refines
+D20 for HTTP and XMUP.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D36 | Enforce the same device-side permissions on both transports. | [Roles](ACCESS.md#d36-one-authorization-decision-for-both-transports) |
+| D37 | Require protected management channels. Disable management on any transport that cannot provide one. | [Channels](ACCESS.md#d37-protected-management-channels-only) |
+| D38 | Require trusted local enrollment and individually revocable credentials. No default passwords. | [Enrollment](ACCESS.md#d38-controlled-enrollment-and-revocable-access) |
+| D39 | Bound sessions and recheck authority before activation and durable publication. | [Lifetime](ACCESS.md#d39-session-and-operation-lifetime) |
+
 Before closing Phase 0, review
-compatibility and authorization in Storage, discrete presentation in Rendering,
+[security feasibility](ACCESS.md#feasibility-and-verification-gates), discrete presentation in Rendering,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

@@ -5,9 +5,9 @@
 [legacy compatibility and commissioning](scenario-engine-v2/COMPATIBILITY.md),
 [image ownership and recovery](scenario-engine-v2/OWNERSHIP.md) and
 [management access](scenario-engine-v2/ACCESS.md). RET6 design limits:
-256 pixels per pattern, 512 per chain. Next: review [standalone mobile
-feasibility](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate), including
-browser trust, CORS and protected transport costs. No Phase 0 firmware changes.
+256 pixels per pattern, 512 per chain. Next: collect Android and iOS results
+from the [offline phone check](scenario-engine-v2/MOBILE_FEASIBILITY.md#experiment-1-offline-phone-check).
+Network trials require separate approval. No Phase 0 firmware changes.
 
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).

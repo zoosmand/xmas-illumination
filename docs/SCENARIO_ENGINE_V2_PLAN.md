@@ -54,7 +54,9 @@ the relevant issue and link it here as phases finish.
 - [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
   in [#200](https://github.com/zoosmand/xmas-illumination/issues/200).
 - [ ] Review protocol and library choices, enrollment and resource feasibility.
-  Resolve browser CORS and preflight policy together with the [mobile feasibility gate](scenario-engine-v2/MOBILE_MANAGER.md#feasibility-gate).
+  Review [mobile feasibility and alternatives](scenario-engine-v2/MOBILE_FEASIBILITY.md)
+  in [#202](https://github.com/zoosmand/xmas-illumination/issues/202) before
+  deciding CORS, preflight policy and browser qualification.
 - [ ] Review image v3, manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests

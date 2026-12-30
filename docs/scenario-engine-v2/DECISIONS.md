@@ -2,7 +2,7 @@
 
 [Requirements](REQUIREMENTS.md) · [Roadmap and gates](../SCENARIO_ENGINE_V2_PLAN.md)
 
-The maintainer approved D01–D57. They do not grant operational
+The maintainer approved D01–D71. They do not grant operational
 authority, freeze binary or wire formats, or establish measured performance.
 
 | ID | Decision | Detail |
@@ -207,7 +207,134 @@ completes the image specification milestone only. Phase 0 remains open.
 |---|---|---|
 | D57 | Adopt V3-C1: seeded visual sampling, fixed-point rounding, diagnostic precedence and V01–V08 acceptance criteria. Defer format freeze pending portable conformance and separate approval. | [Sign-off](IMAGE_V3_SIGNOFF.md) |
 
+## Show Manager operation outcomes
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230208395)
+refines D13, D33, D35 and D39.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D58 | Separate admission, durable publication and activation. Reconcile uncertain commits; never automatically repeat a create after a lost reply. | [Outcomes](STORAGE.md#d58--show-manager-operation-outcomes) |
+
+## Upload transactions and retries
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230232953)
+refines D33, D39 and D58.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D59 | Receive sequential chunks, recognize identical retries within the initiating session and seal once. Never resume an abandoned upload across sessions. | [Uploads](STORAGE.md#d59--upload-transactions-and-retries) |
+
+## Catalogue reads
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230257526)
+refines D01, D05, D32 and D33.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D60 | Page committed entries by ID under one catalogue revision. Inspect by ID, expose quarantine and match playback by full handle. | [Catalogue](STORAGE.md#d60--catalogue-reads) |
+
+## Catalogue navigation
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230278416)
+refines D25, D32, D33 and D60.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D61 | Navigate by numeric ID with wraparound, excluding the active ID. Preserve playback when no alternative qualifies and distinguish read faults from skipped candidates. | [Navigation](STORAGE.md#d61--catalogue-navigation) |
+
+## Catalogue rename
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230297017)
+refines D06, D16 and D60.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D62 | Persist rename separately by exact handle and require the observed catalogue revision. Preserve image, generation, playback and boot. | [Rename](STORAGE.md#d62--catalogue-rename) |
+
+## Saving live parameters
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230334592)
+refines D16, D53 and D58.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D63 | Save the complete live parameter set for the active installed handle as one snapshot. Preserve later RAM edits and keep unrelated settings separate. | [Save semantics](STORAGE.md#d63--saving-live-parameters) |
+
+## Show playback defaults
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230355405)
+refines D07, D08, D16, D18 and D22.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D64 | Save speed, requested show brightness and placement together per handle, independently of effect controls and installation limits. Allow guarded reset for inactive shows. | [Playback defaults](STORAGE.md#d64--show-playback-defaults) |
+
+## Boot selection
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230378747)
+refines D14, D31, D63 and D64.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D65 | Default to Off. Select an exact handle with current saved defaults or capture its saved playback and effect settings at Set Boot. Never snapshot safety limits. | [Boot selection](STORAGE.md#d65--boot-selection) |
+
+## Installation changes
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230407787)
+refines D16, D22, D31 and D65.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D66 | Publish installation settings as one validated group. Require Off and confirmed clearing for maintenance, and durable disarming before physical changes. | [Installation](STORAGE.md#d66--installation-changes) |
+
+## Settings journal recovery
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230431652)
+refines D16 and D62–D66.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D67 | Alternate verified checkpoints across two independent settings regions. Preserve per-key revisions and disarm; inhibit color on ambiguous committed history. | [Recovery](STORAGE.md#d67--settings-journal-recovery) |
+
+## Catalogue image banks
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230457227)
+refines D02, D13 and D35.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D68 | Prepare and verify an independent bank with an intact image and separate descriptor. Only the identity journal publishes it. Plan three 4 KiB sectors per bank. | [Banks](STORAGE.md#d68--catalogue-image-banks) |
+
+## NOR writer isolation
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230482959)
+refines D20, D35, D67 and D68.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D69 | Isolate three future management writers. Check the full plan and each command against exclusive destinations; preserve read-only profiles and legacy regions. | [Isolation](STORAGE.md#d69--nor-writer-isolation) |
+
+## Storage fault handling
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230505523)
+refines D31, D32, D35, D58 and D67.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D70 | Isolate storage faults from safe RAM playback. Loss of safety authority inhibits color; recovery never replays mutations or cancelled switches. | [Fault handling](STORAGE.md#d70--storage-fault-handling) |
+
+## Show Manager and storage specification sign-off
+
+[Review #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230532867)
+completes the behavioral specification milestone only. Phase 0 remains open.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D71 | Adopt SM-C1 (D58–D70) as the Show Manager and storage behavioral baseline. Defer implementation, format freeze and qualification. | [Sign-off and gates](STORAGE.md#phase-0-storage-gates) |
+
 Before closing Phase 0, review
-[security feasibility](ACCESS.md#feasibility-and-verification-gates), the remaining manager and storage contracts,
+[security feasibility](ACCESS.md#feasibility-and-verification-gates),
+timing and rendering contracts, migration and NOR protection coverage,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

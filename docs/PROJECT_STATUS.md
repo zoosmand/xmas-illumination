@@ -1,11 +1,14 @@
 # Project handoff
 
 **[Scenario Engine 2.0](SCENARIO_ENGINE_V2_PLAN.md) — Phase 0.**
-[D01–D57](scenario-engine-v2/DECISIONS.md) approved. [Scenario Image v3](scenario-engine-v2/IMAGE_V3_BINARY.md)
+[D01–D71](scenario-engine-v2/DECISIONS.md) approved. [Scenario Image v3](scenario-engine-v2/IMAGE_V3_BINARY.md)
 specification complete: [V3-C1 sign-off](scenario-engine-v2/IMAGE_V3_SIGNOFF.md)
 in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8222695646).
 Not implemented or frozen. [V01–V07 portable conformance and V08 target qualification](scenario-engine-v2/IMAGE_V3_REVIEW.md#verification-matrix)
-remain pending. Suggested next Phase 0 review: [Show Manager and storage contracts](scenario-engine-v2/STORAGE.md).
+remain pending. [Show Manager and storage — SM-C1](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
+behavioral specification [approved in #208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230532867).
+NOR mapping, protection review, simulation and implementation remain open.
+Suggested next review: [timing](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md).
 HTTP and XMUP require full parity and authenticated messages without MCU TLS.
 Protocol selection and phone trials are deferred. No Phase 0 firmware changes.
 

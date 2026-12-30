@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register: D01–D57 approved](scenario-engine-v2/DECISIONS.md)
+- [Decision register: D01–D71 approved](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -85,7 +85,35 @@ the relevant issue and link it here as phases finish.
   in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8220501277).
 - [x] Complete [D57 Scenario Image v3 specification — V3-C1](scenario-engine-v2/IMAGE_V3_SIGNOFF.md)
   in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8222695646). Implementation and format freeze remain separate.
-- [ ] Review manager, timing and rendering contracts, migration,
+- [x] Approve [D58 Show Manager operation outcomes](scenario-engine-v2/STORAGE.md#d58--show-manager-operation-outcomes)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230208395).
+- [x] Approve [D59 upload transactions and retries](scenario-engine-v2/STORAGE.md#d59--upload-transactions-and-retries)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230232953).
+- [x] Approve [D60 catalogue reads](scenario-engine-v2/STORAGE.md#d60--catalogue-reads)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230257526).
+- [x] Approve [D61 catalogue navigation](scenario-engine-v2/STORAGE.md#d61--catalogue-navigation)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230278416).
+- [x] Approve [D62 catalogue rename](scenario-engine-v2/STORAGE.md#d62--catalogue-rename)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230297017).
+- [x] Approve [D63 saving live parameters](scenario-engine-v2/STORAGE.md#d63--saving-live-parameters)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230334592).
+- [x] Approve [D64 show playback defaults](scenario-engine-v2/STORAGE.md#d64--show-playback-defaults)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230355405).
+- [x] Approve [D65 boot selection](scenario-engine-v2/STORAGE.md#d65--boot-selection)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230378747).
+- [x] Approve [D66 installation changes](scenario-engine-v2/STORAGE.md#d66--installation-changes)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230407787).
+- [x] Approve [D67 settings journal recovery](scenario-engine-v2/STORAGE.md#d67--settings-journal-recovery)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230431652).
+- [x] Approve [D68 catalogue image banks](scenario-engine-v2/STORAGE.md#d68--catalogue-image-banks)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230457227).
+- [x] Approve [D69 NOR writer isolation](scenario-engine-v2/STORAGE.md#d69--nor-writer-isolation)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230482959).
+- [x] Approve [D70 storage fault handling](scenario-engine-v2/STORAGE.md#d70--storage-fault-handling)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230505523).
+- [x] Complete [D71 Show Manager and storage behavioral specification — SM-C1](scenario-engine-v2/STORAGE.md#phase-0-storage-gates)
+  in [#208](https://github.com/zoosmand/xmas-illumination/issues/208#issuecomment-8230532867). Storage simulation and implementation remain in phases 3–4.
+- [ ] Review remaining timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
   per profile and runtime rejection of out-of-region operations.

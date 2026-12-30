@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D39](scenario-engine-v2/DECISIONS.md)
+- [Decision register D01–D42](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -53,10 +53,12 @@ the relevant issue and link it here as phases finish.
   in [#199](https://github.com/zoosmand/xmas-illumination/issues/199).
 - [x] Approve [D36–D39: management access for HTTP and XMUP](scenario-engine-v2/ACCESS.md)
   in [#200](https://github.com/zoosmand/xmas-illumination/issues/200).
-- [ ] Review protocol and library choices, enrollment and resource feasibility.
-  Review [mobile feasibility and alternatives](scenario-engine-v2/MOBILE_FEASIBILITY.md)
-  in [#202](https://github.com/zoosmand/xmas-illumination/issues/202) before
-  deciding CORS, preflight policy and browser qualification.
+- [x] Record [D40–D42: full HTTP and XMUP management without MCU TLS](scenario-engine-v2/ACCESS.md#revision-of-d37)
+  in [#204](https://github.com/zoosmand/xmas-illumination/issues/204).
+- [ ] Review application-layer protocol, enrollment and resource feasibility
+  during communication design. Desktop offline checks are complete; defer
+  [phone qualification](scenario-engine-v2/MOBILE_FEASIBILITY.md) and live
+  browser policy tests until separately authorized.
 - [ ] Review image v3, manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
@@ -208,6 +210,8 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 - [ ] Expose stable controller identity and standard read-only capabilities
   from one provider. Check persistence across renames and address changes.
+- [ ] Require [D41 parity](scenario-engine-v2/ACCESS.md#d41-management-parity)
+  and D42 message authentication, integrity and replay protection for XMUP.
 - [ ] Extend XMUP for list, info, create, replace, data, finish, status, abort,
   delete, play, stop and settings. Define response/error fields and update Python
   tools. Confirm whether the requested serial connection is existing USART/XMUP
@@ -228,8 +232,9 @@ in Phase 0. Live feasibility tests require separate authorization.
   generation in addition to the path ID. Reject stale or missing generations;
   decide how to carry this precondition before freezing the contract.
   Apply [D30](scenario-engine-v2/COMPATIBILITY.md#old-wire-requests) to legacy RAM uploads and selection.
-- [ ] Apply [D36–D39](scenario-engine-v2/ACCESS.md). Require a protected channel
-  and individually revocable credentials. Reject missing/invalid credentials
+- [ ] Apply [D36–D42](scenario-engine-v2/ACCESS.md) to HTTP without TLS. Require
+  authenticated messages, integrity, replay protection and individually
+  revocable credentials. Reject missing/invalid credentials
   with 401 and insufficient permissions with 403 before reserving or writing.
   Bound bytes and time, permit one installation across both transports, and
   return an operation ID for progress. Test retries, conflicts and expiry.

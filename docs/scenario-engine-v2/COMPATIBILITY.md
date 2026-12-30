@@ -81,8 +81,9 @@ limiter recovery parameters before enabling color. Verify idle load for the
 whole chain and enforce the [final-frame limit](POWER_MANAGEMENT.md#required-output-path)
 even during setup. A runtime adjustment cannot raise the approved safety limits.
 For new shows propose normal direction, offset zero, no implicit expansion,
-100% speed, immediate switch and dithering off. A requested gain never overrides
-the ceiling. Leave transition durations and electrical values for qualification.
+100% speed and dithering off. [D50](TRANSITIONS.md) sets immediate switching
+as the default. A requested gain never overrides the ceiling. Qualify maximum
+transition durations and electrical values separately.
 
 **Black is a request, not proof of darkness.** With a trusted extent, require
 [clear completion](RENDERING.md#mapping-d12-d18) through reset-low before

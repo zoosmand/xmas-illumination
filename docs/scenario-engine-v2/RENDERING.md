@@ -35,7 +35,8 @@ Keep direct RGB, interpolation and gradients. A scenario may embed one palette
 and reference colors by index. Cycle palette colors using animation time.
 Validate the table extent and every index before activation. Test first and
 last entries, out-of-range references, truncation and wraparound. A 256-entry
-RGB888 table with 8-bit indices is a proposal, not a frozen image format.
+RGB888 table with 8-bit indices follows [D47](IMAGE_V3_PAYLOAD.md#colors-and-palette);
+use the [D55 candidate encoding](IMAGE_V3_BINARY.md#patterns-and-palette).
 
 ## Sampling (D10–D11, D23)
 
@@ -48,10 +49,11 @@ a fixed cadence per chain configuration with overload handled by missed
 deadlines, rather than retuning from live load. Test simulator parity and
 discrete flash visibility under overload.
 Sample current phase, skip obsolete continuous samples and count missed
-deadlines. Do not accumulate a backlog. Specify minimum presentation and
-overload rules for discrete flashes before freezing the instruction set.
+deadlines. Do not accumulate a backlog. Use [D49 PRESENT](PRESENTATION.md) for a required
+transmission. Qualify overload limits before freezing the instruction set.
 
-Support step, linear, ease-in, ease-out and ease-in-out interpolation. Use
+Support step, linear, ease-in, ease-out and ease-in-out interpolation.
+Follow [D51 arithmetic and reference vectors](ARITHMETIC.md). Use
 fixed-point movement and at least eight fractional color bits before conversion
 to 8-bit RGB. Apply brightness and safety limits before quantization, check
 the actual output codes and keep optional temporal dithering off pending

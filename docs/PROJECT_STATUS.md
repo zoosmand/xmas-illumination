@@ -1,13 +1,14 @@
 # Project handoff
 
 **[Scenario Engine 2.0](SCENARIO_ENGINE_V2_PLAN.md) — Phase 0.**
-[Decisions D01–D39](scenario-engine-v2/DECISIONS.md) approved, including
+[Decisions D01–D42](scenario-engine-v2/DECISIONS.md) approved, including
 [legacy compatibility and commissioning](scenario-engine-v2/COMPATIBILITY.md),
 [image ownership and recovery](scenario-engine-v2/OWNERSHIP.md) and
 [management access](scenario-engine-v2/ACCESS.md). RET6 design limits:
-256 pixels per pattern, 512 per chain. Next: collect Android and iOS results
-from the [offline phone check](scenario-engine-v2/MOBILE_FEASIBILITY.md#experiment-1-offline-phone-check).
-Network trials require separate approval. No Phase 0 firmware changes.
+256 pixels per pattern, 512 per chain. Next: specify the
+[image v3 contract](SCENARIO_ENGINE_V2_PLAN.md#2-define-image-v3-and-compiler-support--se-02-se-03).
+HTTP and XMUP require full parity and authenticated messages without MCU TLS.
+Protocol selection and phone trials are deferred. No Phase 0 firmware changes.
 
 **Development baseline:** Phase 10 implementation merged into `dev` in
 [PR #169](https://github.com/zoosmand/xmas-illumination/pull/169).

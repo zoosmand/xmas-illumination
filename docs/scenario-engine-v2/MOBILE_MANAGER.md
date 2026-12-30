@@ -39,7 +39,7 @@ The [feasibility review](MOBILE_FEASIBILITY.md) separates documented browser
 behavior from untested phone workflows and compares fallback options.
 
 Resolve CORS and preflight policy together with the
-[D36–D39 feasibility checks](ACCESS.md#feasibility-and-verification-gates). Require
+[D36–D42 feasibility checks](ACCESS.md#feasibility-and-verification-gates). Require
 fresh authorization for each new session without relying on remembered tokens.
 Specify how users supply credentials again when required. The
 [current HTTP guard](../http-api.md) uses custom headers such as `X-Strip-Test`

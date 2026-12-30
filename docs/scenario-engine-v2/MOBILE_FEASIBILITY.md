@@ -2,12 +2,12 @@
 
 [Issue #202](https://github.com/zoosmand/xmas-illumination/issues/202) · [Requirements](MOBILE_MANAGER.md) · [Management access](ACCESS.md)
 
-**Recommendation: keep R37 as the first candidate, not a proven delivery
-path.** Test the same offline HTML file on both phones before investing in
-its UI. Start with a known HTTPS hostname, not discovery. A successful manual
-connection isolates browser and trust problems; it does not satisfy R38.
-No phone, controller, certificate installation or discovery trial has run.
-This review changes neither requirements nor access policy.
+**Desktop scope accepted.** The [offline experiment](#experiment-1-offline-phone-check)
+was [checked in desktop Chromium](https://github.com/zoosmand/xmas-illumination/pull/203#issuecomment-8214147549).
+Phone adjustments and Android/iOS trials are deferred. No network or controller
+trial has run. [D40–D42](ACCESS.md#revision-of-d37) replace the original
+HTTPS proposal with authenticated messages over HTTP. The browser must still
+allow the connection and the client must verify the controller.
 
 ## What the sources establish
 
@@ -15,20 +15,16 @@ This review changes neither requirements nor access policy.
 |---|---|---|
 | Will a downloaded file run? | Apple's [Quick Look](https://developer.apple.com/documentation/quicklook/qlpreviewcontroller) is a preview facility. [File origins](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy#file_origins) are usually opaque and handling varies. | Record the actual opening path, application, URL scheme and JavaScript execution. A visible page is not evidence that Safari or Chrome ran the script. |
 | Can Android Chrome contact the LAN? | Chrome's [Local Network Access announcement](https://developer.chrome.com/blog/local-network-access) describes a secure-context permission and the replacement of the earlier Private Network Access experiment. The [adoption guide](https://docs.google.com/document/d/1QQkqehw8umtAgz5z0um7THx-aoU251p705FbIQjDuGs/edit) describes version-dependent coverage including Fetch. | Neither the public-site examples nor WebView behavior establish what happens for a local file in Chrome. Observe secure-context status, prompts and denial on the target version. |
-| Does iOS grant a site LAN access? | Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) exempts Safari traffic from the OS local-network privacy check. | That exemption does not guarantee local-file execution, cross-origin access or TLS trust. Test Safari itself, not just Files preview. |
+| Does iOS grant a site LAN access? | Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) exempts Safari traffic from the OS local-network privacy check. | That exemption does not guarantee local-file execution, cross-origin access or permission to reach HTTP devices. Test Safari itself, not just Files preview. |
 | Can the script read a response? | [Fetch](https://fetch.spec.whatwg.org/#http-cors-protocol) requires cross-origin sharing permission. An explicit Authorization header needs preflight and must be allowed by name. [MDN warns against allowing the null origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin#directives): unrelated sandboxed documents can present it too. | Check both OPTIONS and the actual response, including errors. A request visible at the server does not prove JavaScript received the result. |
-| Does the certificate identify the controller? | [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525.html#section-6) requires an exact IP address match for an IP reference. [Apple's trust guidance](https://support.apple.com/en-us/102390) distinguishes manually installed profiles from trusted roots. | Verify the intended name, chain, validity and trust on each phone offline. Do not assume users can or will install a private root. |
+| Can a browser reach the HTTP controller? | Chrome's Local Network Access rules and mixed-content restrictions depend on the requesting context and destination. | Test direct HTTP from the actual local file. A secure-context flag alone does not establish reachability. |
 
 ## Manual connection, then Find Me
 
-1. **Establish trust independently.** Use a device-specific hostname supplied
-   through trusted commissioning information. A locally resolvable stable name
-   with a matching certificate can survive DHCP changes if resolution follows
-   the lease. Neither local DNS nor mDNS support is assumed. A reserved IP
-   with a matching IP certificate is an alternative for a fixed installation,
-   not a general solution. Decide who issues, renews and revokes certificates
-   and whether any persistent OS trust setup is acceptable. Keep that separate
-   from the manager's prohibition on remembering devices or credentials.
+1. **Start with a known test address.** Independently establish the expected
+   controller identity during commissioning. An IP address, hostname or
+   public ID is only a way to locate a candidate. Verify authenticated
+   responses even after DHCP changes.
 2. **Check the browser boundary before login.** A file cannot prove its
    identity through an opaque origin. Do not allowlist `null`, echo arbitrary
    origins, depend on ambient cookies or use an unreadable `no-cors` response.
@@ -37,34 +33,27 @@ This review changes neither requirements nor access policy.
    approach fails. Before testing protected requests, require review of a
    policy safe even when the caller's origin is untrusted. No such policy is
    approved here. Keep [existing HTTP guards](../http-api.md) unchanged.
-3. **Authenticate only to the independently verified destination.** Use a
-   trusted copy of the file. Evaluate manual credential entry per session
-   after TLS verification, never into a discovered redirect. No URL secrets,
-   persistent client storage or saved device list. On disconnect or expiry,
-   discard session state and require fresh authorization. Load the catalogue
-   only with Viewer access; require the [appropriate role](ACCESS.md#d36-one-authorization-decision-for-both-transports)
+3. **Use a trusted local copy of the manager.** Do not load scripts or an
+   unsigned replacement client over HTTP. Keep credentials in memory only.
+   Never send reusable secrets or follow a discovery redirect with credentials.
+   Discard session state on disconnect or expiry. Load the catalogue only
+   with Viewer access; require the [appropriate role](ACCESS.md#d36-one-authorization-decision-for-both-transports)
    for each control. Enforce access on the controller, not in the UI.
-4. **Evaluate discovery separately.** An HTTPS request by IP cannot use a
-   DNS-only certificate, even if the device would return its hostname. TLS
-   validation precedes that response. Public identification on a separate
-   channel, if approved and readable, supplies hints only. Never send secrets
-   there or accept an advertised name, UID-derived ID or valid certificate for
-   an arbitrary host as proof of the intended controller. A discovery result
-   must lead to independent peer verification. If this cannot be done without
-   a backend, record the gap rather than silently dropping Find Me.
+4. **Evaluate discovery separately.** Public identification supplies hints
+   only. Verify the intended controller before management. If a browser
+   blocks the required requests, report the gap rather than dropping Find Me.
 
 ## Alternatives if a gate fails
 
 | Candidate | What it solves | Cost or remaining gate |
 |---|---|---|
-| A. Local file, direct protected connection | Preserves R37, no hosted assets. | Requires real script execution, a safe cross-origin policy, trusted naming and usable discovery on both targets. |
-| B. Controller serves the same single HTML file over HTTPS | Same-origin management for that controller avoids local-file execution and management CORS. No external host. | Changes R37. Requires a trusted entry URL, firmware asset storage and HTTP service capacity. Other controllers remain cross-origin; this alone does not solve Find Me. |
-| C. Installed client | Can use platform networking and native discovery rather than browser file origins. | Changes R37. Adds distribution and platform maintenance. Still needs device trust, permissions, revocation and protected transport. |
+| A. Local file, authenticated messages over HTTP | Preserves R37, no hosted assets. | Requires real script execution, a safe cross-origin policy, device authentication and usable discovery on both targets. |
+| B. Independently trusted hosted client | Can provide a stable client origin. | Changes R37. Still cross-origin and subject to browser restrictions on HTTP. Serving the manager over plain HTTP from the controller would allow script replacement. |
+| C. Installed client | Can use platform networking and native discovery rather than browser file origins. | Changes R37. Adds distribution and platform maintenance. Still needs device trust, permissions, revocation and D42 message protection. |
 
-If A fails only on file execution or cross-origin management, review B first.
-If the blocker is trusted device naming, solve that before changing the UI.
-If discovery alone fails, bring the R38 trade-off back separately. None of
-these alternatives permits plaintext management or a certificate bypass.
+If A fails, return the specific blocker for review before changing R37.
+If discovery alone fails, review R38 separately. No alternative permits
+unauthenticated management.
 
 ## Experiment 1: offline phone check
 
@@ -97,16 +86,17 @@ steps, trust setup and sanitized observations. Do not log secrets.
 | Gate | Positive and negative evidence |
 |---|---|
 | R37 execution | Offline inline script responds to touch in both orientations; file selection works. Distinguish preview, script failure and network failure. Repeat without browser storage. |
-| D37 channel | A known name works after a simulated lease change. Wrong name, untrusted or expired certificate and unexpected redirect never receive credentials. |
+| D42 messages | Verify the same device after a lease change. Reject an unexpected peer, altered reply, replay or redirect without exposing reusable credentials. |
 | Browser policy | Record actual Origin, permission behavior, preflight and script-readable success and denial. Test an unrelated opaque-origin document without credentials. It must gain no private data or control. |
-| R38, D28 discovery | On a separately approved isolated fixture network, verify bounded on-demand work, cancellation, duplicate names, incompatible responses and no matches. Verify manual entry independently. |
-| R41, D36–D39 session | Restart with no remembered client state. Test denied roles, expiry and revocation without stale controls or automatic replay. |
-| R42 catalogue | Verify authenticated refresh, legacy distinction, stale selection, pagination at 256 entries and file upload to the fixture only. |
+| R38 discovery (D28 identity) | On a separately approved isolated fixture network, verify bounded on-demand work, cancellation, duplicate names, incompatible responses and no matches. Verify manual entry independently. |
+| R41, D36–D42 session | Restart with no remembered client state. Test denied roles, expiry and revocation without stale controls or automatic replay. |
+| R42 catalogue | Verify authenticated refresh, legacy distinction, stale selection, pagination at 256 entries. |
+| D41 upload | Verify authorized upload to the fixture only. |
 
 **Independent RET6 gate:** the [ownership estimate](OWNERSHIP.md#cost-and-acceptance-gates)
 leaves 26,624 B within the provisional SRAM target for **all** other work,
-not just TLS. Measure linked Flash, static buffers, stack peaks, handshake and
-record processing, and concurrent upload and playback. Include watchdog and
+not just authentication. Measure linked Flash, static buffers, stack peaks,
+message verification and concurrent upload and playback. Include watchdog and
 DMA refill timing, bounded connection handling and no heap. A phone success
 cannot qualify that budget. Follow the [security gates](ACCESS.md#feasibility-and-verification-gates)
 before selecting libraries or enabling management.

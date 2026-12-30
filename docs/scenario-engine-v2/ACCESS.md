@@ -1,6 +1,6 @@
-# Management access (D36–D39)
+# Management access (D36–D42)
 
-[Issue #200](https://github.com/zoosmand/xmas-illumination/issues/200) · [D20 roles](STORAGE.md#compatibility-and-authority-d17-d20) · [Mobile feasibility](MOBILE_MANAGER.md#feasibility-gate)
+[Revision #204](https://github.com/zoosmand/xmas-illumination/issues/204) · [Issue #200](https://github.com/zoosmand/xmas-illumination/issues/200) · [D20 roles](STORAGE.md#compatibility-and-authority-d17-d20) · [Mobile feasibility](MOBILE_MANAGER.md#feasibility-gate)
 
 The [approved decisions](DECISIONS.md#management-access) apply only to a future Engine 2.0 management
 build. They do not enable management, change the existing HTTP or XMUP
@@ -47,22 +47,53 @@ command into a maintenance operation. Keep old controls disabled by default
 Report the same public identity on both transports. Use the D28 public ID,
 not the raw UID, MAC, IP address or display name, for matching results.
 It is a public label, not proof of device identity. Treat unauthenticated
-responses as hints; verify the intended peer before sending credentials.
+responses as hints; verify the intended peer before trusting management results.
 Review exposure of stable IDs and device names before enabling discovery.
 
-## D37: protected management channels only
+## Revision of D37
 
-| Option | Recommendation |
-|---|---|
-| Plain HTTP with a password, token or custom header | Reject for management. A network observer could reuse credentials or change commands. Keep public discovery separate. |
-| Direct HTTPS | Preferred HTTP path if a supported browser can validate the device certificate and the RET6 can sustain the workload. No certificate warnings, plaintext fallback or forwarding credentials to a discovered redirect. |
-| XMUP over a protected serial session | Require an established, reviewed secure channel with device and client authentication, confidentiality, integrity and replay protection. Preserve legacy framing separately; do not reinterpret a backup token as a login. |
-| External gateway or hosted manager | Changes the direct, standalone R37 requirement. Return for explicit scope review if direct access proves infeasible. |
+**D40:** The STM32F103RET6 will not implement TLS or HTTPS. This is a
+resource allocation decision, not a measured claim that TLS cannot fit.
+D41–D42 replace D37's confidential channel requirement. Neither a gateway
+nor a serial-only administration path is required for normal management.
 
-Use maintained implementations; do not design a custom protocol. If either
-channel lacks a verified protection mechanism, leave **that channel's**
-management disabled. Do not silently downgrade to a shared password over
-plaintext or grant serial callers administrator status.
+## D41: management parity
+
+HTTP over the W5500 and XMUP over USART must expose the same operations,
+permissions and outcomes through one manager. Framing and error encoding
+can differ. Neither transport is a read-only substitute for the other.
+
+- Inspect identity, capabilities, status, diagnostics and the catalogue.
+- Select, play, pause, resume, stop, navigate and adjust playback.
+- Upload, preview, promote, install, replace, rename and delete shows.
+- Configure the chain, boot selection and settings; save and restore them.
+- Manage credentials after enrollment under separate credential-administration
+  authority. Initial trust establishment and loss-of-access recovery remain
+  controlled local procedures under D38, not anonymous commands.
+
+Parity does not grant maintenance access, change legacy controls or remove
+build, hardware, ownership or electrical safety checks.
+
+## D42: message protection
+
+Require application-layer authentication, integrity and replay protection
+for management requests and responses, including upload chunks, operation
+results and credential changes. Enforce these checks before accepting a
+command or trusting a reply. Reject invalid or repeated messages across
+sessions, restarts and transports. If verification is unavailable, deny
+management rather than silently accepting unauthenticated commands.
+
+**Traffic is observable.** A passive observer may see show images, names,
+settings, actions and results. Authorization restricts what a caller can
+request, not what an observer can read on the wire. Never transmit reusable
+passwords, bearer credentials or secret keys in the clear, including during
+rotation. Public discovery, custom headers, CRCs, device IDs and session
+numbers are not authentication.
+
+Select an established protocol and maintained implementation during the
+communication design review. Demonstrate authenticated device identity,
+safe credential lifecycle, bounded resource use and interoperability before
+enabling management. No message format or algorithm is selected here.
 
 ## D38: controlled enrollment and revocable access
 
@@ -70,18 +101,18 @@ plaintext or grant serial callers administrator status.
    enabling management, use a separately authorized local commissioning
    procedure with an independently verified device identity and trusted
    provisioning equipment. A serial connection alone must not open enrollment.
-   Specify how the initial trust anchor is installed before relying on a
-   protected XMUP session; otherwise leave the device unenrolled.
+   Specify how the initial trust anchor is installed before relying on an
+   authenticated management session; otherwise leave the device unenrolled.
 2. Provision distinct credentials per controller and client, with an explicit
-   role and revocation identifier. Keep the device's channel identity separate
+   role and revocation identifier. Keep the device's identity separate
    from client credentials. No fleet secret or UID-derived password. Bound
    the credential table and reject additions when full.
 3. Require fresh authentication each session. For the standalone manager,
    evaluate manual entry of an individually issued credential after verifying
    the device. Keep it in memory only; never put it in a URL, browser storage,
    discovery request, log, diagnostic response or exported show.
-4. Support individual rotation and revocation through the trusted provisioning
-   path. Persist revocation before acknowledging it, invalidate affected
+4. Support authorized rotation and revocation through both transports
+   after enrollment. Persist revocation before acknowledging it, invalidate affected
    sessions across both transports and reject stale grants after restart.
    A show settings reset must not restore revoked access. Corrupt or missing
    trust state disables protected operations, not safety enforcement.
@@ -122,22 +153,23 @@ Do not enable replayable early data for state changes.
 
 - **RET6:** the [W5500](../INTEGRATED_CONTROLLER_ARCHITECTURE.md) provides
   sockets, not TLS. Establish a suitable entropy source, device trust anchor,
-  protected key storage and certificate validation plan. Measure static
-  buffers, stacks, handshake peaks, Flash, watchdog progress and DMA refill
+  protected key storage and session freshness plan. Measure static
+  buffers, stacks, peak authentication costs, Flash, watchdog progress and DMA refill
   latency under concurrent rendering. The 26,624 B remaining in the #199
   planning example must also cover VM, network and other services. It is
   not a security allocation. Require no heap and bounded cooperative work.
-- **Mobile:** test certificate trust and name matching on changing DHCP
-  addresses without a backend. A local file may send an opaque `null`
+- **Browser:** test authenticated device identification across DHCP changes
+  and whether the browser permits direct HTTP requests from the local file. A local file may send an opaque `null`
   origin. Do not grant that origin blanket access, reflect arbitrary origins
   or use ambient cookies. Preflight is not user authorization. Verify whether
   both target browsers can actually read discovery and authenticated replies
   under an acceptable CORS policy. If not, report R37 blocked rather than
-  relaxing access controls. No browser feasibility result is claimed.
+  relaxing access controls. Offline desktop checks do not qualify networking.
 - **Permission parity:** exercise both adapters with every role, absent,
   invalid and revoked credentials, a disabled writer, stale handles and
-  legacy commands. Verify denial before side effects, including no staging
-  claim, information leak, output change or storage mutation.
+  legacy commands. Test altered requests and replies, cross-transport replay
+  and replay after reset. Verify denial before a staging claim, unauthorized
+  response, output change or storage mutation.
 - **Lifecycle:** test disconnect, expiry, revocation and reset during staging,
   verification, commit and activation. Include lost responses, cross-client
   operation IDs, repeated requests, full session tables and interrupted

@@ -73,9 +73,20 @@ D20 for HTTP and XMUP.
 | ID | Decision | Detail |
 |---|---|---|
 | D36 | Enforce the same device-side permissions on both transports. | [Roles](ACCESS.md#d36-one-authorization-decision-for-both-transports) |
-| D37 | Require protected management channels. Disable management on any transport that cannot provide one. | [Channels](ACCESS.md#d37-protected-management-channels-only) |
+| D37 | Originally required protected channels. D40–D42 replace the channel requirement with message protection. | [Revision](ACCESS.md#revision-of-d37) |
 | D38 | Require trusted local enrollment and individually revocable credentials. No default passwords. | [Enrollment](ACCESS.md#d38-controlled-enrollment-and-revocable-access) |
 | D39 | Bound sessions and recheck authority before activation and durable publication. | [Lifetime](ACCESS.md#d39-session-and-operation-lifetime) |
+
+## RET6 management without TLS
+
+[Review #204](https://github.com/zoosmand/xmas-illumination/issues/204) revises
+D37. D36, D38 and D39 remain in force.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D40 | Do not implement TLS or HTTPS on STM32F103RET6. | [Scope](ACCESS.md#revision-of-d37) |
+| D41 | Provide full, equivalent device management over HTTP and USART/XMUP. | [Parity](ACCESS.md#d41-management-parity) |
+| D42 | Require application-layer authentication, integrity and replay protection on both paths. Traffic confidentiality is not required. | [Protection](ACCESS.md#d42-message-protection) |
 
 Before closing Phase 0, review
 [security feasibility](ACCESS.md#feasibility-and-verification-gates), discrete presentation in Rendering,

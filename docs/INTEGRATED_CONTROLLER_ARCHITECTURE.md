@@ -65,7 +65,8 @@ remain **before future services and safety margin**. This is not a heap budget.
   `pvPortMalloc` or heap implementation is enabled by this roadmap.
 - Use the W5500's own 32 KiB TX/RX memory for socket data. It is not MCU RAM.
   Stream requests and responses through small bounded MCU buffers. Account
-  separately for protocol state, authentication and any future TLS library.
+  separately for protocol state and message authentication. [D40–D42](scenario-engine-v2/ACCESS.md#revision-of-d37)
+  exclude TLS on the RET6.
 - Size the display from the actual panel. A monochrome 128 × 64 framebuffer
   would cost 1,024 bytes; a page buffer may suffice. Keep fonts in Flash.
 - Two future 2,048-pixel RGB buffers would cost 12,288 bytes. Do not reserve

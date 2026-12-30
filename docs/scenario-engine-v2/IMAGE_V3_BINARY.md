@@ -199,7 +199,7 @@ Offsets are decimal; replacement bytes and CRCs are hexadecimal.
 | Offset | Replace with | New CRC | Expected rejection after resealing |
 |---:|---|---|---|
 | 20 | 0F | 80FA4E76 | Extra linear spatial scaling feature |
-| 61–62 | 00 00 | 1A6B5EE6 | Zero SCROLL displacement |
+| 62–63 | 00 00 | E771326C | Zero SCROLL displacement |
 | 88 | 02 | 6CE5AC57 | Palette index equals count |
 | 98 | 00 | D675F174 | Speed bounds and default invalid for gain |
 

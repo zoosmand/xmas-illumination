@@ -87,18 +87,23 @@ early; compare full portable verdicts only with the full profile available.
 
 ### V3-C1 diagnostic vectors
 
+**V3-C1 erratum 1 — [PR #207 review](https://github.com/zoosmand/xmas-illumination/pull/207#pullrequestreview-6561117494).**
+SCROLL starts at 60, segment is at 61 and signed distance occupies 62–63.
+The original edit at 61–62 produced −256, a valid distance. This revision
+corrects the test input, not the encoding or diagnostic precedence.
+
 Use the [109-byte example and its four resealed mutations](IMAGE_V3_BINARY.md#six-section-review-vector).
 Offsets below are decimal. Each edit starts with the unmodified example.
 
 | Mutation | Expected primary diagnostic |
 |---|---|
 | Extra feature at 20, resealed | FEATURES at 20 |
-| Zero distance at 61–62, resealed | CODE at 60 (SCROLL) |
+| Zero distance at 62–63, resealed | CODE at 60 (SCROLL) |
 | Index 2 at 88, resealed | RECORD at 88 |
 | Gain property at 98 with incompatible bounds, resealed | RECORD at 97 (parameter start) |
 | Any of these without resealing | CRC at 12 |
 | Bad H and bad CRC | HEADER at 10 |
-| Bad index and zero displacement, resealed together | RECORD at 88 before CODE at 60 |
+| Index 2 at 88 and zero distance at 62–63, resealed together (CRC 9C6FB08F) | RECORD at 88 before CODE at 60 |
 
 ## Evidence and gate boundaries
 

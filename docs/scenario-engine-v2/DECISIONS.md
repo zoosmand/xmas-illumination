@@ -2,7 +2,7 @@
 
 [Requirements](REQUIREMENTS.md) · [Roadmap and gates](../SCENARIO_ENGINE_V2_PLAN.md)
 
-The maintainer approved these design directions. They do not grant operational
+The maintainer approved D01–D57. They do not grant operational
 authority, freeze binary or wire formats, or establish measured performance.
 
 | ID | Decision | Detail |
@@ -88,7 +88,126 @@ D37. D36, D38 and D39 remain in force.
 | D41 | Provide full, equivalent device management over HTTP and USART/XMUP. | [Parity](ACCESS.md#d41-management-parity) |
 | D42 | Require application-layer authentication, integrity and replay protection on both paths. Traffic confidentiality is not required. | [Protection](ACCESS.md#d42-message-protection) |
 
+## Scenario Image v3 container
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8215748748)
+approved these architectural directions, not a byte-level freeze.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D43 | One portable scenario per exact-length file, at most 8 KiB. | [Container](IMAGE_V3.md) |
+| D44 | 24-byte fixed header and packed six-byte section entries. | [Layout](IMAGE_V3.md#d44--section-layout) |
+| D45 | Whole-image CRC excluding its field, exact feature mask and staged validation. | [Acceptance](IMAGE_V3.md#d45--integrity-and-acceptance) |
+
+## Scenario Image v3 instruction encoding
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216110609)
+approved the control-flow rules, not the opcode assignments or rendering semantics.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D46 | One-byte opcode, fixed operands per opcode, structured loops with proven time progress and bounded validation. | [Encoding](IMAGE_V3_ISA.md) |
+
+## Scenario Image v3 sources and mapping
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216281919)
+approved the architecture and resource planning targets, not measured capacity.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D47 | Share immutable RGB, indexed, gradient and wheel sources across disjoint segments. Use explicit transforms, local palette rotation and bounded typed controls. | [Mapping](IMAGE_V3_PAYLOAD.md#d47--sources-and-mapping) |
+
+## Scenario Image v3 logical execution
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216567384)
+approved logical execution, not physical presentation or measured budgets.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D48 | Atomic non-blocking SHOW, effects continuing after END, one effect per segment, finite-only SYNC and bounded phase-preserving playback. | [Execution](IMAGE_V3_PAYLOAD.md#d48--time-and-bounded-execution) |
+
+## Discrete presentation
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216985975)
+approved the transmission contract, not optical visibility or pulse duration.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D49 | Optional PRESENT commits one required sample and yields the VM until matching full-frame completion or bounded failure. | [Presentation](PRESENTATION.md) |
+
+## Scenario transitions
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8217659714)
+approved the switch policy; timing limits remain unqualified.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D50 | Default to immediate switching. Use real-time stages, a frozen outgoing scene, confirmed black for non-immediate switches and one safe handoff. | [Transitions](TRANSITIONS.md) |
+
+## Rendering arithmetic
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218189569)
+approved the arithmetic architecture, not a generator or new source record.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D51 | Preserve rational phase, use five fixed-point curves, Q8.8 colors, whole-entry cycling and explicit per-source seeds sampled by logical coordinates. | [Arithmetic](ARITHMETIC.md) |
+
+## Procedural sources
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218361226)
+approved the primitives, not final generator or encoding assignments.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D52 | One seeded two-color mask, moved with SCROLL or regenerated at logical steps with RESAMPLE. Defer particles and show-specific instructions. | [Procedural sources](PROCEDURAL.md) |
+
+## Live parameters
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218709942)
+approved the live-control policy, not wire fields or persistent record layouts.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D53 | Expose up to eight opt-in gain and local-speed controls with author ranges. Apply phase-preserving RAM edits atomically with instance and revision checks. Save explicitly; defer other types. | [Live parameters](PARAMETERS.md) |
+
+## Validator agreement
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8219495793)
+approved the common acceptance rules, superseding the earlier SYNC estimate.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D54 | Use one deterministic acceptance policy for commit conflicts, loop dependencies and absolute FADE deadlines across all tools. | [Validation](IMAGE_V3_REVIEW.md#d54--deterministic-acceptance) |
+
+## Binary assignments
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8219728605)
+approved the specification candidate, not a format freeze.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D55 | Use the consolidated v3 header, section, feature, record, opcode and reserved-value assignments. | [Binary candidate](IMAGE_V3_BINARY.md) |
+
+## Deterministic execution edge cases
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8220501277)
+approved these refinements without changing the D55 assignments.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D56 | Check gain conflicts on loop re-entry and keep live edits outside unfinished same-time instruction groups. | [Final review](IMAGE_V3_REVIEW.md#d56--execution-boundaries) |
+
+## Scenario Image v3 specification sign-off
+
+[Review #206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8222695646)
+completes the image specification milestone only. Phase 0 remains open.
+
+| ID | Decision | Detail |
+|---|---|---|
+| D57 | Adopt V3-C1: seeded visual sampling, fixed-point rounding, diagnostic precedence and V01–V08 acceptance criteria. Defer format freeze pending portable conformance and separate approval. | [Sign-off](IMAGE_V3_SIGNOFF.md) |
+
 Before closing Phase 0, review
-[security feasibility](ACCESS.md#feasibility-and-verification-gates), discrete presentation in Rendering,
+[security feasibility](ACCESS.md#feasibility-and-verification-gates), the remaining manager and storage contracts,
 the mobile feasibility plan and the resource and electrical assumptions.
 Implementation and physical qualification are separate milestones.

@@ -7,7 +7,7 @@ not change current read-only policy or authorize deployment, board access,
 NOR operations, protection changes or migration.
 
 - [Requirements R01–R42](scenario-engine-v2/REQUIREMENTS.md)
-- [Decision register D01–D42](scenario-engine-v2/DECISIONS.md)
+- [Decision register: D01–D57 approved](scenario-engine-v2/DECISIONS.md)
 - [Feature comparisons and deferred work](scenario-engine-v2/FUTURE_FEATURES.md)
 - [Architecture and vocabulary](scenario-engine-v2/ARCHITECTURE.md)
 - [Execution model](scenario-engine-v2/EXECUTION_MODEL.md) and [rendering](scenario-engine-v2/RENDERING.md)
@@ -59,7 +59,33 @@ the relevant issue and link it here as phases finish.
   during communication design. Desktop offline checks are complete; defer
   [phone qualification](scenario-engine-v2/MOBILE_FEASIBILITY.md) and live
   browser policy tests until separately authorized.
-- [ ] Review image v3, manager, timing and rendering contracts, migration,
+- [x] Approve [D43–D45 v3 container directions](scenario-engine-v2/IMAGE_V3.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8215748748).
+- [x] Approve [D46 encoding and structured control flow](scenario-engine-v2/IMAGE_V3_ISA.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216110609).
+- [x] Approve [D47 mapping and resource targets](scenario-engine-v2/IMAGE_V3_PAYLOAD.md#d47--sources-and-mapping)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216281919).
+- [x] Approve [D48 logical execution](scenario-engine-v2/IMAGE_V3_PAYLOAD.md#d48--time-and-bounded-execution)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216567384).
+- [x] Approve [D49 discrete presentation](scenario-engine-v2/PRESENTATION.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8216985975).
+- [x] Approve [D50 transitions](scenario-engine-v2/TRANSITIONS.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8217659714).
+- [x] Approve [D51 deterministic rendering arithmetic](scenario-engine-v2/ARITHMETIC.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218189569).
+- [x] Approve [D52 seeded sources](scenario-engine-v2/PROCEDURAL.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218361226).
+- [x] Approve [D53 live parameters](scenario-engine-v2/PARAMETERS.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8218709942).
+- [x] Approve [D54 validator agreement](scenario-engine-v2/IMAGE_V3_REVIEW.md#d54--deterministic-acceptance)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8219495793).
+- [x] Approve the [D55 binary candidate](scenario-engine-v2/IMAGE_V3_BINARY.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8219728605); no freeze.
+- [x] Approve [D56 execution boundaries](scenario-engine-v2/IMAGE_V3_REVIEW.md#d56--execution-boundaries)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8220501277).
+- [x] Complete [D57 Scenario Image v3 specification — V3-C1](scenario-engine-v2/IMAGE_V3_SIGNOFF.md)
+  in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8222695646). Implementation and format freeze remain separate.
+- [ ] Review manager, timing and rendering contracts, migration,
   NOR erase boundaries and W25Q64 BP/SEC/TB coverage before freezing interfaces
   or assigning addresses. Preserve read-only firmware checks; plan symbol tests
   per profile and runtime rejection of out-of-region operations.
@@ -87,14 +113,14 @@ in Phase 0. Live feasibility tests require separate authorization.
 
 ### 2. Define image v3 and compiler support — SE-02, SE-03
 
-- [ ] Specify explicit byte order, magic, version, lengths, flags, CRC coverage,
-  metadata, entry directory, bytecode and optional pattern data. Use separate
-  16-bit fields for pattern length (1–256), canvas length (1–512), segment
-  offsets and lengths. The last index can be 511 and the exclusive end 512.
-  Check sums in wider arithmetic before comparing against the canvas.
-- [ ] Specify one optional embedded palette, indexed references and cycling.
-  Test direct RGB compatibility, invalid indices and truncated palettes.
-- [ ] Encode the approved timing contract in the v3 specification and fixtures.
+Use the [approved V3-C1 baseline](scenario-engine-v2/IMAGE_V3_SIGNOFF.md).
+The specification is complete; the following implementation work has not started.
+
+- [ ] Implement the [binary candidate](scenario-engine-v2/IMAGE_V3_BINARY.md)
+  and widened geometry checks with independent golden vectors.
+- [ ] Test direct RGB compatibility, indexed references, cycling, invalid
+  indices and truncated palettes.
+- [ ] Verify the approved timing contract in executable fixtures.
   For v3, `WAIT` advances the previous virtual deadline; wire time and reset
   do not accumulate. Legacy v1 starts a following `WAIT` after frame completion:
   Mist’s 72 ms wait is not a chain-independent 72 ms step. Test identical v3

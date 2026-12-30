@@ -1,12 +1,11 @@
 # Project handoff
 
 **[Scenario Engine 2.0](SCENARIO_ENGINE_V2_PLAN.md) — Phase 0.**
-[Decisions D01–D42](scenario-engine-v2/DECISIONS.md) approved, including
-[legacy compatibility and commissioning](scenario-engine-v2/COMPATIBILITY.md),
-[image ownership and recovery](scenario-engine-v2/OWNERSHIP.md) and
-[management access](scenario-engine-v2/ACCESS.md). RET6 design limits:
-256 pixels per pattern, 512 per chain. Next: specify the
-[image v3 contract](SCENARIO_ENGINE_V2_PLAN.md#2-define-image-v3-and-compiler-support--se-02-se-03).
+[D01–D57](scenario-engine-v2/DECISIONS.md) approved. [Scenario Image v3](scenario-engine-v2/IMAGE_V3_BINARY.md)
+specification complete: [V3-C1 sign-off](scenario-engine-v2/IMAGE_V3_SIGNOFF.md)
+in [#206](https://github.com/zoosmand/xmas-illumination/issues/206#issuecomment-8222695646).
+Not implemented or frozen. [V01–V07 portable conformance and V08 target qualification](scenario-engine-v2/IMAGE_V3_REVIEW.md#verification-matrix)
+remain pending. Suggested next Phase 0 review: [Show Manager and storage contracts](scenario-engine-v2/STORAGE.md).
 HTTP and XMUP require full parity and authenticated messages without MCU TLS.
 Protocol selection and phone trials are deferred. No Phase 0 firmware changes.
 

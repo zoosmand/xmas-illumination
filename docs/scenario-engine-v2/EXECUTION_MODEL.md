@@ -28,8 +28,8 @@ immediate switch at a safe frame boundary. Otherwise fade the outgoing show
 to black, hold black as requested and fade in the new show. Skip zero-duration
 stages. Transfer ownership only at a safe boundary; never mix shows, modify
 DMA-owned data or submit partial frames. Apply current limits throughout.
-The suggested 1,000/0/1,000 ms defaults are not approved. Set the transition
-clock, pause behavior and minimum black presentation before contract freeze.
+[D50](TRANSITIONS.md) defaults to 0/0/0. Non-immediate switches use real
+time, freeze the outgoing scene and require confirmed black before handoff.
 
 ## v3 timeline (D21)
 
@@ -46,6 +46,7 @@ Test drift, late service, speed changes, pause, rollover and overloaded playback
 
 - Immediate instructions change pending state. SHOW commits logically and
   atomically; the renderer never sees partially executed pixel work.
+  [PRESENT](PRESENTATION.md) additionally requires one completed transmission.
 - Continuous instructions start non-blocking effects at the current virtual
   instant. Express fractional velocity as integer distance over duration,
   e.g. 256 pixels per 60,000 ms. Render between commits.

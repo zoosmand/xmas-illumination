@@ -35,6 +35,9 @@ not a claim that either platform supports local-file networking.
 
 ## Feasibility gate
 
+The [feasibility review](MOBILE_FEASIBILITY.md) separates documented browser
+behavior from untested phone workflows and compares fallback options.
+
 Resolve CORS and preflight policy together with the
 [D36–D39 feasibility checks](ACCESS.md#feasibility-and-verification-gates). Require
 fresh authorization for each new session without relying on remembered tokens.
